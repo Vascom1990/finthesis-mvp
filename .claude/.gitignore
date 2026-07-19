@@ -1,0 +1,3 @@
+# Personal, per-developer Claude Code overrides — never commit.
+# Opt into broader autonomy (e.g. a blanket "Bash" allow) here, locally.
+settings.local.json
