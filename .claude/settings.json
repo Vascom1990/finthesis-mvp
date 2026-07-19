@@ -2,18 +2,18 @@
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
   "permissions": {
     "allow": [
+      "Bash",
+      "Read(*)",
+      "Edit",
+      "Agent(Explore)",
+      "WebFetch",
       "Bash(npm run lint)",
       "Bash(npm run build)",
       "Bash(npm run preview)",
       "Bash(npx tsc)",
-      "Bash(npx vitest)",
-      "Bash(npx oxlint)",
-      "mcp__linear-server__get_issue",
-      "mcp__linear-server__list_teams",
-      "mcp__linear-server__list_issues",
-      "mcp__nuxt-ui-remote__search-documentation",
-      "mcp__nuxt-ui-remote__get-documentation-page"
+      "Bash(npx vitest)"
     ],
+    "ask": ["Bash(git commit *)", "Bash(git push *)"],
     "deny": [
       "Bash(git push --force*)",
       "Bash(git push -f*)",
@@ -22,5 +22,7 @@
       "Bash(git branch -D*)",
       "Bash(rm -rf*)"
     ]
-  }
+  },
+  "worktree": {"bgIsolation": "none"},
+  "prefersReducedMotion": true
 }
