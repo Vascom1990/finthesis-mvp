@@ -11,7 +11,7 @@ We use **Git Flow**. There are two permanent branches:
 
 | Branch | Purpose | Who commits directly |
 |--------|---------|----------------------|
-| `main` | Production-ready code only. Every commit here is a "release". | Nobody (only merges from `release/*` or `hotfix/*`) |
+| `prod` | Production-ready code only. Every commit here is a "release". | Nobody (only merges from `release/*` or `hotfix/*`) |
 | `develop` | Integration branch. The latest delivered development changes. | Nobody directly — via merged `feature/*` PRs |
 
 And short-lived supporting branches:
@@ -19,10 +19,10 @@ And short-lived supporting branches:
 | Prefix | Branches off | Merges back into | Example |
 |--------|--------------|------------------|---------|
 | `feature/` | `develop` | `develop` | `feature/price-history-chart` |
-| `release/` | `develop` | `main` **and** `develop` | `release/0.1.0` |
-| `hotfix/`  | `main`    | `main` **and** `develop` | `hotfix/cors-crash` |
+| `release/` | `develop` | `prod` **and** `develop` | `release/0.1.0` |
+| `hotfix/`  | `prod`    | `prod` **and** `develop` | `hotfix/cors-crash` |
 
-**Golden rule: never push directly to `main` or `develop`. Everything goes through a Pull Request that the *other* developer reviews.**
+**Golden rule: never push directly to `prod` or `develop`. Everything goes through a Pull Request that the *other* developer reviews.**
 
 ### Day-to-day: working on a feature
 
@@ -49,17 +49,17 @@ git push -u origin feature/short-description
 git checkout develop && git pull
 git checkout -b release/0.1.0
 # bump version, final testing, small fixes
-# open PR: release/0.1.0 -> main   (and merge back to develop too)
-# tag main after merge:
+# open PR: release/0.1.0 -> prod   (and merge back to develop too)
+# tag prod after merge:
 git tag -a v0.1.0 -m "Release 0.1.0" && git push origin v0.1.0
 ```
 
 ### Hotfix (urgent bug in production)
 
 ```bash
-git checkout main && git pull
+git checkout prod && git pull
 git checkout -b hotfix/short-description
-# fix, then PR into BOTH main and develop
+# fix, then PR into BOTH prod and develop
 ```
 
 ---

@@ -80,10 +80,10 @@ machines/environments and causes needless merge conflicts.
 
 ## ⚙️ 7. Continuous Integration (GitHub Actions)
 
-**Why:** Automatically check every PR so `develop`/`main` stay healthy.
+**Why:** Automatically check every PR so `develop`/`prod` stay healthy.
 
 **Acceptance criteria**
-- [ ] A workflow runs on PRs to `develop`/`main`.
+- [ ] A workflow runs on PRs to `develop`/`prod`.
 - [ ] It installs deps, runs backend tests and `npm run lint` (+ frontend tests once they exist).
 - [ ] A failing check blocks the merge.
 
@@ -94,8 +94,8 @@ machines/environments and causes needless merge conflicts.
 **Why:** Enforce the Git Flow rules from CONTRIBUTING.md.
 
 **Acceptance criteria**
-- [ ] `main` and `develop` require a PR + 1 approval before merge (GitHub → Settings → Branches).
-- [ ] Direct pushes to `main`/`develop` are blocked.
+- [ ] `prod` and `develop` require a PR + 1 approval before merge (GitHub → Settings → Branches).
+- [ ] Direct pushes to `prod`/`develop` are blocked.
 - [ ] (Once #7 exists) required status checks must pass before merge.
 
 ---

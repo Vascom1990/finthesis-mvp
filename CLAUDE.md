@@ -45,7 +45,7 @@ bash setup.sh      # macOS / Linux
 ## Conventions
 
 - **Read `CONTRIBUTING.md` before proposing git operations.** This project uses **Git Flow**:
-  never commit to `main` or `develop` directly; create `feature/*` branches off `develop` and
+  never commit to `prod` or `develop` directly; create `feature/*` branches off `develop` and
   open PRs. Commit messages follow Conventional Commits (`feat:`, `fix:`, `docs:`, ...).
 - When adding a required env var, update the corresponding `.env.example`.
 - Frontend: keep lint clean (`npm run lint`). Backend: follow PEP 8.

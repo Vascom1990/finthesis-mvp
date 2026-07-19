@@ -18,7 +18,7 @@ Closes #
 
 ## Checklist
 
-- [ ] Targets the correct branch (`develop` for features, `main` for release/hotfix)
+- [ ] Targets the correct branch (`develop` for features, `prod` for release/hotfix)
 - [ ] Follows Conventional Commits (`feat:`, `fix:`, ...)
 - [ ] Ran the app locally and it works
 - [ ] `npm run lint` passes (if frontend touched)
