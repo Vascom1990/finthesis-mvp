@@ -1,0 +1,35 @@
+name: Auto-assign reviewer
+
+# For this 2-developer project, every PR should be reviewed by the *other*
+# maintainer. GitHub runs this workflow server-side on every PR open, so it
+# works no matter who opens the PR or what tooling they use. It runs from the
+# base branch's copy of this file, so it must be merged into the default branch
+# to take effect.
+
+on:
+  pull_request_target:
+    types: [opened, reopened, ready_for_review]
+
+permissions:
+  pull-requests: write
+
+jobs:
+  assign-reviewer:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Request review from the other maintainer
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          case "$AUTHOR" in
+            Vascom1990) REVIEWER="Khinse6" ;;
+            Khinse6)    REVIEWER="Vascom1990" ;;
+            *)
+              echo "PR author '$AUTHOR' is not a mapped maintainer; skipping."
+              exit 0
+              ;;
+          esac
+          echo "Requesting review from $REVIEWER for PR #$PR_NUMBER (author: $AUTHOR)"
+          gh pr edit "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --add-reviewer "$REVIEWER"
