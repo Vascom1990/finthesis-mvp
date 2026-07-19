@@ -157,16 +157,36 @@ cd frontend
 npm install
 ```
 
-### 4.2 Run the frontend
+### 4.2 Configure environment variables
+
+The frontend reads the backend API base URL from a Vite env var `VITE_API_URL`. Copy the
+example and adjust it only if your backend runs on a different host/port:
+
+**Windows (PowerShell):**
+```powershell
+copy .env.example .env
+```
+**macOS / Linux:**
+```bash
+cp .env.example .env
+```
+
+`frontend/.env` then contains:
+
+```
+VITE_API_URL=http://127.0.0.1:8000
+```
+> `.env` is git-ignored. If it's missing, the app falls back to `http://127.0.0.1:8000`.
+> Vite only reads env vars at startup, so restart `npm run dev` after changing `.env`.
+
+### 4.3 Run the frontend
 
 ```bash
 npm run dev
 ```
 
 Vite prints a local URL (usually **http://localhost:5173**). Open it in your browser.
-The page fetches `AAPL` from the backend at `http://127.0.0.1:8000` and draws the chart.
-
-> The backend URL is currently hard-coded in `frontend/src/App.jsx`. If your backend runs on a different host/port, update it there.
+The page fetches `AAPL` from the backend at `VITE_API_URL` and draws the chart.
 
 ---
 

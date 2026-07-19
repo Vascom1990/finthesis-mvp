@@ -2,13 +2,17 @@ import { useEffect, useRef, useState } from 'react';
 import { createChart } from 'lightweight-charts';
 import axios from 'axios';
 
+// Backend base URL comes from the Vite env var VITE_API_URL (see frontend/.env.example).
+// Falls back to the local dev backend so the app still runs without a .env file.
+const API_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
+
 function App() {
   const chartContainerRef = useRef();
   const [dados, setDados] = useState(null);
   const [erro, setErro] = useState(null);
 
   useEffect(() => {
-    axios.get('http://127.0.0.1:8000/api/price/AAPL')
+    axios.get(`${API_URL}/api/price/AAPL`)
       .then(response => {
         if (response.data && !response.data.erro) {
           setDados(response.data);
