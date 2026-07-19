@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npx tsc)",
+      "Bash(npx vitest)",
+      "Bash(pnpm test)",
+      "Bash(npx oxlint)",
+      "Bash(pnpm lint)",
+      "mcp__linear-server__get_issue",
+      "mcp__nuxt-ui-remote__search-documentation",
+      "mcp__nuxt-ui-remote__get-documentation-page",
+      "mcp__linear-server__list_teams",
+      "mcp__linear-server__list_issues"
+    ]
+  }
+}
