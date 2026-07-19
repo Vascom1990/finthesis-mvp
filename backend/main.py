@@ -1,5 +1,5 @@
 import os
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, Query
 import yfinance as yf
 from dotenv import load_dotenv
 from sqlalchemy import create_engine, Column, Integer, String, Float
@@ -51,7 +51,34 @@ def get_price(ticker: str):
     db.close()
     
     return {
-        "ticker": ticker.upper(), 
-        "preco": preco_atual, 
+        "ticker": ticker.upper(),
+        "preco": preco_atual,
         "status": "Gravado com sucesso no Neon!"
     }
+
+
+@app.get("/api/history/{ticker}")
+def get_history(
+    ticker: str,
+    period: str = Query("1mo", description="yfinance period, e.g. 1mo, 3mo, 1y, ytd, max"),
+):
+    """Return the price history for a ticker as a list of {time, value} points.
+
+    `time` is an ISO date string (YYYY-MM-DD) and `value` is the closing price,
+    ready to feed straight into lightweight-charts.
+    """
+    acao = yf.Ticker(ticker)
+    historico = acao.history(period=period)
+
+    if historico.empty:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Não foram encontrados dados para '{ticker}' (período '{period}').",
+        )
+
+    pontos = [
+        {"time": indice.strftime("%Y-%m-%d"), "value": float(fecho)}
+        for indice, fecho in historico["Close"].items()
+    ]
+
+    return {"ticker": ticker.upper(), "period": period, "history": pontos}
