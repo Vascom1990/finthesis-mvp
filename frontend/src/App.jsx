@@ -10,8 +10,22 @@ const API_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
 const TICKER = 'AAPL';
 const PERIOD = '1mo';
 
+// Static styles hoisted out of the component so they aren't re-created on every render.
+const pageStyle = {
+  backgroundColor: '#1c2030',
+  color: 'white',
+  minHeight: '100vh',
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'center',
+  justifyContent: 'center',
+  fontFamily: 'sans-serif',
+};
+const errorStyle = { color: '#ff4a4a' };
+const captionStyle = { textAlign: 'center', fontSize: '18px' };
+
 function App() {
-  const chartContainerRef = useRef();
+  const chartContainerRef = useRef(null);
   const [history, setHistory] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -68,25 +82,16 @@ function App() {
   }, [history]);
 
   return (
-    <div style={{
-      backgroundColor: '#1c2030',
-      color: 'white',
-      minHeight: '100vh',
-      display: 'flex',
-      flexDirection: 'column',
-      alignItems: 'center',
-      justifyContent: 'center',
-      fontFamily: 'sans-serif'
-    }}>
+    <div style={pageStyle}>
       <h1>Finthesis MVP 📈</h1>
 
       {loading && <p>Loading {TICKER} history...</p>}
 
-      {error && !loading && <p style={{ color: '#ff4a4a' }}>{error}</p>}
+      {error && !loading && <p style={errorStyle}>{error}</p>}
 
       {history && !error && (
         <div>
-          <p style={{ textAlign: 'center', fontSize: '18px' }}>
+          <p style={captionStyle}>
             Stock: <strong>{TICKER}</strong> — {history.length} days ({PERIOD})
           </p>
           <div ref={chartContainerRef} />

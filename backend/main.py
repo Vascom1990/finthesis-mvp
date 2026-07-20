@@ -1,19 +1,35 @@
 import os
-from fastapi import FastAPI, HTTPException, Query
+from typing import Annotated
+
 import yfinance as yf
 from dotenv import load_dotenv
-from sqlalchemy import create_engine, Column, Integer, String, Float
-from sqlalchemy.orm import declarative_base, sessionmaker
-
-# CORS middleware import
+from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+from sqlalchemy import Column, Float, Integer, String, create_engine
+from sqlalchemy.orm import Session, declarative_base, sessionmaker
 
 load_dotenv()
+
 DATABASE_URL = os.getenv("DATABASE_URL")
+if not DATABASE_URL:
+    raise RuntimeError(
+        "DATABASE_URL is not set. Copy backend/.env.example to backend/.env "
+        "and set it (see CLAUDE.md)."
+    )
+
+# Comma-separated list of allowed frontend origins, e.g.
+# "http://localhost:5173,https://app.example.com". Defaults to the local Vite dev server.
+CORS_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",")
+    if origin.strip()
+]
 
 engine = create_engine(DATABASE_URL)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
+
 
 class DailyPrice(Base):
     __tablename__ = "daily_prices"
@@ -21,47 +37,78 @@ class DailyPrice(Base):
     ticker = Column(String, index=True)
     price = Column(Float)
 
+
 Base.metadata.create_all(bind=engine)
 
-app = FastAPI()
 
-# CORS configured right after the app is created
+def get_db():
+    """Provide a database session and always close it, even on errors."""
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+DbDep = Annotated[Session, Depends(get_db)]
+
+app = FastAPI(title="finthesis-mvp API")
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # Allow the frontend to receive the data
+    allow_origins=CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
+
+class PriceResponse(BaseModel):
+    ticker: str
+    price: float
+    status: str
+
+
+class HistoryPoint(BaseModel):
+    time: str
+    value: float
+
+
+class HistoryResponse(BaseModel):
+    ticker: str
+    period: str
+    history: list[HistoryPoint]
+
+
 @app.get("/api/price/{ticker}")
-def get_price(ticker: str):
+def get_price(ticker: str, db: DbDep) -> PriceResponse:
     stock = yf.Ticker(ticker)
     history = stock.history(period="1d")
 
     if history.empty:
-        return {"error": "Stock not found"}
+        raise HTTPException(status_code=404, detail=f"No data found for '{ticker}'.")
 
-    current_price = float(history['Close'].iloc[-1])
+    current_price = float(history["Close"].iloc[-1])
 
-    db = SessionLocal()
     new_price = DailyPrice(ticker=ticker.upper(), price=current_price)
     db.add(new_price)
     db.commit()
-    db.close()
 
-    return {
-        "ticker": ticker.upper(),
-        "price": current_price,
-        "status": "Saved successfully to Neon!"
-    }
+    return PriceResponse(
+        ticker=ticker.upper(),
+        price=current_price,
+        status="Saved successfully to Neon!",
+    )
 
 
 @app.get("/api/history/{ticker}")
 def get_history(
     ticker: str,
-    period: str = Query("1mo", description="yfinance period, e.g. 1mo, 3mo, 1y, ytd, max"),
-):
+    period: Annotated[
+        str,
+        Query(description="yfinance period, e.g. 1mo, 3mo, 1y, ytd, max"),
+    ] = "1mo",
+) -> HistoryResponse:
     """Return the price history for a ticker as a list of {time, value} points.
 
     `time` is an ISO date string (YYYY-MM-DD) and `value` is the closing price,
@@ -77,8 +124,8 @@ def get_history(
         )
 
     points = [
-        {"time": index.strftime("%Y-%m-%d"), "value": float(close)}
+        HistoryPoint(time=index.strftime("%Y-%m-%d"), value=float(close))
         for index, close in history["Close"].items()
     ]
 
-    return {"ticker": ticker.upper(), "period": period, "history": points}
+    return HistoryResponse(ticker=ticker.upper(), period=period, history=points)
