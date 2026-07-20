@@ -23,6 +23,7 @@ const pageStyle = {
 };
 const errorStyle = { color: '#ff4a4a' };
 const captionStyle = { textAlign: 'center', fontSize: '18px' };
+const chartStyle = { width: '100%', maxWidth: '600px', height: '400px' };
 
 function App() {
   const chartContainerRef = useRef(null);
@@ -63,8 +64,7 @@ function App() {
     if (!history || !chartContainerRef.current) return;
 
     const chart = createChart(chartContainerRef.current, {
-      width: 600,
-      height: 400,
+      autoSize: true,
       layout: { backgroundColor: '#131722', textColor: '#d1d4dc' },
       grid: { vertLines: { color: '#2b2b43' }, horzLines: { color: '#2b2b43' } },
     });
@@ -94,7 +94,7 @@ function App() {
           <p style={captionStyle}>
             Stock: <strong>{TICKER}</strong> — {history.length} days ({PERIOD})
           </p>
-          <div ref={chartContainerRef} />
+          <div ref={chartContainerRef} style={chartStyle} />
         </div>
       )}
     </div>

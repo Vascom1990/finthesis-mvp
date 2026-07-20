@@ -1,13 +1,22 @@
 import os
+from contextlib import asynccontextmanager
+from datetime import date, datetime, timezone
 from typing import Annotated
 
-import yfinance as yf
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-from sqlalchemy import Column, Float, Integer, String, create_engine
-from sqlalchemy.orm import Session, declarative_base, sessionmaker
+from sqlalchemy import Date, Float, String, UniqueConstraint, create_engine, select
+from sqlalchemy.orm import (
+    DeclarativeBase,
+    Mapped,
+    Session,
+    mapped_column,
+    sessionmaker,
+)
+
+import prices
 
 load_dotenv()
 
@@ -28,17 +37,23 @@ CORS_ORIGINS = [
 
 engine = create_engine(DATABASE_URL)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
-Base = declarative_base()
+
+
+class Base(DeclarativeBase):
+    pass
 
 
 class DailyPrice(Base):
     __tablename__ = "daily_prices"
-    id = Column(Integer, primary_key=True, index=True)
-    ticker = Column(String, index=True)
-    price = Column(Float)
+    # One stored price per ticker per day; snapshots upsert instead of piling up rows.
+    __table_args__ = (
+        UniqueConstraint("ticker", "price_date", name="uq_ticker_price_date"),
+    )
 
-
-Base.metadata.create_all(bind=engine)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ticker: Mapped[str] = mapped_column(String(16), index=True)
+    price: Mapped[float] = mapped_column(Float)
+    price_date: Mapped[date] = mapped_column(Date, index=True)
 
 
 def get_db():
@@ -52,7 +67,16 @@ def get_db():
 
 DbDep = Annotated[Session, Depends(get_db)]
 
-app = FastAPI(title="finthesis-mvp API")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Create tables at startup rather than import time, so the module can be
+    # imported (e.g. by tests) without a reachable database.
+    Base.metadata.create_all(bind=engine)
+    yield
+
+
+app = FastAPI(title="finthesis-mvp API", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -66,6 +90,12 @@ app.add_middleware(
 class PriceResponse(BaseModel):
     ticker: str
     price: float
+
+
+class SnapshotResponse(BaseModel):
+    ticker: str
+    price: float
+    price_date: date
     status: str
 
 
@@ -81,23 +111,37 @@ class HistoryResponse(BaseModel):
 
 
 @app.get("/api/price/{ticker}")
-def get_price(ticker: str, db: DbDep) -> PriceResponse:
-    stock = yf.Ticker(ticker)
-    history = stock.history(period="1d")
+def get_price(ticker: str) -> PriceResponse:
+    """Return the latest price for a ticker. Read-only (no persistence)."""
+    symbol = prices.normalize_ticker(ticker)
+    price = prices.fetch_latest_price(symbol)
+    if price is None:
+        raise HTTPException(status_code=404, detail=f"No data found for '{symbol}'.")
+    return PriceResponse(ticker=symbol, price=price)
 
-    if history.empty:
-        raise HTTPException(status_code=404, detail=f"No data found for '{ticker}'.")
 
-    current_price = float(history["Close"].iloc[-1])
+@app.post("/api/price/{ticker}/snapshot")
+def snapshot_price(ticker: str, db: DbDep) -> SnapshotResponse:
+    """Fetch the latest price and persist today's snapshot (idempotent per day)."""
+    symbol = prices.normalize_ticker(ticker)
+    price = prices.fetch_latest_price(symbol)
+    if price is None:
+        raise HTTPException(status_code=404, detail=f"No data found for '{symbol}'.")
 
-    new_price = DailyPrice(ticker=ticker.upper(), price=current_price)
-    db.add(new_price)
+    today = datetime.now(timezone.utc).date()
+    row = db.execute(
+        select(DailyPrice).where(
+            DailyPrice.ticker == symbol, DailyPrice.price_date == today
+        )
+    ).scalar_one_or_none()
+    if row is None:
+        db.add(DailyPrice(ticker=symbol, price=price, price_date=today))
+    else:
+        row.price = price
     db.commit()
 
-    return PriceResponse(
-        ticker=ticker.upper(),
-        price=current_price,
-        status="Saved successfully to Neon!",
+    return SnapshotResponse(
+        ticker=symbol, price=price, price_date=today, status="Saved successfully to Neon!"
     )
 
 
@@ -114,18 +158,16 @@ def get_history(
     `time` is an ISO date string (YYYY-MM-DD) and `value` is the closing price,
     ready to feed straight into lightweight-charts.
     """
-    stock = yf.Ticker(ticker)
-    history = stock.history(period=period)
-
-    if history.empty:
+    symbol = prices.normalize_ticker(ticker)
+    points = prices.fetch_price_history(symbol, period)
+    if not points:
         raise HTTPException(
             status_code=404,
-            detail=f"No data found for '{ticker}' (period '{period}').",
+            detail=f"No data found for '{symbol}' (period '{period}').",
         )
 
-    points = [
-        HistoryPoint(time=index.strftime("%Y-%m-%d"), value=float(close))
-        for index, close in history["Close"].items()
-    ]
-
-    return HistoryResponse(ticker=ticker.upper(), period=period, history=points)
+    return HistoryResponse(
+        ticker=symbol,
+        period=period,
+        history=[HistoryPoint(time=d.isoformat(), value=v) for d, v in points],
+    )
