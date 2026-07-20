@@ -8,4 +8,7 @@ export const COLORS = {
   accent: '#2962FF',
   accentFill: 'rgba(41, 98, 255, 0.28)',
   error: '#ff4a4a',
+  // Background of the highlighted/hovered autocomplete suggestion.
+  optionActive: '#232838',
+  textMuted: '#8a90a6',
 };

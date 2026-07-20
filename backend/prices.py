@@ -6,13 +6,47 @@ alternative/additional provider would slot in (see the provider strategy in CLAU
 """
 
 from datetime import date
+from typing import NamedTuple
 
 import yfinance as yf
+
+
+class SymbolMatch(NamedTuple):
+    symbol: str
+    name: str
+    exchange: str
+    type: str
 
 
 def normalize_ticker(ticker: str) -> str:
     """Canonical form used for lookups and storage."""
     return ticker.strip().upper()
+
+
+def search_symbols(query: str, limit: int = 7) -> list[SymbolMatch]:
+    """Return symbol suggestions for a free-text query (company name or partial ticker).
+
+    Empty/blank queries return an empty list. Only quotes that carry a symbol are kept.
+    """
+    query = query.strip()
+    if not query:
+        return []
+
+    quotes = yf.Search(query, max_results=limit).quotes
+    matches = []
+    for quote in quotes:
+        symbol = quote.get("symbol")
+        if not symbol:
+            continue
+        matches.append(
+            SymbolMatch(
+                symbol=symbol,
+                name=quote.get("shortname") or quote.get("longname") or "",
+                exchange=quote.get("exchange") or "",
+                type=quote.get("quoteType") or "",
+            )
+        )
+    return matches
 
 
 def fetch_latest_price(ticker: str) -> float | None:
