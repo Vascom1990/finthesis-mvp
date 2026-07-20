@@ -5,8 +5,8 @@ from dotenv import load_dotenv
 from sqlalchemy import create_engine, Column, Integer, String, Float
 from sqlalchemy.orm import declarative_base, sessionmaker
 
-# 1. O import do CORS que estava a faltar
-from fastapi.middleware.cors import CORSMiddleware 
+# CORS middleware import
+from fastapi.middleware.cors import CORSMiddleware
 
 load_dotenv()
 DATABASE_URL = os.getenv("DATABASE_URL")
@@ -25,10 +25,10 @@ Base.metadata.create_all(bind=engine)
 
 app = FastAPI()
 
-# 2. O Passaporte de Segurança (CORS) configurado logo após a criação da app
+# CORS configured right after the app is created
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"], # Permite que o frontend receba os dados
+    allow_origins=["*"],  # Allow the frontend to receive the data
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -36,24 +36,24 @@ app.add_middleware(
 
 @app.get("/api/price/{ticker}")
 def get_price(ticker: str):
-    acao = yf.Ticker(ticker)
-    historico = acao.history(period="1d")
-    
-    if historico.empty:
-        return {"erro": "Ação não encontrada"}
-        
-    preco_atual = float(historico['Close'].iloc[-1])
-    
+    stock = yf.Ticker(ticker)
+    history = stock.history(period="1d")
+
+    if history.empty:
+        return {"error": "Stock not found"}
+
+    current_price = float(history['Close'].iloc[-1])
+
     db = SessionLocal()
-    novo_preco = DailyPrice(ticker=ticker.upper(), price=preco_atual)
-    db.add(novo_preco)
+    new_price = DailyPrice(ticker=ticker.upper(), price=current_price)
+    db.add(new_price)
     db.commit()
     db.close()
-    
+
     return {
         "ticker": ticker.upper(),
-        "preco": preco_atual,
-        "status": "Gravado com sucesso no Neon!"
+        "price": current_price,
+        "status": "Saved successfully to Neon!"
     }
 
 
@@ -67,18 +67,18 @@ def get_history(
     `time` is an ISO date string (YYYY-MM-DD) and `value` is the closing price,
     ready to feed straight into lightweight-charts.
     """
-    acao = yf.Ticker(ticker)
-    historico = acao.history(period=period)
+    stock = yf.Ticker(ticker)
+    history = stock.history(period=period)
 
-    if historico.empty:
+    if history.empty:
         raise HTTPException(
             status_code=404,
-            detail=f"Não foram encontrados dados para '{ticker}' (período '{period}').",
+            detail=f"No data found for '{ticker}' (period '{period}').",
         )
 
-    pontos = [
-        {"time": indice.strftime("%Y-%m-%d"), "value": float(fecho)}
-        for indice, fecho in historico["Close"].items()
+    points = [
+        {"time": index.strftime("%Y-%m-%d"), "value": float(close)}
+        for index, close in history["Close"].items()
     ]
 
-    return {"ticker": ticker.upper(), "period": period, "history": pontos}
+    return {"ticker": ticker.upper(), "period": period, "history": points}
