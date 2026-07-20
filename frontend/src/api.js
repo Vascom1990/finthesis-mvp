@@ -1,0 +1,33 @@
+import axios from 'axios';
+
+// Backend base URL comes from the Vite env var VITE_API_URL (see frontend/.env.example).
+// Falls back to the local dev backend so the app still runs without a .env file.
+const API_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
+
+// Thrown when the request succeeds but the backend has no usable history for the ticker.
+export class NoDataError extends Error {
+  constructor() {
+    super('The backend returned no historical data for this stock.');
+    this.name = 'NoDataError';
+  }
+}
+
+// Fetches the price history for a ticker over the given period.
+// Resolves to the array of points, or rejects (NoDataError / axios error).
+export async function getHistory(ticker, period) {
+  const { data } = await axios.get(`${API_URL}/api/history/${ticker}`, {
+    params: { period },
+  });
+  const points = data?.history;
+  if (!Array.isArray(points) || points.length === 0) {
+    throw new NoDataError();
+  }
+  return points;
+}
+
+// Maps a rejected getHistory error to a user-facing message.
+export function toErrorMessage(err) {
+  if (err instanceof NoDataError) return err.message;
+  // Prefer the backend's error detail (e.g. unknown ticker) when available.
+  return err.response?.data?.detail || 'Could not connect to the backend.';
+}
