@@ -136,3 +136,18 @@ First time on a machine? Run `.\setup.ps1` (Windows) or `bash setup.sh` (macOS/L
 - **Backend (Python):** follow PEP 8. Keep functions small and typed where practical.
 - **Frontend (JS/React):** run `npm run lint` before pushing; fix warnings.
 - Match the style of the surrounding code.
+
+## 8. Tests
+
+Run the tests before opening a PR; add or update tests for the behaviour you change.
+
+- **Backend** (from `backend/`, venv activated):
+  ```bash
+  pip install -r requirements-dev.txt   # one-time: pytest + httpx
+  pytest
+  ```
+  Tests mock `yfinance` and don't touch the database — no `DATABASE_URL` or network needed.
+- **Frontend** (from `frontend/`):
+  ```bash
+  npm test            # Vitest (npm run test:watch during development)
+  ```

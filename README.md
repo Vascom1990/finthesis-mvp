@@ -216,6 +216,23 @@ npm run lint       # run ESLint
 
 ---
 
+## 5.1 Running the tests
+
+**Backend** (from `backend/`, venv activated) — first install the dev/test deps once:
+```bash
+pip install -r requirements-dev.txt   # pytest + httpx
+pytest                                 # run the suite
+```
+The tests mock `yfinance` and don't touch the database, so no `DATABASE_URL` or network is needed.
+
+**Frontend** (from `frontend/`):
+```bash
+npm test           # run the Vitest suite once
+npm run test:watch # re-run on change during development
+```
+
+---
+
 ## 6. Troubleshooting
 
 - **`python` not found (Windows):** use `py` instead, or reinstall Python with "Add to PATH" checked.

@@ -26,11 +26,16 @@ up to date as the project evolves — it is the shared context both developers r
 # Backend (from backend/, venv activated)
 uvicorn main:app --reload          # run API at http://127.0.0.1:8000  (docs at /docs)
 
+# Backend tests (from backend/, venv activated)
+pip install -r requirements-dev.txt   # one-time: pytest + httpx
+pytest                                # mocks yfinance; no DB/network needed
+
 # Frontend (from frontend/)
 npm run dev                        # dev server, usually http://localhost:5173
 npm run build                      # production build
 npm run lint                       # ESLint
 npm run preview                    # preview production build
+npm test                           # Vitest suite (npm run test:watch to watch)
 
 # First-time setup on a fresh clone
 .\setup.ps1        # Windows (PowerShell)
@@ -48,7 +53,7 @@ bash setup.sh      # macOS / Linux
   never commit to `prod` or `develop` directly; create `feature/*` branches off `develop` and
   open PRs. Commit messages follow Conventional Commits (`feat:`, `fix:`, `docs:`, ...).
 - When adding a required env var, update the corresponding `.env.example`.
-- Frontend: keep lint clean (`npm run lint`). Backend: follow PEP 8.
+- Frontend: keep lint clean (`npm run lint`) and tests green (`npm test`). Backend: follow PEP 8 and keep `pytest` green.
 - **Follow the installed best-practices skills when writing or refactoring code**, so the
   codebase keeps a consistent, sound architecture. Consult the skill(s) matching the stack
   you're touching before writing non-trivial code, and run a `best-practices-review` pass on
@@ -58,9 +63,10 @@ bash setup.sh      # macOS / Linux
 
 ## Known rough edges / TODO
 
-- No automated tests yet.
-- The ticker and period in `frontend/src/App.jsx` are still hard-coded (`AAPL`, `1mo`);
-  a ticker search input is a separate task.
+- Test coverage is intentionally thin (one backend suite + one frontend smoke test);
+  expand it as features grow.
+- Symbol search uses Yahoo (via `yfinance`), which omits long-tail/new cryptos;
+  CoinGecko support is planned (issue #43).
 
 ## Notes for the assistant
 
