@@ -31,3 +31,13 @@ export function toErrorMessage(err) {
   // Prefer the backend's error detail (e.g. unknown ticker) when available.
   return err.response?.data?.detail || 'Could not connect to the backend.';
 }
+
+// Fetches ticker/company suggestions for an autocomplete query.
+// Resolves to an array of { symbol, name, exchange, type } (possibly empty).
+// Pass an AbortSignal to cancel a stale in-flight request.
+export async function searchSymbols(query, { signal } = {}) {
+  const q = query.trim();
+  if (!q) return [];
+  const { data } = await axios.get(`${API_URL}/api/search`, { params: { q }, signal });
+  return Array.isArray(data) ? data : [];
+}

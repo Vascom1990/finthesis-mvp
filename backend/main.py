@@ -1,3 +1,4 @@
+import logging
 import os
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timezone
@@ -17,6 +18,8 @@ from sqlalchemy.orm import (
 )
 
 import prices
+
+logger = logging.getLogger(__name__)
 
 load_dotenv()
 
@@ -110,6 +113,13 @@ class HistoryResponse(BaseModel):
     history: list[HistoryPoint]
 
 
+class SymbolSuggestion(BaseModel):
+    symbol: str
+    name: str
+    exchange: str
+    type: str
+
+
 @app.get("/api/price/{ticker}")
 def get_price(ticker: str) -> PriceResponse:
     """Return the latest price for a ticker. Read-only (no persistence)."""
@@ -171,3 +181,23 @@ def get_history(
         period=period,
         history=[HistoryPoint(time=d.isoformat(), value=v) for d, v in points],
     )
+
+
+@app.get("/api/search")
+def search(
+    q: Annotated[
+        str,
+        Query(description="Search text: a company name or partial ticker."),
+    ] = "",
+) -> list[SymbolSuggestion]:
+    """Return ticker/company suggestions for autocomplete.
+
+    Suggestions are best-effort: if the upstream provider is unavailable we log and
+    return an empty list rather than failing the request, so typing stays responsive.
+    """
+    try:
+        matches = prices.search_symbols(q)
+    except Exception:
+        logger.exception("Symbol search failed for query %r", q)
+        return []
+    return [SymbolSuggestion(**match._asdict()) for match in matches]
