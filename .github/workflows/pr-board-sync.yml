@@ -1,0 +1,121 @@
+name: Sync board on PR open (assign author + In Review)
+
+# When a PR is opened / reopened / marked ready for review, the work has started
+# and is awaiting review. This keeps the project board honest by, for each ticket
+# the PR closes (via "Closes #N" in the body):
+#   1. assigning the ticket to the PR author (the person doing the work), and
+#   2. setting its board Status to "In Review".
+#
+# Runs server-side like auto-assign-reviewer.yml, from the base branch's copy of
+# this file, so it only takes effect once merged into the default branch.
+#
+# Tokens:
+#   - Assignment (step 1) uses the default GITHUB_TOKEN (issues: write) — always
+#     available, so it works even before PROJECTS_TOKEN is configured.
+#   - Board status (step 2) needs the PROJECTS_TOKEN PAT secret, because
+#     GITHUB_TOKEN cannot write to user/org Projects (v2). If that secret is
+#     absent, step 2 logs a notice and exits 0 (step 1 still runs).
+#
+# Limitation: GitHub does not expose project card moves (projects_v2_item) as a
+# repo Actions trigger, so a ticket dragged out of Todo *without* a PR is not
+# caught here — the PR-open moment is the reliable hook for our branch -> PR flow.
+
+on:
+  pull_request_target:
+    types: [opened, reopened, ready_for_review]
+
+permissions:
+  issues: write
+  pull-requests: read
+  contents: read
+
+jobs:
+  sync-board:
+    # Draft PRs are not yet awaiting review; ready_for_review re-triggers this.
+    if: ${{ github.event.pull_request.draft == false }}
+    runs-on: ubuntu-latest
+    env:
+      OWNER: ${{ github.repository_owner }}
+      REPO: ${{ github.event.repository.name }}
+      PR: ${{ github.event.pull_request.number }}
+      AUTHOR: ${{ github.event.pull_request.user.login }}
+      # Project "FINthesis MVP" (user @Vascom1990, project #1): Status
+      # single-select field / "In Review" option. Stable ids.
+      PROJECT_ID: PVT_kwHOA8UYh84Bd2p5
+      STATUS_FIELD_ID: PVTSSF_lAHOA8UYh84Bd2p5zhYVIEo
+      IN_REVIEW_OPTION_ID: "33d1983f"
+    steps:
+      - name: Assign linked issues to the PR author
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          issues=$(gh api graphql -f query='
+            query($owner:String!, $repo:String!, $pr:Int!) {
+              repository(owner:$owner, name:$repo) {
+                pullRequest(number:$pr) {
+                  closingIssuesReferences(first:20) { nodes { number } }
+                }
+              }
+            }' -F owner="$OWNER" -F repo="$REPO" -F pr="$PR" \
+            --jq '.data.repository.pullRequest.closingIssuesReferences.nodes[].number')
+
+          if [ -z "$issues" ]; then
+            echo "PR #$PR closes no issues (needs 'Closes #N'); nothing to assign."
+            exit 0
+          fi
+
+          for n in $issues; do
+            echo "Assigning issue #$n to $AUTHOR"
+            gh issue edit "$n" --repo "$OWNER/$REPO" --add-assignee "$AUTHOR"
+          done
+
+      - name: Move linked issues to In Review
+        env:
+          GH_TOKEN: ${{ secrets.PROJECTS_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${GH_TOKEN:-}" ]; then
+            echo "::notice::PROJECTS_TOKEN secret is not set; skipping the In Review status update. See this workflow's header for setup."
+            exit 0
+          fi
+
+          # Linked issues with their project item id, filtered to this board.
+          # Output: one "<itemId> <issueNumber>" per line.
+          items=$(gh api graphql -f query='
+            query($owner:String!, $repo:String!, $pr:Int!) {
+              repository(owner:$owner, name:$repo) {
+                pullRequest(number:$pr) {
+                  closingIssuesReferences(first:20) {
+                    nodes {
+                      number
+                      projectItems(first:20) { nodes { id project { id } } }
+                    }
+                  }
+                }
+              }
+            }' -F owner="$OWNER" -F repo="$REPO" -F pr="$PR" \
+            --jq ".data.repository.pullRequest.closingIssuesReferences.nodes[]
+                  | .number as \$n
+                  | .projectItems.nodes[]
+                  | select(.project.id == \"$PROJECT_ID\")
+                  | \"\(.id) \(\$n)\"")
+
+          if [ -z "$items" ]; then
+            echo "No linked board issues for PR #$PR. Nothing to do."
+            exit 0
+          fi
+
+          echo "$items" | while read -r item_id issue_no; do
+            echo "Setting issue #$issue_no (item $item_id) -> In Review"
+            gh api graphql -f query='
+              mutation($project:ID!, $item:ID!, $field:ID!, $opt:String!) {
+                updateProjectV2ItemFieldValue(input:{
+                  projectId:$project, itemId:$item, fieldId:$field,
+                  value:{ singleSelectOptionId:$opt }
+                }) { projectV2Item { id } }
+              }' -F project="$PROJECT_ID" -F item="$item_id" \
+                 -F field="$STATUS_FIELD_ID" -F opt="$IN_REVIEW_OPTION_ID"
+          done
