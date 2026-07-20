@@ -10,8 +10,23 @@ const API_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
 const TICKER = 'AAPL';
 const PERIOD = '1mo';
 
+// Static styles hoisted out of the component so they aren't re-created on every render.
+const pageStyle = {
+  backgroundColor: '#1c2030',
+  color: 'white',
+  minHeight: '100vh',
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'center',
+  justifyContent: 'center',
+  fontFamily: 'sans-serif',
+};
+const errorStyle = { color: '#ff4a4a' };
+const captionStyle = { textAlign: 'center', fontSize: '18px' };
+const chartStyle = { width: '100%', maxWidth: '600px', height: '400px' };
+
 function App() {
-  const chartContainerRef = useRef();
+  const chartContainerRef = useRef(null);
   const [history, setHistory] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -49,8 +64,7 @@ function App() {
     if (!history || !chartContainerRef.current) return;
 
     const chart = createChart(chartContainerRef.current, {
-      width: 600,
-      height: 400,
+      autoSize: true,
       layout: { backgroundColor: '#131722', textColor: '#d1d4dc' },
       grid: { vertLines: { color: '#2b2b43' }, horzLines: { color: '#2b2b43' } },
     });
@@ -68,28 +82,19 @@ function App() {
   }, [history]);
 
   return (
-    <div style={{
-      backgroundColor: '#1c2030',
-      color: 'white',
-      minHeight: '100vh',
-      display: 'flex',
-      flexDirection: 'column',
-      alignItems: 'center',
-      justifyContent: 'center',
-      fontFamily: 'sans-serif'
-    }}>
+    <div style={pageStyle}>
       <h1>Finthesis MVP 📈</h1>
 
       {loading && <p>Loading {TICKER} history...</p>}
 
-      {error && !loading && <p style={{ color: '#ff4a4a' }}>{error}</p>}
+      {error && !loading && <p style={errorStyle}>{error}</p>}
 
       {history && !error && (
         <div>
-          <p style={{ textAlign: 'center', fontSize: '18px' }}>
+          <p style={captionStyle}>
             Stock: <strong>{TICKER}</strong> — {history.length} days ({PERIOD})
           </p>
-          <div ref={chartContainerRef} />
+          <div ref={chartContainerRef} style={chartStyle} />
         </div>
       )}
     </div>
