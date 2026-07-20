@@ -6,28 +6,47 @@ import axios from 'axios';
 // Falls back to the local dev backend so the app still runs without a .env file.
 const API_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
 
+// Hard-coded for now; a ticker search input is a separate task.
+const TICKER = 'AAPL';
+const PERIOD = '1mo';
+
 function App() {
   const chartContainerRef = useRef();
-  const [data, setData] = useState(null);
+  const [history, setHistory] = useState(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    axios.get(`${API_URL}/api/price/AAPL`)
+    let cancelled = false;
+
+    axios.get(`${API_URL}/api/history/${TICKER}`, { params: { period: PERIOD } })
       .then(response => {
-        if (response.data && !response.data.error) {
-          setData(response.data);
+        if (cancelled) return;
+        const points = response.data?.history;
+        if (Array.isArray(points) && points.length > 0) {
+          setHistory(points);
         } else {
-          setError(response.data.error || "Unknown backend error");
+          setError('The backend returned no historical data for this stock.');
         }
       })
       .catch(err => {
-        console.error("Connection error:", err);
-        setError("Could not connect to the backend.");
+        if (cancelled) return;
+        console.error('Error fetching history:', err);
+        // Prefer the backend's error detail (e.g. unknown ticker) when available.
+        const detail = err.response?.data?.detail;
+        setError(detail || 'Could not connect to the backend.');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
       });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
-    if (!data || !chartContainerRef.current) return;
+    if (!history || !chartContainerRef.current) return;
 
     const chart = createChart(chartContainerRef.current, {
       width: 600,
@@ -42,16 +61,11 @@ function App() {
       bottomColor: 'rgba(41, 98, 255, 0.28)',
     });
 
-    const today = new Date().toISOString().split('T')[0];
-
-    lineSeries.setData([
-      { time: today, value: data.price }
-    ]);
-
+    lineSeries.setData(history);
     chart.timeScale().fitContent();
 
     return () => chart.remove();
-  }, [data]);
+  }, [history]);
 
   return (
     <div style={{
@@ -66,17 +80,17 @@ function App() {
     }}>
       <h1>Finthesis MVP 📈</h1>
 
-      {error && <p style={{ color: '#ff4a4a' }}>{error}</p>}
+      {loading && <p>Loading {TICKER} history...</p>}
 
-      {data ? (
+      {error && !loading && <p style={{ color: '#ff4a4a' }}>{error}</p>}
+
+      {history && !error && (
         <div>
           <p style={{ textAlign: 'center', fontSize: '18px' }}>
-            Stock: <strong>{data.ticker}</strong> — Price: <strong>${data.price.toFixed(2)}</strong>
+            Stock: <strong>{TICKER}</strong> — {history.length} days ({PERIOD})
           </p>
           <div ref={chartContainerRef} />
         </div>
-      ) : (
-        !error && <p>Loading data from the backend and Neon...</p>
       )}
     </div>
   );
