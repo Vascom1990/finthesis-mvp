@@ -8,26 +8,26 @@ const API_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
 
 function App() {
   const chartContainerRef = useRef();
-  const [dados, setDados] = useState(null);
-  const [erro, setErro] = useState(null);
+  const [data, setData] = useState(null);
+  const [error, setError] = useState(null);
 
   useEffect(() => {
     axios.get(`${API_URL}/api/price/AAPL`)
       .then(response => {
-        if (response.data && !response.data.erro) {
-          setDados(response.data);
+        if (response.data && !response.data.error) {
+          setData(response.data);
         } else {
-          setErro(response.data.erro || "Erro desconhecido no backend");
+          setError(response.data.error || "Unknown backend error");
         }
       })
       .catch(err => {
-        console.error("Erro na ligação:", err);
-        setErro("Não foi possível ligar ao backend.");
+        console.error("Connection error:", err);
+        setError("Could not connect to the backend.");
       });
   }, []);
 
   useEffect(() => {
-    if (!dados || !chartContainerRef.current) return;
+    if (!data || !chartContainerRef.current) return;
 
     const chart = createChart(chartContainerRef.current, {
       width: 600,
@@ -42,16 +42,16 @@ function App() {
       bottomColor: 'rgba(41, 98, 255, 0.28)',
     });
 
-    const hoje = new Date().toISOString().split('T')[0];
+    const today = new Date().toISOString().split('T')[0];
 
     lineSeries.setData([
-      { time: hoje, value: dados.preco }
+      { time: today, value: data.price }
     ]);
 
     chart.timeScale().fitContent();
 
     return () => chart.remove();
-  }, [dados]);
+  }, [data]);
 
   return (
     <div style={{
@@ -66,17 +66,17 @@ function App() {
     }}>
       <h1>Finthesis MVP 📈</h1>
 
-      {erro && <p style={{ color: '#ff4a4a' }}>{erro}</p>}
+      {error && <p style={{ color: '#ff4a4a' }}>{error}</p>}
 
-      {dados ? (
+      {data ? (
         <div>
           <p style={{ textAlign: 'center', fontSize: '18px' }}>
-            Ação: <strong>{dados.ticker}</strong> — Preço: <strong>${dados.preco.toFixed(2)}</strong>
+            Stock: <strong>{data.ticker}</strong> — Price: <strong>${data.price.toFixed(2)}</strong>
           </p>
           <div ref={chartContainerRef} />
         </div>
       ) : (
-        !erro && <p>A carregar dados do backend e do Neon...</p>
+        !error && <p>Loading data from the backend and Neon...</p>
       )}
     </div>
   );
