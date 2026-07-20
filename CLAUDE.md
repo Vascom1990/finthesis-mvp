@@ -49,13 +49,18 @@ bash setup.sh      # macOS / Linux
   open PRs. Commit messages follow Conventional Commits (`feat:`, `fix:`, `docs:`, ...).
 - When adding a required env var, update the corresponding `.env.example`.
 - Frontend: keep lint clean (`npm run lint`). Backend: follow PEP 8.
+- **Follow the installed best-practices skills when writing or refactoring code**, so the
+  codebase keeps a consistent, sound architecture. Consult the skill(s) matching the stack
+  you're touching before writing non-trivial code, and run a `best-practices-review` pass on
+  substantive changes:
+  - Backend (FastAPI): `fastapi`; API design: `api-design-principles`; DB (Neon/Postgres): `neon-postgres`
+  - Frontend (React): `vercel-react-best-practices`; build tooling (Vite): `vite`
 
 ## Known rough edges / TODO
 
-- The backend API base URL is currently **hard-coded** in `frontend/src/App.jsx`
-  (`http://127.0.0.1:8000`). Should move to a Vite env var (`VITE_API_URL`).
 - No automated tests yet.
-- Dependencies in `backend/requirements.txt` are unpinned.
+- The ticker and period in `frontend/src/App.jsx` are still hard-coded (`AAPL`, `1mo`);
+  a ticker search input is a separate task.
 
 ## Notes for the assistant
 
