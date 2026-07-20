@@ -222,5 +222,5 @@ npm run lint       # run ESLint
 - **PowerShell won't activate venv:** run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, then reopen the terminal.
 - **`psycopg2` fails to install:** make sure you're using `psycopg2-binary` (already in `requirements.txt`). Upgrade pip first: `python -m pip install --upgrade pip`.
 - **Backend errors about `DATABASE_URL` / `None`:** the `.env` file is missing or in the wrong folder. It must be at `backend/.env`.
-- **Frontend shows "Não foi possível ligar ao backend":** the backend isn't running, or it's not on `http://127.0.0.1:8000`.
+- **Frontend shows "Could not connect to the backend":** the backend isn't running, or it's not on `http://127.0.0.1:8000`.
 - **Vite refuses to start / engine warning:** your Node.js is too old. Upgrade to Node 20.19+ or 22.12+.

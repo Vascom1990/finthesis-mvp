@@ -12,41 +12,41 @@ const PERIOD = '1mo';
 
 function App() {
   const chartContainerRef = useRef();
-  const [historico, setHistorico] = useState(null);
-  const [carregando, setCarregando] = useState(true);
-  const [erro, setErro] = useState(null);
+  const [history, setHistory] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
 
   useEffect(() => {
-    let cancelado = false;
+    let cancelled = false;
 
     axios.get(`${API_URL}/api/history/${TICKER}`, { params: { period: PERIOD } })
       .then(response => {
-        if (cancelado) return;
-        const pontos = response.data?.history;
-        if (Array.isArray(pontos) && pontos.length > 0) {
-          setHistorico(pontos);
+        if (cancelled) return;
+        const points = response.data?.history;
+        if (Array.isArray(points) && points.length > 0) {
+          setHistory(points);
         } else {
-          setErro('O backend não devolveu dados históricos para esta ação.');
+          setError('The backend returned no historical data for this stock.');
         }
       })
       .catch(err => {
-        if (cancelado) return;
-        console.error('Erro ao obter o histórico:', err);
+        if (cancelled) return;
+        console.error('Error fetching history:', err);
         // Prefer the backend's error detail (e.g. unknown ticker) when available.
-        const detalhe = err.response?.data?.detail;
-        setErro(detalhe || 'Não foi possível ligar ao backend.');
+        const detail = err.response?.data?.detail;
+        setError(detail || 'Could not connect to the backend.');
       })
       .finally(() => {
-        if (!cancelado) setCarregando(false);
+        if (!cancelled) setLoading(false);
       });
 
     return () => {
-      cancelado = true;
+      cancelled = true;
     };
   }, []);
 
   useEffect(() => {
-    if (!historico || !chartContainerRef.current) return;
+    if (!history || !chartContainerRef.current) return;
 
     const chart = createChart(chartContainerRef.current, {
       width: 600,
@@ -61,11 +61,11 @@ function App() {
       bottomColor: 'rgba(41, 98, 255, 0.28)',
     });
 
-    lineSeries.setData(historico);
+    lineSeries.setData(history);
     chart.timeScale().fitContent();
 
     return () => chart.remove();
-  }, [historico]);
+  }, [history]);
 
   return (
     <div style={{
@@ -80,14 +80,14 @@ function App() {
     }}>
       <h1>Finthesis MVP 📈</h1>
 
-      {carregando && <p>A carregar o histórico de {TICKER}...</p>}
+      {loading && <p>Loading {TICKER} history...</p>}
 
-      {erro && !carregando && <p style={{ color: '#ff4a4a' }}>{erro}</p>}
+      {error && !loading && <p style={{ color: '#ff4a4a' }}>{error}</p>}
 
-      {historico && !erro && (
+      {history && !error && (
         <div>
           <p style={{ textAlign: 'center', fontSize: '18px' }}>
-            Ação: <strong>{TICKER}</strong> — {historico.length} dias ({PERIOD})
+            Stock: <strong>{TICKER}</strong> — {history.length} days ({PERIOD})
           </p>
           <div ref={chartContainerRef} />
         </div>
