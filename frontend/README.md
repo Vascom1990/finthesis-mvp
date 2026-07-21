@@ -11,7 +11,12 @@ npm run build       # typecheck (tsc -b) then production build
 npm run typecheck   # types only
 npm run lint        # ESLint
 npm test            # Vitest (npm run test:watch to watch)
+npm run test:e2e    # Playwright, needs the backend running — see e2e/README.md
 ```
+
+Vitest covers hook logic and component contracts in jsdom; Playwright covers what jsdom
+cannot see — that the page renders, the charts actually paint, and the real backend
+answers. See [`e2e/README.md`](./e2e/README.md).
 
 ## Configuration
 

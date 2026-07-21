@@ -40,6 +40,7 @@ npm run lint                       # ESLint
 npm run typecheck                  # tsc --build (also runs as part of npm run build)
 npm run preview                    # preview production build
 npm test                           # Vitest suite (npm run test:watch to watch)
+npm run test:e2e                   # Playwright E2E (needs the backend running)
 
 # First-time setup on a fresh clone
 .\setup.ps1        # Windows (PowerShell)
@@ -72,6 +73,12 @@ bash setup.sh      # macOS / Linux
 - When adding a required env var, update the corresponding `.env.example`.
 - Frontend: keep lint clean (`npm run lint`), types clean (`npm run typecheck`) and tests
   green (`npm test`). Backend: follow PEP 8 and keep `pytest` green.
+- Two frontend test layers, and they are not interchangeable: Vitest (jsdom) for hook
+  logic and component contracts, Playwright (`frontend/e2e/`) for anything that needs a
+  real browser — layout, paint, code-splitting, and the live backend. jsdom reports every
+  element as 0×0, so a chart can pass a unit test while rendering nothing. E2E runs
+  against the real API by design; assert on structure and behaviour, never on market
+  values. See `frontend/e2e/README.md`.
 - Frontend is organised **by feature**: `src/features/<feature>/` holds that panel's
   component, its `use<Feature>` hook, its `api.ts` (that endpoint **and** its response
   types) and their tests. Shared pieces live in `src/components/` (presentational),
