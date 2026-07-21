@@ -254,6 +254,37 @@ def test_fetch_filings_tolerates_mismatched_arrays(monkeypatch):
     assert [f.form for f in filings] == ["10-K"]
 
 
+def test_fetch_filings_skips_null_values_in_full_arrays(monkeypatch):
+    # A present-but-null value in any required field must skip that row rather than raise —
+    # otherwise a null accession/form would 500 the endpoint (best-effort contract).
+    submissions = {
+        "filings": {
+            "recent": {
+                "form": ["10-K", None, "8-K", "4"],
+                "filingDate": ["2024-08-02", "2024-07-15", "2024-06-01", "2024-05-01"],
+                "accessionNumber": [
+                    "0000320193-24-000081",
+                    "0000320193-24-000082",
+                    None,  # null accession -> would break _filing_url
+                    "0000320193-24-000084",
+                ],
+                # Null primary document must fall back to the index folder, not literal "None".
+                "primaryDocument": ["a.htm", "b.htm", "c.htm", None],
+            }
+        }
+    }
+    _mock_http(monkeypatch, submissions=submissions)
+
+    filings = sec_edgar.fetch_filings("0000320193")
+
+    # Rows 2 (null form) and 3 (null accession) are dropped; rows 1 and 4 survive.
+    assert [f.form for f in filings] == ["10-K", "4"]
+    # The null-primary-document row links to its index folder (trailing slash), not ".../None".
+    assert filings[1].url == (
+        "https://www.sec.gov/Archives/edgar/data/320193/000032019324000084/"
+    )
+
+
 def test_fetch_filings_empty_recent_returns_none(monkeypatch):
     _mock_http(monkeypatch, submissions={"filings": {"recent": {}}})
 

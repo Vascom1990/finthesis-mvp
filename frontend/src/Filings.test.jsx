@@ -51,6 +51,32 @@ describe('Filings', () => {
     expect(within(rows[0]).getByText('8-K')).toBeInTheDocument()
   })
 
+  it('falls back to All when the selected form is absent after a symbol change', () => {
+    const { rerender } = render(<Filings filings={sample} loading={false} error={null} />)
+
+    // Filter to 8-K on the first symbol.
+    fireEvent.change(screen.getByRole('combobox', { name: /form type/i }), {
+      target: { value: '8-K' },
+    })
+    expect(screen.getAllByRole('row').slice(1)).toHaveLength(1)
+
+    // Switch to a symbol whose filings contain no 8-K.
+    const other = {
+      symbol: 'MSFT',
+      cik: '1',
+      filings: [
+        { form: '10-K', filed_date: '2024-01-01', url: 'https://sec.gov/x.htm' },
+        { form: '10-Q', filed_date: '2023-10-01', url: 'https://sec.gov/y.htm' },
+      ],
+    }
+    rerender(<Filings filings={other} loading={false} error={null} />)
+
+    // The stale 8-K filter falls back to All: all rows show and the select reflects All,
+    // instead of an empty table with a dropdown pointing at a non-existent option.
+    expect(screen.getAllByRole('row').slice(1)).toHaveLength(2)
+    expect(screen.getByRole('combobox', { name: /form type/i })).toHaveValue('ALL')
+  })
+
   it('offers each distinct form type once in the filter', () => {
     render(<Filings filings={sample} loading={false} error={null} />)
 

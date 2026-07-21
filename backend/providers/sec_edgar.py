@@ -224,14 +224,19 @@ def fetch_filings(cik: str) -> list[Filing] | None:
 
     filings: list[Filing] = []
     for i, form in enumerate(forms):
-        # The arrays are meant to be parallel; if any is short or a date is unparseable,
-        # skip that row rather than raising — best-effort per this module's contract.
+        # The arrays are meant to be parallel, but a short array, an unparseable date, or a
+        # null/non-string value in any required field must skip that row rather than raise —
+        # best-effort per this module's contract (the endpoint must never 500 on bad data).
         try:
             filed_date = date.fromisoformat(dates[i])
             accession = accessions[i]
         except (ValueError, TypeError, IndexError):
             continue
-        document = documents[i] if i < len(documents) else ""
+        if not isinstance(form, str) or not isinstance(accession, str):
+            continue
+        document_raw = documents[i] if i < len(documents) else ""
+        # A missing/null primary document links to the filing's index folder instead.
+        document = document_raw if isinstance(document_raw, str) else ""
         filings.append(
             Filing(
                 form=form,

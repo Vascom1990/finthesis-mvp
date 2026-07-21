@@ -16,8 +16,8 @@ export const COLORS = {
   down: '#ef5350',
 };
 
-// Shared card style for the stacked info panels (Overview, Statements, Dividends),
-// so their framing can't drift as new panels are added.
+// Shared card style for the stacked info panels (Overview, Statements, Dividends,
+// Filings), so their framing can't drift as new panels are added.
 export const panelStyle = {
   width: '100%',
   maxWidth: '600px',
@@ -28,4 +28,28 @@ export const panelStyle = {
   border: `1px solid ${COLORS.border}`,
   backgroundColor: COLORS.surface,
   textAlign: 'left',
+};
+
+// Shared text tones reused by every panel's loading/empty/error copy.
+export const mutedTextStyle = { color: COLORS.textMuted };
+export const errorTextStyle = { color: COLORS.error };
+
+// Shared table primitives for the data panels (Statements, Dividends, Filings). Each
+// panel still owns its own scroll container and column alignment; only the identical
+// base tokens live here so they can't drift.
+export const tableStyle = { borderCollapse: 'collapse', width: '100%', fontSize: '14px' };
+export const tableRowBorder = { borderTop: `1px solid ${COLORS.border}` };
+
+// Visually hidden, but read by assistive tech — used to give a data table an accessible
+// name via a <caption>.
+export const srOnlyStyle = {
+  position: 'absolute',
+  width: '1px',
+  height: '1px',
+  padding: 0,
+  margin: '-1px',
+  overflow: 'hidden',
+  clip: 'rect(0 0 0 0)',
+  whiteSpace: 'nowrap',
+  border: 0,
 };

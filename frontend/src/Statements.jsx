@@ -1,5 +1,13 @@
 import { useState } from 'react';
-import { COLORS, panelStyle } from './theme';
+import {
+  COLORS,
+  panelStyle,
+  mutedTextStyle,
+  errorTextStyle,
+  tableStyle,
+  tableRowBorder,
+  srOnlyStyle,
+} from './theme';
 import SegmentedControl from './SegmentedControl';
 
 // The three statement tabs. `value` matches the backend response fields.
@@ -15,26 +23,12 @@ const PERIOD_TYPES = [
 
 const controlsRowStyle = { display: 'flex', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' };
 const scrollStyle = { overflowX: 'auto' };
-const tableStyle = { borderCollapse: 'collapse', width: '100%', fontSize: '14px' };
 const thLabelStyle = { textAlign: 'left', padding: '6px 8px', color: COLORS.textMuted, fontWeight: 'normal' };
 const thPeriodStyle = { textAlign: 'right', padding: '6px 8px', color: COLORS.textMuted, whiteSpace: 'nowrap' };
-const rowBorder = { borderTop: `1px solid ${COLORS.border}` };
 const tdLabelStyle = { padding: '6px 8px', whiteSpace: 'nowrap' };
 const tdValueStyle = { padding: '6px 8px', textAlign: 'right', whiteSpace: 'nowrap' };
-const mutedStyle = { color: COLORS.textMuted };
-const errorStyle = { color: COLORS.error };
-// Visually hidden, but read by assistive tech so the table has an accessible name.
-const srOnlyStyle = {
-  position: 'absolute',
-  width: '1px',
-  height: '1px',
-  padding: 0,
-  margin: '-1px',
-  overflow: 'hidden',
-  clip: 'rect(0 0 0 0)',
-  whiteSpace: 'nowrap',
-  border: 0,
-};
+const mutedStyle = mutedTextStyle;
+const errorStyle = errorTextStyle;
 
 // Compact currency: 1_234_567_890 -> "1.23B". Small magnitudes (e.g. EPS) keep 2 decimals.
 function formatValue(value, unit) {
@@ -68,7 +62,7 @@ function StatementTable({ section, caption }) {
         </thead>
         <tbody>
           {lineItems.map(item => (
-            <tr key={item.label} style={rowBorder}>
+            <tr key={item.label} style={tableRowBorder}>
               <td style={tdLabelStyle}>{item.label}</td>
               {periods.map(period => (
                 <td key={period} style={tdValueStyle}>

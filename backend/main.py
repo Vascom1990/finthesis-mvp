@@ -7,6 +7,7 @@ from typing import Annotated
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+from sqlalchemy.orm import Session
 
 import store  # used below; importing also registers CachedPayload on Base.metadata
 from config import settings
@@ -157,7 +158,7 @@ class StatementsResponse(BaseModel):
 class FilingItem(BaseModel):
     form: str  # form type, e.g. "10-K", "10-Q", "8-K"
     filed_date: str  # filing date (ISO YYYY-MM-DD)
-    url: str  # direct link to the primary document
+    url: str  # link to the primary document, or the filing index folder if absent
 
 
 class FilingsResponse(BaseModel):
@@ -293,13 +294,27 @@ def _cache_is_fresh(as_of: datetime, ttl: timedelta) -> bool:
     return datetime.now(timezone.utc) - as_of < ttl
 
 
-@app.get("/api/statements/{symbol}")
-def get_statements(symbol: str, db: DbDep) -> StatementsResponse:
-    """Return normalized income / balance / cash-flow statements for a US-listed symbol.
+def _edgar_cached(
+    db: Session,
+    symbol: str,
+    *,
+    payload_type: str,
+    ttl: timedelta,
+    label: str,
+    no_data_detail: str,
+    fetch,
+    build,
+    response_model: type[BaseModel],
+):
+    """Shared cache-aside flow for the EDGAR-backed endpoints (statements, filings).
 
-    Sourced from SEC EDGAR `companyfacts` (XBRL) and cached in the normalized store;
-    a fresh cache is served directly, otherwise we refetch, normalize, and cache.
-    US-listed only: a symbol absent from EDGAR yields a friendly 404 rather than an error.
+    Resolves the CIK (a friendly 404 if the symbol isn't US-listed), serves a fresh cached
+    payload when present, otherwise fetches via `fetch(cik)`, builds the response with
+    `build(sym, cik, data)`, caches it, and returns it. If the fetch fails we serve a stale
+    cache when we have one, else raise a 404 with `no_data_detail` (`{sym}` is substituted).
+
+    `label` names the feature in the unsupported-symbol message ("Financial statements",
+    "SEC filings"). `response_model` rehydrates cached JSON back into its Pydantic model.
     """
     sym = normalize_ticker(symbol)
 
@@ -308,36 +323,55 @@ def get_statements(symbol: str, db: DbDep) -> StatementsResponse:
         raise HTTPException(
             status_code=404,
             detail=(
-                f"Financial statements are available for US-listed symbols only; "
+                f"{label} are available for US-listed symbols only; "
                 f"'{sym}' was not found in SEC EDGAR."
             ),
         )
 
-    cached = store.read_payload(db, sym, "statements")
-    if cached is not None and _cache_is_fresh(cached.as_of, STATEMENTS_TTL):
-        return StatementsResponse(**cached.data)
+    cached = store.read_payload(db, sym, payload_type)
+    if cached is not None and _cache_is_fresh(cached.as_of, ttl):
+        return response_model(**cached.data)
 
-    statements = sec_edgar.fetch_statements(cik)
-    if statements is None:
+    data = fetch(cik)
+    if data is None:
         # EDGAR was unreachable or returned nothing usable. Serve a stale cache if we
         # have one; otherwise report no data (best-effort, never a 500).
         if cached is not None:
-            return StatementsResponse(**cached.data)
-        raise HTTPException(
-            status_code=404, detail=f"No statement data available for '{sym}'."
-        )
+            return response_model(**cached.data)
+        raise HTTPException(status_code=404, detail=no_data_detail.format(sym=sym))
 
-    response = StatementsResponse(symbol=sym, cik=cik, **statements._asdict())
+    response = build(sym, cik, data)
     # Cache-aside: this GET populates the cache on a miss. That means the endpoint isn't
     # write-free, so it must not be routed to a read-only replica (single engine today).
     store.write_payload(
         db,
         symbol=sym,
         source="sec_edgar",
-        payload_type="statements",
+        payload_type=payload_type,
         data=response.model_dump(),
     )
     return response
+
+
+@app.get("/api/statements/{symbol}")
+def get_statements(symbol: str, db: DbDep) -> StatementsResponse:
+    """Return normalized income / balance / cash-flow statements for a US-listed symbol.
+
+    Sourced from SEC EDGAR `companyfacts` (XBRL) and cached in the normalized store;
+    a fresh cache is served directly, otherwise we refetch, normalize, and cache.
+    US-listed only: a symbol absent from EDGAR yields a friendly 404 rather than an error.
+    """
+    return _edgar_cached(
+        db,
+        symbol,
+        payload_type="statements",
+        ttl=STATEMENTS_TTL,
+        label="Financial statements",
+        no_data_detail="No statement data available for '{sym}'.",
+        fetch=sec_edgar.fetch_statements,
+        build=lambda sym, cik, s: StatementsResponse(symbol=sym, cik=cik, **s._asdict()),
+        response_model=StatementsResponse,
+    )
 
 
 @app.get("/api/filings/{symbol}")
@@ -348,47 +382,21 @@ def get_filings(symbol: str, db: DbDep) -> FilingsResponse:
     cache is served directly, otherwise we refetch, normalize, and cache. US-listed only:
     a symbol absent from EDGAR yields a friendly 404 rather than an error.
     """
-    sym = normalize_ticker(symbol)
-
-    cik = sec_edgar.lookup_cik(sym)
-    if cik is None:
-        raise HTTPException(
-            status_code=404,
-            detail=(
-                f"SEC filings are available for US-listed symbols only; "
-                f"'{sym}' was not found in SEC EDGAR."
-            ),
-        )
-
-    cached = store.read_payload(db, sym, "filings")
-    if cached is not None and _cache_is_fresh(cached.as_of, FILINGS_TTL):
-        return FilingsResponse(**cached.data)
-
-    filings = sec_edgar.fetch_filings(cik)
-    if filings is None:
-        # EDGAR was unreachable or returned nothing usable. Serve a stale cache if we
-        # have one; otherwise report no data (best-effort, never a 500).
-        if cached is not None:
-            return FilingsResponse(**cached.data)
-        raise HTTPException(
-            status_code=404, detail=f"No filings available for '{sym}'."
-        )
-
-    response = FilingsResponse(
-        symbol=sym,
-        cik=cik,
-        filings=[
-            FilingItem(form=f.form, filed_date=f.filed_date.isoformat(), url=f.url)
-            for f in filings
-        ],
-    )
-    # Cache-aside: this GET populates the cache on a miss (same read-replica caveat as
-    # /api/statements — the endpoint issues a write on a cache miss).
-    store.write_payload(
+    return _edgar_cached(
         db,
-        symbol=sym,
-        source="sec_edgar",
+        symbol,
         payload_type="filings",
-        data=response.model_dump(),
+        ttl=FILINGS_TTL,
+        label="SEC filings",
+        no_data_detail="No filings available for '{sym}'.",
+        fetch=sec_edgar.fetch_filings,
+        build=lambda sym, cik, filings: FilingsResponse(
+            symbol=sym,
+            cik=cik,
+            filings=[
+                FilingItem(form=f.form, filed_date=f.filed_date.isoformat(), url=f.url)
+                for f in filings
+            ],
+        ),
+        response_model=FilingsResponse,
     )
-    return response
