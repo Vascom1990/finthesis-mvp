@@ -7,7 +7,7 @@ from typing import Annotated
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 from sqlalchemy.orm import Session
 
 import sentiment
@@ -313,6 +313,22 @@ def _cache_is_fresh(as_of: datetime, ttl: timedelta) -> bool:
     return datetime.now(timezone.utc) - as_of < ttl
 
 
+def _rehydrate(response_model: type[BaseModel], cached, payload_type: str):
+    """Rebuild `response_model` from a cached payload, or None if the shape is stale.
+
+    A cached row written before a field was added to the model (e.g. `accession`) would
+    otherwise raise ValidationError and 500 the endpoint. We log and return None so the
+    caller treats it as a miss and refetches, replacing the outdated payload.
+    """
+    try:
+        return response_model(**cached.data)
+    except ValidationError:
+        logger.warning(
+            "Discarding stale-schema cached payload (%s) for rebuild", payload_type
+        )
+        return None
+
+
 def _edgar_cached(
     db: Session,
     symbol: str,
@@ -348,15 +364,22 @@ def _edgar_cached(
         )
 
     cached = store.read_payload(db, sym, payload_type)
-    if cached is not None and _cache_is_fresh(cached.as_of, ttl):
-        return response_model(**cached.data)
+    fresh_cache = cached is not None and _cache_is_fresh(cached.as_of, ttl)
+    if fresh_cache:
+        rehydrated = _rehydrate(response_model, cached, payload_type)
+        if rehydrated is not None:
+            return rehydrated
+        # Cached payload predates a schema change (e.g. a field added since it was
+        # written); fall through and refetch to replace it.
 
     data = fetch(cik)
     if data is None:
         # EDGAR was unreachable or returned nothing usable. Serve a stale cache if we
-        # have one; otherwise report no data (best-effort, never a 500).
+        # have a rehydratable one; otherwise report no data (best-effort, never a 500).
         if cached is not None:
-            return response_model(**cached.data)
+            rehydrated = _rehydrate(response_model, cached, payload_type)
+            if rehydrated is not None:
+                return rehydrated
         raise HTTPException(status_code=404, detail=no_data_detail.format(sym=sym))
 
     response = build(sym, cik, data)

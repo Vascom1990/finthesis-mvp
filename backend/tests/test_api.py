@@ -415,6 +415,42 @@ def test_get_filings_no_data_returns_404(monkeypatch, in_memory_sessionmaker):
         main.app.dependency_overrides.clear()
 
 
+def test_get_filings_stale_schema_cache_is_refetched(monkeypatch, in_memory_sessionmaker):
+    # A fresh cache row written before `accession` existed must not 500 — it's discarded
+    # and refetched, then overwritten with the current shape.
+    monkeypatch.setattr(sec_edgar, "lookup_cik", lambda symbol: "0000320193")
+    old_format = {
+        "symbol": "AAPL",
+        "cik": "0000320193",
+        "filings": [{"form": "10-Q", "filed_date": "2024-08-02", "url": "https://sec.gov/a.htm"}],
+    }
+    seed = in_memory_sessionmaker()
+    try:
+        store.write_payload(
+            seed, symbol="AAPL", source="sec_edgar", payload_type="filings", data=old_format
+        )
+    finally:
+        seed.close()
+    monkeypatch.setattr(sec_edgar, "fetch_filings", lambda cik: _sample_filings())
+
+    test_client = _client_with_db(in_memory_sessionmaker)
+    try:
+        response = test_client.get("/api/filings/aapl")
+
+        assert response.status_code == 200
+        assert response.json()["filings"][0]["accession"] == "0000320193-24-000081"
+
+        # The outdated row was replaced with the current-shape payload.
+        verify = in_memory_sessionmaker()
+        try:
+            row = store.read_payload(verify, "AAPL", "filings")
+            assert row.data["filings"][0]["accession"] == "0000320193-24-000081"
+        finally:
+            verify.close()
+    finally:
+        main.app.dependency_overrides.clear()
+
+
 _ACCESSION = "0000320193-24-000081"
 
 
