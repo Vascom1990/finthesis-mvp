@@ -80,6 +80,11 @@ describe('Filings', () => {
     expect(options.map(o => o.textContent)).toEqual(['All', '10-Q', '8-K'])
   })
 
+  it('explains the sentiment score and its range', () => {
+    render(<Filings filings={sample} loading={false} error={null} />)
+    expect(screen.getByText(/loughran–mcdonald score from −1 .* to \+1/i)).toBeInTheDocument()
+  })
+
   it('shows an empty message when there are no filings', () => {
     render(<Filings filings={{ symbol: 'AAPL', cik: '0', filings: [] }} loading={false} error={null} />)
     expect(screen.getByText(/no recent filings/i)).toBeInTheDocument()

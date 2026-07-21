@@ -49,6 +49,7 @@ const scrollStyle = { overflowX: 'auto', maxHeight: '260px', overflowY: 'auto' }
 const thStyle = { textAlign: 'left', padding: '6px 8px', color: COLORS.textMuted, fontWeight: 'normal' };
 const tdStyle = { padding: '6px 8px', whiteSpace: 'nowrap' };
 const linkStyle = { color: COLORS.accent };
+const noteStyle = { ...mutedTextStyle, margin: '10px 2px 0', fontSize: '12px', lineHeight: 1.4 };
 
 // Renders one filing's sentiment cell from its map entry (undefined = not scored yet).
 function SentimentCell({ form, entry }) {
@@ -183,6 +184,11 @@ function Filings({
               ))}
             </tbody>
           </table>
+          <p style={noteStyle}>
+            Sentiment is a Loughran–McDonald score from −1 (negative) to +1 (positive);
+            near 0 is neutral. It counts positive vs. negative words in the filing text —
+            hover a badge for the word counts.
+          </p>
         </div>
       )}
     </div>
