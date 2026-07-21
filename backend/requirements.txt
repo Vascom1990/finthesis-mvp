@@ -12,6 +12,8 @@ yfinance==1.5.1
 python-dotenv==1.2.2
 SQLAlchemy==2.0.51
 psycopg2-binary==2.9.12
+# Used directly by providers.sec_edgar for SEC EDGAR HTTP calls (also a yfinance dep).
+requests==2.34.2
 
 # --- Transitive dependencies (pinned for reproducibility) ---
 annotated-doc==0.0.4
@@ -43,7 +45,6 @@ Pygments==2.20.0
 python-dateutil==2.9.0.post0
 pytz==2026.2
 PyYAML==6.0.3
-requests==2.34.2
 rich==15.0.0
 six==1.17.0
 soupsieve==2.9

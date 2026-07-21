@@ -1,6 +1,6 @@
 import logging
 from contextlib import asynccontextmanager
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from enum import Enum
 from typing import Annotated
 
@@ -11,9 +11,14 @@ from pydantic import BaseModel
 import store  # used below; importing also registers CachedPayload on Base.metadata
 from config import settings
 from db import Base, DbDep, engine
-from providers import normalize_ticker, yfinance_client
+from providers import normalize_ticker, sec_edgar, yfinance_client
 
 logger = logging.getLogger(__name__)
+
+# Statements change at most quarterly and each EDGAR companyfacts payload is large,
+# so we serve the normalized result from the cache store and only refetch when the
+# cached copy is older than this.
+STATEMENTS_TTL = timedelta(hours=24)
 
 
 class Period(str, Enum):
@@ -91,6 +96,31 @@ class OverviewResponse(BaseModel):
     change_percent: float | None
     day_low: float | None
     day_high: float | None
+
+
+class StatementLineItem(BaseModel):
+    label: str  # human-readable row label, e.g. "Net Income"
+    concept: str  # the us-gaap concept it maps to, e.g. "NetIncomeLoss"
+    unit: str  # e.g. "USD" or "USD/shares"
+    values: dict[str, float]  # period end date (ISO) -> value
+
+
+class StatementSection(BaseModel):
+    periods: list[str]  # period end dates (ISO), most recent first — the table columns
+    line_items: list[StatementLineItem]
+
+
+class StatementTable(BaseModel):
+    annual: StatementSection
+    quarterly: StatementSection
+
+
+class StatementsResponse(BaseModel):
+    symbol: str
+    cik: str
+    income: StatementTable
+    balance: StatementTable
+    cash_flow: StatementTable
 
 
 @app.get("/api/price/{ticker}")
@@ -188,3 +218,59 @@ def get_overview(symbol: str) -> OverviewResponse:
     if overview is None:
         raise HTTPException(status_code=404, detail=f"No data found for '{sym}'.")
     return OverviewResponse(symbol=sym, **overview._asdict())
+
+
+def _cache_is_fresh(as_of: datetime) -> bool:
+    """True if a cached payload stamped `as_of` is within STATEMENTS_TTL.
+
+    Coerces naive timestamps (e.g. from SQLite) to UTC so the comparison never mixes
+    aware and naive datetimes — the store always writes UTC.
+    """
+    if as_of.tzinfo is None:
+        as_of = as_of.replace(tzinfo=timezone.utc)
+    return datetime.now(timezone.utc) - as_of < STATEMENTS_TTL
+
+
+@app.get("/api/statements/{symbol}")
+def get_statements(symbol: str, db: DbDep) -> StatementsResponse:
+    """Return normalized income / balance / cash-flow statements for a US-listed symbol.
+
+    Sourced from SEC EDGAR `companyfacts` (XBRL) and cached in the normalized store;
+    a fresh cache is served directly, otherwise we refetch, normalize, and cache.
+    US-listed only: a symbol absent from EDGAR yields a friendly 404 rather than an error.
+    """
+    sym = normalize_ticker(symbol)
+
+    cik = sec_edgar.lookup_cik(sym)
+    if cik is None:
+        raise HTTPException(
+            status_code=404,
+            detail=(
+                f"Financial statements are available for US-listed symbols only; "
+                f"'{sym}' was not found in SEC EDGAR."
+            ),
+        )
+
+    cached = store.read_payload(db, sym, "statements")
+    if cached is not None and _cache_is_fresh(cached.as_of):
+        return StatementsResponse(**cached.data)
+
+    statements = sec_edgar.fetch_statements(cik)
+    if statements is None:
+        # EDGAR was unreachable or returned nothing usable. Serve a stale cache if we
+        # have one; otherwise report no data (best-effort, never a 500).
+        if cached is not None:
+            return StatementsResponse(**cached.data)
+        raise HTTPException(
+            status_code=404, detail=f"No statement data available for '{sym}'."
+        )
+
+    response = StatementsResponse(symbol=sym, cik=cik, **statements._asdict())
+    store.write_payload(
+        db,
+        symbol=sym,
+        source="sec_edgar",
+        payload_type="statements",
+        data=response.model_dump(),
+    )
+    return response

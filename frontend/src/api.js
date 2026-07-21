@@ -48,3 +48,11 @@ export async function getOverview(symbol) {
   const { data } = await axios.get(`${API_URL}/api/overview/${symbol}`);
   return data;
 }
+
+// Fetches normalized financial statements (income / balance / cash-flow) for a symbol.
+// Resolves to the statements object, or rejects — e.g. a 404 whose detail explains that
+// only US-listed symbols are supported (surfaced to the user via toErrorMessage).
+export async function getStatements(symbol) {
+  const { data } = await axios.get(`${API_URL}/api/statements/${symbol}`);
+  return data;
+}
