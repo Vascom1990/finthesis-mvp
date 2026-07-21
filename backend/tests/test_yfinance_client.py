@@ -17,10 +17,6 @@ class FakeSearch:
         self.max_results = max_results
 
 
-def test_normalize_ticker():
-    assert yfinance_client.normalize_ticker("  aapl ") == "AAPL"
-
-
 def test_search_symbols_maps_and_filters(monkeypatch):
     monkeypatch.setattr(yfinance_client.yf, "Search", FakeSearch)
 
@@ -60,3 +56,13 @@ def test_fetch_price_history_provider_error_is_best_effort(monkeypatch):
     monkeypatch.setattr(yfinance_client.yf, "Ticker", boom)
 
     assert yfinance_client.fetch_price_history("AAPL", "1mo") == []
+
+
+def test_fetch_latest_price_provider_error_is_best_effort(monkeypatch):
+    def boom(*args, **kwargs):
+        raise RuntimeError("yahoo down")
+
+    monkeypatch.setattr(yfinance_client.yf, "Ticker", boom)
+
+    # Best-effort: a provider failure degrades to None, never raises.
+    assert yfinance_client.fetch_latest_price("AAPL") is None

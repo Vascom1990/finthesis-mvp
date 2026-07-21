@@ -16,7 +16,7 @@ from sqlalchemy.orm import (
 )
 
 from config import settings
-from providers import yfinance_client
+from providers import normalize_ticker, yfinance_client
 
 logger = logging.getLogger(__name__)
 
@@ -105,7 +105,7 @@ class SymbolSuggestion(BaseModel):
 @app.get("/api/price/{ticker}")
 def get_price(ticker: str) -> PriceResponse:
     """Return the latest price for a ticker. Read-only (no persistence)."""
-    symbol = yfinance_client.normalize_ticker(ticker)
+    symbol = normalize_ticker(ticker)
     price = yfinance_client.fetch_latest_price(symbol)
     if price is None:
         raise HTTPException(status_code=404, detail=f"No data found for '{symbol}'.")
@@ -115,7 +115,7 @@ def get_price(ticker: str) -> PriceResponse:
 @app.post("/api/price/{ticker}/snapshot")
 def snapshot_price(ticker: str, db: DbDep) -> SnapshotResponse:
     """Fetch the latest price and persist today's snapshot (idempotent per day)."""
-    symbol = yfinance_client.normalize_ticker(ticker)
+    symbol = normalize_ticker(ticker)
     price = yfinance_client.fetch_latest_price(symbol)
     if price is None:
         raise HTTPException(status_code=404, detail=f"No data found for '{symbol}'.")
@@ -150,7 +150,7 @@ def get_history(
     `time` is an ISO date string (YYYY-MM-DD) and `value` is the closing price,
     ready to feed straight into lightweight-charts.
     """
-    symbol = yfinance_client.normalize_ticker(ticker)
+    symbol = normalize_ticker(ticker)
     points = yfinance_client.fetch_price_history(symbol, period)
     if not points:
         raise HTTPException(

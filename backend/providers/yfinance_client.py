@@ -22,11 +22,6 @@ class SymbolMatch(NamedTuple):
     type: str
 
 
-def normalize_ticker(ticker: str) -> str:
-    """Canonical form used for lookups and storage."""
-    return ticker.strip().upper()
-
-
 def search_symbols(query: str, limit: int = 7) -> list[SymbolMatch]:
     """Return symbol suggestions for a free-text query (company name or partial ticker).
 

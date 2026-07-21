@@ -16,19 +16,19 @@ from dotenv import load_dotenv
 load_dotenv()
 
 
-def _split_csv(raw: str) -> list[str]:
-    return [item.strip() for item in raw.split(",") if item.strip()]
+def _split_csv(raw: str) -> tuple[str, ...]:
+    return tuple(item.strip() for item in raw.split(",") if item.strip())
 
 
 @dataclass(frozen=True)
 class Settings:
     # Core.
     database_url: str
-    cors_origins: list[str]
+    # Tuple (not list) so the frozen instance is genuinely immutable.
+    cors_origins: tuple[str, ...]
 
     # Provider credentials. All optional — a missing value simply means that
-    # provider is not configured (its client reports is_configured() == False).
-    # yfinance (Yahoo) needs no credentials.
+    # provider is not configured. yfinance (Yahoo) needs no credentials.
     finnhub_api_key: str | None
     twelvedata_api_key: str | None
     marketaux_api_key: str | None

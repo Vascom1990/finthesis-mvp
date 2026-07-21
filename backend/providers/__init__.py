@@ -8,3 +8,12 @@ Currently implemented: `yfinance_client` (Yahoo, best-effort). Other sources fro
 plan (Finnhub, Twelve Data, CoinGecko, SEC EDGAR, Marketaux) get their own module as
 the feature that needs them is built; API keys are already wired in `config.py`.
 """
+
+
+def normalize_ticker(ticker: str) -> str:
+    """Canonical ticker form used for lookups and storage.
+
+    Provider-neutral on purpose: every source normalizes input the same way, so this
+    lives at the package level rather than inside any one provider's client.
+    """
+    return ticker.strip().upper()
