@@ -1,5 +1,7 @@
 """Unit tests for the yfinance provider client, with yfinance mocked out (no network)."""
 
+from datetime import date
+
 from providers import yfinance_client
 
 
@@ -87,6 +89,68 @@ def test_fetch_latest_price_provider_error_is_best_effort(monkeypatch):
 
     # Best-effort: a provider failure degrades to None, never raises.
     assert yfinance_client.fetch_latest_price("AAPL") is None
+
+
+class _FakeSeries:
+    """Minimal stand-in for the pandas Series yf.Ticker(...).dividends returns."""
+
+    def __init__(self, items):
+        self._items = items  # list of (Timestamp-like, amount)
+        self.empty = not items
+
+    def items(self):
+        return iter(self._items)
+
+
+class _FakeTimestamp:
+    """Timestamp stand-in exposing .date() like a pandas Timestamp."""
+
+    def __init__(self, d):
+        self._d = d
+
+    def date(self):
+        return self._d
+
+
+def _fake_ticker_with_dividends(series):
+    class _FakeTicker:
+        def __init__(self, symbol):
+            self.dividends = series
+
+    return _FakeTicker
+
+
+def test_fetch_dividends_maps_events(monkeypatch):
+    series = _FakeSeries(
+        [
+            (_FakeTimestamp(date(2023, 2, 10)), 0.23),
+            (_FakeTimestamp(date(2023, 5, 12)), 0.24),
+        ]
+    )
+    monkeypatch.setattr(
+        yfinance_client.yf, "Ticker", _fake_ticker_with_dividends(series)
+    )
+
+    events = yfinance_client.fetch_dividends("AAPL")
+
+    assert events == [(date(2023, 2, 10), 0.23), (date(2023, 5, 12), 0.24)]
+
+
+def test_fetch_dividends_empty_when_none(monkeypatch):
+    monkeypatch.setattr(
+        yfinance_client.yf, "Ticker", _fake_ticker_with_dividends(_FakeSeries([]))
+    )
+
+    assert yfinance_client.fetch_dividends("GOOG") == []
+
+
+def test_fetch_dividends_provider_error_is_best_effort(monkeypatch):
+    def boom(*args, **kwargs):
+        raise RuntimeError("yahoo down")
+
+    monkeypatch.setattr(yfinance_client.yf, "Ticker", boom)
+
+    assert yfinance_client.fetch_dividends("AAPL") == []
 
 
 def _fake_ticker_returning(info):

@@ -2,11 +2,13 @@ import { COLORS } from './theme';
 import { useStockHistory } from './useStockHistory';
 import { useOverview } from './useOverview';
 import { useStatements } from './useStatements';
+import { useDividends } from './useDividends';
 import TickerSearch from './TickerSearch';
 import PeriodSelector from './PeriodSelector';
 import PriceChart from './PriceChart';
 import Overview from './Overview';
 import Statements from './Statements';
+import Dividends from './Dividends';
 
 // Ticker + range the app loads on first render; both are user-selectable.
 const DEFAULT_TICKER = 'AAPL';
@@ -41,6 +43,11 @@ function App() {
     loading: statementsLoading,
     error: statementsError,
   } = useStatements(ticker);
+  const {
+    dividends,
+    loading: dividendsLoading,
+    error: dividendsError,
+  } = useDividends(ticker);
 
   return (
     <div style={pageStyle}>
@@ -54,6 +61,13 @@ function App() {
         statements={statements}
         loading={statementsLoading}
         error={statementsError}
+      />
+
+      <Dividends
+        dividends={dividends}
+        loading={dividendsLoading}
+        error={dividendsError}
+        currency={overview?.currency}
       />
 
       <PeriodSelector period={period} onSelect={selectPeriod} disabled={loading} />

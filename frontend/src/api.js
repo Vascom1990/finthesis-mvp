@@ -56,3 +56,11 @@ export async function getStatements(symbol) {
   const { data } = await axios.get(`${API_URL}/api/statements/${symbol}`);
   return data;
 }
+
+// Fetches the dividend history for a symbol.
+// Resolves to { symbol, dividends: [{ ex_date, amount }] } (dividends possibly empty
+// for a company that pays none), or rejects on a network/backend error.
+export async function getDividends(symbol) {
+  const { data } = await axios.get(`${API_URL}/api/dividends/${symbol}`);
+  return data;
+}

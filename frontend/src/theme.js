@@ -15,3 +15,17 @@ export const COLORS = {
   up: '#26a69a',
   down: '#ef5350',
 };
+
+// Shared card style for the stacked info panels (Overview, Statements, Dividends),
+// so their framing can't drift as new panels are added.
+export const panelStyle = {
+  width: '100%',
+  maxWidth: '600px',
+  boxSizing: 'border-box',
+  padding: '16px',
+  marginBottom: '16px',
+  borderRadius: '8px',
+  border: `1px solid ${COLORS.border}`,
+  backgroundColor: COLORS.surface,
+  textAlign: 'left',
+};
