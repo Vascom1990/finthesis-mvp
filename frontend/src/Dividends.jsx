@@ -1,12 +1,20 @@
 import { useMemo } from 'react';
-import { COLORS, panelStyle } from './theme';
+import {
+  COLORS,
+  panelStyle,
+  mutedTextStyle,
+  errorTextStyle,
+  tableStyle,
+  tableRowBorder,
+  srOnlyStyle,
+} from './theme';
 
 // Most recent events shown in the mini bar chart; the full history stays in the list.
 const MAX_BARS = 24;
 
 const headingStyle = { margin: '0 0 12px', fontSize: '16px' };
-const mutedStyle = { color: COLORS.textMuted };
-const errorStyle = { color: COLORS.error };
+const mutedStyle = mutedTextStyle;
+const errorStyle = errorTextStyle;
 
 const chartStyle = {
   display: 'flex',
@@ -23,10 +31,8 @@ const barStyle = {
 };
 
 const scrollStyle = { overflowX: 'auto', maxHeight: '220px', overflowY: 'auto' };
-const tableStyle = { borderCollapse: 'collapse', width: '100%', fontSize: '14px' };
 const thDateStyle = { textAlign: 'left', padding: '6px 8px', color: COLORS.textMuted, fontWeight: 'normal' };
 const thAmountStyle = { textAlign: 'right', padding: '6px 8px', color: COLORS.textMuted, fontWeight: 'normal' };
-const rowBorder = { borderTop: `1px solid ${COLORS.border}` };
 const tdDateStyle = { padding: '6px 8px', whiteSpace: 'nowrap' };
 const tdAmountStyle = { padding: '6px 8px', textAlign: 'right', whiteSpace: 'nowrap' };
 
@@ -80,6 +86,7 @@ function Dividends({ dividends, loading, error, currency }) {
 
           <div style={scrollStyle}>
             <table style={tableStyle}>
+              <caption style={srOnlyStyle}>Dividend history</caption>
               <thead>
                 <tr>
                   <th style={thDateStyle}>Ex-date</th>
@@ -88,7 +95,7 @@ function Dividends({ dividends, loading, error, currency }) {
               </thead>
               <tbody>
                 {rows.map((event, i) => (
-                  <tr key={`${event.ex_date}-${i}`} style={rowBorder}>
+                  <tr key={`${event.ex_date}-${i}`} style={tableRowBorder}>
                     <td style={tdDateStyle}>{event.ex_date}</td>
                     <td style={tdAmountStyle}>{event.amount.toFixed(2)}</td>
                   </tr>

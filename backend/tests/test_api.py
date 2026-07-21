@@ -303,3 +303,107 @@ def test_get_statements_no_data_returns_404(monkeypatch, in_memory_sessionmaker)
         assert "No statement data" in response.json()["detail"]
     finally:
         main.app.dependency_overrides.clear()
+
+
+def _sample_filings():
+    """A minimal normalized filing list: one 10-Q with a document URL."""
+    return [
+        sec_edgar.Filing(
+            form="10-Q",
+            filed_date=date(2024, 8, 2),
+            url="https://www.sec.gov/Archives/edgar/data/320193/000032019324000081/aapl-20240629.htm",
+        )
+    ]
+
+
+def test_get_filings_returns_normalized_and_caches(monkeypatch, in_memory_sessionmaker):
+    monkeypatch.setattr(sec_edgar, "lookup_cik", lambda symbol: "0000320193")
+    monkeypatch.setattr(sec_edgar, "fetch_filings", lambda cik: _sample_filings())
+
+    test_client = _client_with_db(in_memory_sessionmaker)
+    try:
+        response = test_client.get("/api/filings/aapl")
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["symbol"] == "AAPL"  # normalized to upper-case
+        assert body["cik"] == "0000320193"
+        filing = body["filings"][0]
+        assert filing["form"] == "10-Q"
+        assert filing["filed_date"] == "2024-08-02"
+        assert filing["url"].endswith("aapl-20240629.htm")
+
+        # The normalized filings were written through the store for reuse.
+        verify = in_memory_sessionmaker()
+        try:
+            row = store.read_payload(verify, "AAPL", "filings")
+            assert row is not None
+            assert row.source == "sec_edgar"
+            assert row.data["cik"] == "0000320193"
+        finally:
+            verify.close()
+    finally:
+        main.app.dependency_overrides.clear()
+
+
+def test_get_filings_non_us_symbol_returns_friendly_404(monkeypatch, in_memory_sessionmaker):
+    monkeypatch.setattr(sec_edgar, "lookup_cik", lambda symbol: None)
+
+    test_client = _client_with_db(in_memory_sessionmaker)
+    try:
+        response = test_client.get("/api/filings/nesn.sw")
+
+        assert response.status_code == 404
+        detail = response.json()["detail"]
+        assert "US-listed" in detail
+        assert "NESN.SW" in detail
+    finally:
+        main.app.dependency_overrides.clear()
+
+
+def test_get_filings_serves_fresh_cache_without_refetching(monkeypatch, in_memory_sessionmaker):
+    monkeypatch.setattr(sec_edgar, "lookup_cik", lambda symbol: "0000320193")
+
+    cached = main.FilingsResponse(
+        symbol="AAPL",
+        cik="0000320193",
+        filings=[
+            main.FilingItem(form=f.form, filed_date=f.filed_date.isoformat(), url=f.url)
+            for f in _sample_filings()
+        ],
+    ).model_dump()
+    seed = in_memory_sessionmaker()
+    try:
+        store.write_payload(
+            seed, symbol="AAPL", source="sec_edgar", payload_type="filings", data=cached
+        )
+    finally:
+        seed.close()
+
+    def fail(cik):
+        raise AssertionError("fetch_filings must not be called when cache is fresh")
+
+    monkeypatch.setattr(sec_edgar, "fetch_filings", fail)
+
+    test_client = _client_with_db(in_memory_sessionmaker)
+    try:
+        response = test_client.get("/api/filings/aapl")
+
+        assert response.status_code == 200
+        assert response.json()["filings"][0]["form"] == "10-Q"
+    finally:
+        main.app.dependency_overrides.clear()
+
+
+def test_get_filings_no_data_returns_404(monkeypatch, in_memory_sessionmaker):
+    monkeypatch.setattr(sec_edgar, "lookup_cik", lambda symbol: "0000320193")
+    monkeypatch.setattr(sec_edgar, "fetch_filings", lambda cik: None)
+
+    test_client = _client_with_db(in_memory_sessionmaker)
+    try:
+        response = test_client.get("/api/filings/aapl")
+
+        assert response.status_code == 404
+        assert "No filings available" in response.json()["detail"]
+    finally:
+        main.app.dependency_overrides.clear()

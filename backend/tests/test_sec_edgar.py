@@ -61,6 +61,20 @@ FACTS = {
 }
 
 
+# A minimal submissions payload: `filings.recent` stores each field as a parallel array.
+SUBMISSIONS = {
+    "cik": 320193,
+    "filings": {
+        "recent": {
+            "form": ["10-Q", "8-K"],
+            "filingDate": ["2024-08-02", "2024-07-15"],
+            "accessionNumber": ["0000320193-24-000081", "0000320193-24-000075"],
+            "primaryDocument": ["aapl-20240629.htm", ""],
+        }
+    },
+}
+
+
 @pytest.fixture(autouse=True)
 def _clear_cik_cache():
     """The ticker->CIK map is memoized in-process; reset it around every test."""
@@ -69,7 +83,7 @@ def _clear_cik_cache():
     sec_edgar._ticker_cik_map.cache_clear()
 
 
-def _mock_http(monkeypatch, *, tickers=TICKERS, facts=FACTS):
+def _mock_http(monkeypatch, *, tickers=TICKERS, facts=FACTS, submissions=SUBMISSIONS):
     """Route sec_edgar's single HTTP helper to canned payloads by URL."""
 
     def fake_get(url):
@@ -77,6 +91,8 @@ def _mock_http(monkeypatch, *, tickers=TICKERS, facts=FACTS):
             return tickers
         if url.startswith("https://data.sec.gov/api/xbrl/companyfacts/"):
             return facts
+        if url.startswith("https://data.sec.gov/submissions/"):
+            return submissions
         raise AssertionError(f"unexpected URL: {url}")
 
     monkeypatch.setattr(sec_edgar, "_http_get_json", fake_get)
@@ -157,3 +173,126 @@ def test_fetch_statements_transport_failure_returns_none(monkeypatch):
 
     # Best-effort: a failed companyfacts fetch degrades to None, never raises.
     assert sec_edgar.fetch_statements("0000320193") is None
+
+
+def test_fetch_filings_normalizes_and_builds_urls(monkeypatch):
+    from datetime import date
+
+    _mock_http(monkeypatch)
+
+    filings = sec_edgar.fetch_filings("0000320193")
+
+    assert filings is not None
+    assert [f.form for f in filings] == ["10-Q", "8-K"]
+    assert filings[0].filed_date == date(2024, 8, 2)
+    # Archives URL: CIK loses its zero-padding, accession loses its dashes.
+    assert filings[0].url == (
+        "https://www.sec.gov/Archives/edgar/data/320193/"
+        "000032019324000081/aapl-20240629.htm"
+    )
+    # A filing with no primary document links to its index folder (trailing slash).
+    assert filings[1].url == (
+        "https://www.sec.gov/Archives/edgar/data/320193/000032019324000075/"
+    )
+
+
+def test_fetch_filings_caps_at_max(monkeypatch):
+    n = sec_edgar._MAX_FILINGS + 10
+    submissions = {
+        "filings": {
+            "recent": {
+                "form": ["8-K"] * n,
+                "filingDate": ["2024-01-02"] * n,
+                "accessionNumber": ["0000320193-24-000081"] * n,
+                "primaryDocument": ["doc.htm"] * n,
+            }
+        }
+    }
+    _mock_http(monkeypatch, submissions=submissions)
+
+    filings = sec_edgar.fetch_filings("0000320193")
+
+    assert len(filings) == sec_edgar._MAX_FILINGS
+
+
+def test_fetch_filings_skips_malformed_dates(monkeypatch):
+    submissions = {
+        "filings": {
+            "recent": {
+                "form": ["10-K", "8-K"],
+                "filingDate": ["not-a-date", "2024-07-15"],
+                "accessionNumber": ["0000320193-24-000081", "0000320193-24-000075"],
+                "primaryDocument": ["a.htm", "b.htm"],
+            }
+        }
+    }
+    _mock_http(monkeypatch, submissions=submissions)
+
+    filings = sec_edgar.fetch_filings("0000320193")
+
+    # The unparseable row is dropped; the valid one survives.
+    assert [f.form for f in filings] == ["8-K"]
+
+
+def test_fetch_filings_tolerates_mismatched_arrays(monkeypatch):
+    # A short accession/date array must not 500 the caller — the incomplete rows are
+    # skipped and the fully-populated one survives.
+    submissions = {
+        "filings": {
+            "recent": {
+                "form": ["10-K", "8-K", "4"],
+                "filingDate": ["2024-08-02"],  # only one date present
+                "accessionNumber": ["0000320193-24-000081"],  # only one accession
+                "primaryDocument": ["a.htm"],
+            }
+        }
+    }
+    _mock_http(monkeypatch, submissions=submissions)
+
+    filings = sec_edgar.fetch_filings("0000320193")
+
+    assert [f.form for f in filings] == ["10-K"]
+
+
+def test_fetch_filings_skips_null_values_in_full_arrays(monkeypatch):
+    # A present-but-null value in any required field must skip that row rather than raise —
+    # otherwise a null accession/form would 500 the endpoint (best-effort contract).
+    submissions = {
+        "filings": {
+            "recent": {
+                "form": ["10-K", None, "8-K", "4"],
+                "filingDate": ["2024-08-02", "2024-07-15", "2024-06-01", "2024-05-01"],
+                "accessionNumber": [
+                    "0000320193-24-000081",
+                    "0000320193-24-000082",
+                    None,  # null accession -> would break _filing_url
+                    "0000320193-24-000084",
+                ],
+                # Null primary document must fall back to the index folder, not literal "None".
+                "primaryDocument": ["a.htm", "b.htm", "c.htm", None],
+            }
+        }
+    }
+    _mock_http(monkeypatch, submissions=submissions)
+
+    filings = sec_edgar.fetch_filings("0000320193")
+
+    # Rows 2 (null form) and 3 (null accession) are dropped; rows 1 and 4 survive.
+    assert [f.form for f in filings] == ["10-K", "4"]
+    # The null-primary-document row links to its index folder (trailing slash), not ".../None".
+    assert filings[1].url == (
+        "https://www.sec.gov/Archives/edgar/data/320193/000032019324000084/"
+    )
+
+
+def test_fetch_filings_empty_recent_returns_none(monkeypatch):
+    _mock_http(monkeypatch, submissions={"filings": {"recent": {}}})
+
+    assert sec_edgar.fetch_filings("0000320193") is None
+
+
+def test_fetch_filings_transport_failure_returns_none(monkeypatch):
+    monkeypatch.setattr(sec_edgar, "_http_get_json", lambda url: None)
+
+    # Best-effort: a failed submissions fetch degrades to None, never raises.
+    assert sec_edgar.fetch_filings("0000320193") is None
