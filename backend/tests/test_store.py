@@ -1,29 +1,7 @@
-"""Unit tests for the normalized cache store, against an in-memory SQLite DB."""
-
-import pytest
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
+"""Unit tests for the normalized cache store. The `session` fixture (in conftest.py)
+provides a fresh in-memory SQLite DB with all tables created."""
 
 import store
-from db import Base
-
-
-@pytest.fixture
-def session():
-    # StaticPool keeps the single in-memory connection alive for the whole test.
-    engine = create_engine(
-        "sqlite://",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
-    Base.metadata.create_all(bind=engine)
-    TestSession = sessionmaker(bind=engine)
-    db = TestSession()
-    try:
-        yield db
-    finally:
-        db.close()
 
 
 def test_write_then_read(session):

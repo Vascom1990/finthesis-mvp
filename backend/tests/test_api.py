@@ -4,15 +4,11 @@ Most endpoints touch no database; the snapshot test uses an in-memory SQLite via
 
 from datetime import date
 
-import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
 
 import main
 import store
-from db import Base, get_db
+from db import get_db
 from providers import yfinance_client
 
 
@@ -69,19 +65,7 @@ def test_search_downgrades_provider_error_to_empty(client, monkeypatch):
     assert response.json() == []
 
 
-@pytest.fixture
-def in_memory_db():
-    # StaticPool keeps the single in-memory connection alive across sessions.
-    engine = create_engine(
-        "sqlite://",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
-    Base.metadata.create_all(bind=engine)
-    return sessionmaker(bind=engine)
-
-
-def test_snapshot_persists_price_via_store(monkeypatch, in_memory_db):
+def test_snapshot_persists_price_via_store(monkeypatch, in_memory_sessionmaker):
     # Deliberately not using the `client` fixture: it stubs Base.metadata.create_all,
     # which would also no-op this test's in-memory table creation. A plain TestClient
     # (not entered as a context manager) never runs the lifespan, so no real DB is hit.
@@ -89,7 +73,7 @@ def test_snapshot_persists_price_via_store(monkeypatch, in_memory_db):
     test_client = TestClient(main.app)
 
     def override_get_db():
-        db = in_memory_db()
+        db = in_memory_sessionmaker()
         try:
             yield db
         finally:
@@ -105,7 +89,7 @@ def test_snapshot_persists_price_via_store(monkeypatch, in_memory_db):
         assert body["price"] == 150.0
 
         # The price was written through the normalized store.
-        verify = in_memory_db()
+        verify = in_memory_sessionmaker()
         try:
             row = store.read_payload(verify, "AAPL", "price")
             assert row is not None

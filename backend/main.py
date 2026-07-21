@@ -1,13 +1,13 @@
 import logging
 from contextlib import asynccontextmanager
-from datetime import date, datetime, timezone
+from datetime import date
 from typing import Annotated
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-import store  # noqa: F401  (registers the CachedPayload table on Base.metadata)
+import store  # used below; importing also registers CachedPayload on Base.metadata
 from config import settings
 from db import Base, DbDep, engine
 from providers import normalize_ticker, yfinance_client
@@ -82,16 +82,19 @@ def snapshot_price(ticker: str, db: DbDep) -> SnapshotResponse:
     if price is None:
         raise HTTPException(status_code=404, detail=f"No data found for '{symbol}'.")
 
-    store.write_payload(
+    cached = store.write_payload(
         db,
         symbol=symbol,
         source="yfinance",
         payload_type="price",
         data={"price": price},
     )
-    today = datetime.now(timezone.utc).date()
     return SnapshotResponse(
-        ticker=symbol, price=price, price_date=today, status="Saved successfully to Neon!"
+        ticker=symbol,
+        price=price,
+        # Report the timestamp actually persisted, not a separately-computed one.
+        price_date=cached.as_of.date(),
+        status="Saved successfully to Neon!",
     )
 
 

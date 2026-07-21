@@ -12,6 +12,7 @@ JSON whose shape is owned by whichever caller writes that `payload_type`.
 from datetime import datetime, timezone
 
 from sqlalchemy import JSON, DateTime, String, UniqueConstraint, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from db import Base
@@ -50,22 +51,35 @@ def write_payload(
     payload_type: str,
     data: dict,
 ) -> CachedPayload:
-    """Upsert the latest payload for (symbol, payload_type) and stamp `as_of` now."""
+    """Upsert the latest payload for (symbol, payload_type) and stamp `as_of` now.
+
+    Concurrency-safe: the read-then-insert path can race two writers for the same
+    (symbol, payload_type). If a competitor inserts first, our insert trips the unique
+    constraint; we roll back and update the now-existing row instead of raising.
+    """
     now = datetime.now(timezone.utc)
     row = read_payload(db, symbol, payload_type)
-    if row is None:
-        row = CachedPayload(
-            symbol=symbol,
-            source=source,
-            payload_type=payload_type,
-            as_of=now,
-            data=data,
-        )
-        db.add(row)
-    else:
-        row.source = source
-        row.as_of = now
-        row.data = data
-    db.commit()
+    if row is not None:
+        row.source, row.as_of, row.data = source, now, data
+        db.commit()
+        db.refresh(row)
+        return row
+
+    row = CachedPayload(
+        symbol=symbol,
+        source=source,
+        payload_type=payload_type,
+        as_of=now,
+        data=data,
+    )
+    db.add(row)
+    try:
+        db.commit()
+    except IntegrityError:
+        # Lost the insert race — a concurrent writer created the row; update it.
+        db.rollback()
+        row = read_payload(db, symbol, payload_type)
+        row.source, row.as_of, row.data = source, now, data
+        db.commit()
     db.refresh(row)
     return row
