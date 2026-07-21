@@ -67,3 +67,8 @@ would otherwise never be exercised.
   rather than submitting the typed text. `loadTicker()` presses `Escape` first.
 - **Three tables are on the page** (statements, dividends, filings). Use
   `statementsTable()` from `helpers.ts` rather than an unscoped `getByRole('table')`.
+- **Filing sentiment keeps loading after the panels settle** — `waitForPanelsLoaded()`
+  only waits for the panels' own requests, and scoring fires one SEC request per filing
+  after that. `filings.spec.ts` waits for a cell to leave `…` (with a longer timeout) and
+  accepts a badge *or* `n/a`: whether a given filing's text can be scored depends on SEC,
+  so pinning an outcome would be flaky.

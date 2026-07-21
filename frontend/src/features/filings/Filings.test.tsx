@@ -1,14 +1,16 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent, within } from '@testing-library/react'
 import Filings from './Filings'
+import type { SentimentMap } from './useFilingSentiments'
+import type { FilingSentiment } from './api'
 
 const sample = {
   symbol: 'AAPL',
   cik: '0000320193',
   filings: [
-    { form: '10-Q', filed_date: '2024-08-02', url: 'https://sec.gov/a.htm' },
-    { form: '8-K', filed_date: '2024-07-15', url: 'https://sec.gov/b.htm' },
-    { form: '10-Q', filed_date: '2024-05-02', url: 'https://sec.gov/c.htm' },
+    { form: '10-Q', filed_date: '2024-08-02', url: 'https://sec.gov/a.htm', accession: '0000320193-24-000081' },
+    { form: '8-K', filed_date: '2024-07-15', url: 'https://sec.gov/b.htm', accession: '0000320193-24-000075' },
+    { form: '10-Q', filed_date: '2024-05-02', url: 'https://sec.gov/c.htm', accession: '0000320193-24-000060' },
   ],
 }
 
@@ -65,8 +67,8 @@ describe('Filings', () => {
       symbol: 'MSFT',
       cik: '1',
       filings: [
-        { form: '10-K', filed_date: '2024-01-01', url: 'https://sec.gov/x.htm' },
-        { form: '10-Q', filed_date: '2023-10-01', url: 'https://sec.gov/y.htm' },
+        { form: '10-K', filed_date: '2024-01-01', url: 'https://sec.gov/x.htm', accession: 'a-1' },
+        { form: '10-Q', filed_date: '2023-10-01', url: 'https://sec.gov/y.htm', accession: 'a-2' },
       ],
     }
     rerender(<Filings filings={other} loading={false} error={null} />)
@@ -84,9 +86,108 @@ describe('Filings', () => {
     expect(options.map(o => o.textContent)).toEqual(['All', '10-Q', '8-K'])
   })
 
+  it('explains the sentiment score and its range', () => {
+    render(<Filings filings={sample} loading={false} error={null} />)
+    expect(screen.getByText(/loughran–mcdonald score from −1 .* to \+1/i)).toBeInTheDocument()
+  })
+
   it('shows an empty message when there are no filings', () => {
     render(<Filings filings={{ symbol: 'AAPL', cik: '0', filings: [] }} loading={false} error={null} />)
     expect(screen.getByText(/no recent filings/i)).toBeInTheDocument()
     expect(screen.queryByRole('combobox', { name: /form type/i })).not.toBeInTheDocument()
+  })
+
+  it('renders a sentiment badge for a scored filing', () => {
+    const sentiments: SentimentMap = {
+      '0000320193-24-000081': {
+        status: 'done',
+        data: {
+          symbol: 'AAPL',
+          accession: '0000320193-24-000081',
+          form: '10-Q',
+          score: -0.5,
+          positive: 10,
+          negative: 30,
+          uncertainty: 5,
+          total_words: 100,
+        },
+      },
+    }
+    render(<Filings filings={sample} loading={false} error={null} sentiments={sentiments} />)
+
+    expect(screen.getByText(/Negative -0\.50/)).toBeInTheDocument()
+  })
+
+  it('shows loading, error and unscored sentiment states', () => {
+    const sentiments: SentimentMap = {
+      '0000320193-24-000081': { status: 'loading' },
+      '0000320193-24-000075': { status: 'error' },
+      // 3rd filing has no entry -> not scored yet
+    }
+    render(<Filings filings={sample} loading={false} error={null} sentiments={sentiments} />)
+
+    const rows = screen.getAllByRole('row').slice(1)
+    expect(within(rows[0]).getByText('…')).toBeInTheDocument()
+    expect(within(rows[1]).getByText('n/a')).toBeInTheDocument()
+    expect(within(rows[2]).getByText('—')).toBeInTheDocument()
+  })
+
+  it('degrades to n/a for a malformed (non-finite) score instead of crashing', () => {
+    // Cast past the typed payload on purpose: the guard exists for a backend/cache that
+    // hands back something the type says can't happen.
+    const sentiments: SentimentMap = {
+      '0000320193-24-000081': {
+        status: 'done',
+        data: { score: null, positive: 0, negative: 0, uncertainty: 0 } as unknown as FilingSentiment,
+      },
+    }
+    render(<Filings filings={sample} loading={false} error={null} sentiments={sentiments} />)
+
+    const row = screen.getAllByRole('row').slice(1)[0]
+    expect(within(row).getByText('n/a')).toBeInTheDocument()
+  })
+
+  it('marks non-narrative forms as not applicable', () => {
+    const withOwnershipForm = {
+      symbol: 'AAPL',
+      cik: '0',
+      filings: [
+        { form: '4', filed_date: '2024-08-01', url: 'https://sec.gov/f4.xml', accession: 'a-4' },
+      ],
+    }
+    render(<Filings filings={withOwnershipForm} loading={false} error={null} />)
+
+    const row = screen.getAllByRole('row').slice(1)[0]
+    expect(within(row).getByText('—')).toBeInTheDocument()
+  })
+
+  it('shows a Score all button and invokes the callback', () => {
+    const onScoreAll = vi.fn()
+    render(
+      <Filings filings={sample} loading={false} error={null} onScoreAll={onScoreAll} remainingCount={2} />,
+    )
+
+    const button = screen.getByRole('button', { name: /score all \(2\)/i })
+    fireEvent.click(button)
+    expect(onScoreAll).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows a scoring-in-progress state and disables the button', () => {
+    const onScoreAll = vi.fn()
+    render(
+      <Filings filings={sample} loading={false} error={null} onScoreAll={onScoreAll} scoringAll remainingCount={2} />,
+    )
+
+    const button = screen.getByRole('button', { name: /scoring/i })
+    expect(button).toBeDisabled()
+    fireEvent.click(button)
+    expect(onScoreAll).not.toHaveBeenCalled()
+  })
+
+  it('hides the Score all button when nothing remains', () => {
+    render(
+      <Filings filings={sample} loading={false} error={null} onScoreAll={() => {}} remainingCount={0} />,
+    )
+    expect(screen.queryByRole('button', { name: /score all/i })).not.toBeInTheDocument()
   })
 })

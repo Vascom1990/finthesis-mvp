@@ -2,6 +2,8 @@
 
 from datetime import date
 
+import pandas as pd
+
 from providers import yfinance_client
 
 
@@ -91,27 +93,6 @@ def test_fetch_latest_price_provider_error_is_best_effort(monkeypatch):
     assert yfinance_client.fetch_latest_price("AAPL") is None
 
 
-class _FakeSeries:
-    """Minimal stand-in for the pandas Series yf.Ticker(...).dividends returns."""
-
-    def __init__(self, items):
-        self._items = items  # list of (Timestamp-like, amount)
-        self.empty = not items
-
-    def items(self):
-        return iter(self._items)
-
-
-class _FakeTimestamp:
-    """Timestamp stand-in exposing .date() like a pandas Timestamp."""
-
-    def __init__(self, d):
-        self._d = d
-
-    def date(self):
-        return self._d
-
-
 def _fake_ticker_with_dividends(series):
     class _FakeTicker:
         def __init__(self, symbol):
@@ -121,11 +102,9 @@ def _fake_ticker_with_dividends(series):
 
 
 def test_fetch_dividends_maps_events(monkeypatch):
-    series = _FakeSeries(
-        [
-            (_FakeTimestamp(date(2023, 2, 10)), 0.23),
-            (_FakeTimestamp(date(2023, 5, 12)), 0.24),
-        ]
+    series = pd.Series(
+        [0.23, 0.24],
+        index=pd.DatetimeIndex([date(2023, 2, 10), date(2023, 5, 12)]),
     )
     monkeypatch.setattr(
         yfinance_client.yf, "Ticker", _fake_ticker_with_dividends(series)
@@ -137,8 +116,9 @@ def test_fetch_dividends_maps_events(monkeypatch):
 
 
 def test_fetch_dividends_empty_when_none(monkeypatch):
+    empty_series = pd.Series([], index=pd.DatetimeIndex([]), dtype=float)
     monkeypatch.setattr(
-        yfinance_client.yf, "Ticker", _fake_ticker_with_dividends(_FakeSeries([]))
+        yfinance_client.yf, "Ticker", _fake_ticker_with_dividends(empty_series)
     )
 
     assert yfinance_client.fetch_dividends("GOOG") == []

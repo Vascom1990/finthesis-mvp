@@ -312,6 +312,7 @@ def _sample_filings():
             form="10-Q",
             filed_date=date(2024, 8, 2),
             url="https://www.sec.gov/Archives/edgar/data/320193/000032019324000081/aapl-20240629.htm",
+            accession="0000320193-24-000081",
         )
     ]
 
@@ -368,7 +369,12 @@ def test_get_filings_serves_fresh_cache_without_refetching(monkeypatch, in_memor
         symbol="AAPL",
         cik="0000320193",
         filings=[
-            main.FilingItem(form=f.form, filed_date=f.filed_date.isoformat(), url=f.url)
+            main.FilingItem(
+                form=f.form,
+                filed_date=f.filed_date.isoformat(),
+                url=f.url,
+                accession=f.accession,
+            )
             for f in _sample_filings()
         ],
     ).model_dump()
@@ -405,5 +411,241 @@ def test_get_filings_no_data_returns_404(monkeypatch, in_memory_sessionmaker):
 
         assert response.status_code == 404
         assert "No filings available" in response.json()["detail"]
+    finally:
+        main.app.dependency_overrides.clear()
+
+
+def test_get_filings_stale_schema_cache_is_refetched(monkeypatch, in_memory_sessionmaker):
+    # A fresh cache row written before `accession` existed must not 500 — it's discarded
+    # and refetched, then overwritten with the current shape.
+    monkeypatch.setattr(sec_edgar, "lookup_cik", lambda symbol: "0000320193")
+    old_format = {
+        "symbol": "AAPL",
+        "cik": "0000320193",
+        "filings": [{"form": "10-Q", "filed_date": "2024-08-02", "url": "https://sec.gov/a.htm"}],
+    }
+    seed = in_memory_sessionmaker()
+    try:
+        store.write_payload(
+            seed, symbol="AAPL", source="sec_edgar", payload_type="filings", data=old_format
+        )
+    finally:
+        seed.close()
+    monkeypatch.setattr(sec_edgar, "fetch_filings", lambda cik: _sample_filings())
+
+    test_client = _client_with_db(in_memory_sessionmaker)
+    try:
+        response = test_client.get("/api/filings/aapl")
+
+        assert response.status_code == 200
+        assert response.json()["filings"][0]["accession"] == "0000320193-24-000081"
+
+        # The outdated row was replaced with the current-shape payload.
+        verify = in_memory_sessionmaker()
+        try:
+            row = store.read_payload(verify, "AAPL", "filings")
+            assert row.data["filings"][0]["accession"] == "0000320193-24-000081"
+        finally:
+            verify.close()
+    finally:
+        main.app.dependency_overrides.clear()
+
+
+_ACCESSION = "0000320193-24-000081"
+
+
+def _seed_filings_cache(sessionmaker):
+    """Write a filings cache row so the sentiment endpoint can resolve _ACCESSION -> url."""
+    cached = main.FilingsResponse(
+        symbol="AAPL",
+        cik="0000320193",
+        filings=[
+            main.FilingItem(
+                form=f.form,
+                filed_date=f.filed_date.isoformat(),
+                url=f.url,
+                accession=f.accession,
+            )
+            for f in _sample_filings()
+        ],
+    ).model_dump()
+    seed = sessionmaker()
+    try:
+        store.write_payload(
+            seed, symbol="AAPL", source="sec_edgar", payload_type="filings", data=cached
+        )
+    finally:
+        seed.close()
+
+
+def test_get_filing_sentiment_computes_and_caches(monkeypatch, in_memory_sessionmaker):
+    monkeypatch.setattr(sec_edgar, "lookup_cik", lambda symbol: "0000320193")
+    _seed_filings_cache(in_memory_sessionmaker)
+    # Real LM scoring over known words: "able"/"abundant" are positive, "abandon" negative.
+    monkeypatch.setattr(
+        sec_edgar, "fetch_filing_text", lambda url: "Able and abundant, not abandon."
+    )
+
+    test_client = _client_with_db(in_memory_sessionmaker)
+    try:
+        response = test_client.get(f"/api/filings/aapl/sentiment/{_ACCESSION}")
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["symbol"] == "AAPL"
+        assert body["accession"] == _ACCESSION
+        assert body["form"] == "10-Q"
+        assert body["positive"] == 2
+        assert body["negative"] == 1
+        assert round(body["score"], 3) == round((2 - 1) / 3, 3)
+
+        # The score was cached under a per-accession key for reuse.
+        verify = in_memory_sessionmaker()
+        try:
+            row = store.read_payload(verify, "AAPL", f"sentiment:{_ACCESSION}")
+            assert row is not None
+            assert row.source == "sec_edgar+lm"
+        finally:
+            verify.close()
+    finally:
+        main.app.dependency_overrides.clear()
+
+
+def test_get_filing_sentiment_serves_cache_without_refetching(monkeypatch, in_memory_sessionmaker):
+    monkeypatch.setattr(sec_edgar, "lookup_cik", lambda symbol: "0000320193")
+
+    cached = main.SentimentResponse(
+        symbol="AAPL",
+        accession=_ACCESSION,
+        form="10-Q",
+        score=0.33,
+        positive=2,
+        negative=1,
+        uncertainty=0,
+        total_words=5,
+    ).model_dump()
+    seed = in_memory_sessionmaker()
+    try:
+        store.write_payload(
+            seed,
+            symbol="AAPL",
+            source="sec_edgar+lm",
+            payload_type=f"sentiment:{_ACCESSION}",
+            data=cached,
+        )
+    finally:
+        seed.close()
+
+    def fail(url):
+        raise AssertionError("fetch_filing_text must not run when sentiment is cached")
+
+    monkeypatch.setattr(sec_edgar, "fetch_filing_text", fail)
+
+    test_client = _client_with_db(in_memory_sessionmaker)
+    try:
+        response = test_client.get(f"/api/filings/aapl/sentiment/{_ACCESSION}")
+
+        assert response.status_code == 200
+        assert response.json()["score"] == 0.33
+    finally:
+        main.app.dependency_overrides.clear()
+
+
+def test_get_filing_sentiment_non_us_symbol_returns_404(monkeypatch, in_memory_sessionmaker):
+    monkeypatch.setattr(sec_edgar, "lookup_cik", lambda symbol: None)
+
+    test_client = _client_with_db(in_memory_sessionmaker)
+    try:
+        response = test_client.get(f"/api/filings/nesn.sw/sentiment/{_ACCESSION}")
+
+        assert response.status_code == 404
+        assert "US-listed" in response.json()["detail"]
+    finally:
+        main.app.dependency_overrides.clear()
+
+
+def test_get_filing_sentiment_unknown_accession_returns_404(monkeypatch, in_memory_sessionmaker):
+    monkeypatch.setattr(sec_edgar, "lookup_cik", lambda symbol: "0000320193")
+    _seed_filings_cache(in_memory_sessionmaker)
+    # Not in the cached list, and a fresh fetch finds nothing either.
+    monkeypatch.setattr(sec_edgar, "fetch_filings", lambda cik: [])
+
+    test_client = _client_with_db(in_memory_sessionmaker)
+    try:
+        response = test_client.get("/api/filings/aapl/sentiment/9999999999-99-999999")
+
+        assert response.status_code == 404
+        assert "not found" in response.json()["detail"]
+    finally:
+        main.app.dependency_overrides.clear()
+
+
+def test_get_filing_sentiment_text_unavailable_returns_502(monkeypatch, in_memory_sessionmaker):
+    monkeypatch.setattr(sec_edgar, "lookup_cik", lambda symbol: "0000320193")
+    _seed_filings_cache(in_memory_sessionmaker)
+    monkeypatch.setattr(sec_edgar, "fetch_filing_text", lambda url: None)
+
+    test_client = _client_with_db(in_memory_sessionmaker)
+    try:
+        response = test_client.get(f"/api/filings/aapl/sentiment/{_ACCESSION}")
+
+        assert response.status_code == 502
+        assert "Could not retrieve" in response.json()["detail"]
+    finally:
+        main.app.dependency_overrides.clear()
+
+
+def test_get_filing_sentiment_malformed_accession_returns_404(monkeypatch, in_memory_sessionmaker):
+    # A junk accession is rejected on shape before any provider/DB work (and can't blow
+    # past the store's payload_type column width).
+    def fail(symbol):
+        raise AssertionError("lookup_cik must not run for a malformed accession")
+
+    monkeypatch.setattr(sec_edgar, "lookup_cik", fail)
+
+    test_client = _client_with_db(in_memory_sessionmaker)
+    try:
+        response = test_client.get("/api/filings/aapl/sentiment/not-an-accession")
+
+        assert response.status_code == 404
+        assert "not a valid accession" in response.json()["detail"]
+    finally:
+        main.app.dependency_overrides.clear()
+
+
+def test_get_filing_sentiment_document_less_filing_returns_404(monkeypatch, in_memory_sessionmaker):
+    monkeypatch.setattr(sec_edgar, "lookup_cik", lambda symbol: "0000320193")
+    # Seed a filing whose URL is the index folder (no primary document -> trailing slash).
+    index_only = main.FilingsResponse(
+        symbol="AAPL",
+        cik="0000320193",
+        filings=[
+            main.FilingItem(
+                form="8-K",
+                filed_date="2024-07-15",
+                url="https://www.sec.gov/Archives/edgar/data/320193/000032019324000081/",
+                accession=_ACCESSION,
+            )
+        ],
+    ).model_dump()
+    seed = in_memory_sessionmaker()
+    try:
+        store.write_payload(
+            seed, symbol="AAPL", source="sec_edgar", payload_type="filings", data=index_only
+        )
+    finally:
+        seed.close()
+
+    def fail(url):
+        raise AssertionError("fetch_filing_text must not run for a document-less filing")
+
+    monkeypatch.setattr(sec_edgar, "fetch_filing_text", fail)
+
+    test_client = _client_with_db(in_memory_sessionmaker)
+    try:
+        response = test_client.get(f"/api/filings/aapl/sentiment/{_ACCESSION}")
+
+        assert response.status_code == 404
+        assert "no scorable document" in response.json()["detail"]
     finally:
         main.app.dependency_overrides.clear()

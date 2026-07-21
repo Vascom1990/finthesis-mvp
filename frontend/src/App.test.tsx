@@ -31,6 +31,7 @@ vi.mock('@/features/dividends/api', async importActual => ({
 vi.mock('@/features/filings/api', async importActual => ({
   ...(await importActual()),
   getFilings: () => new Promise(() => {}),
+  getFilingSentiment: () => new Promise(() => {}),
 }))
 
 describe('App', () => {

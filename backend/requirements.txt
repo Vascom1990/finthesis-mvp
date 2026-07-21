@@ -15,12 +15,14 @@ psycopg2-binary==2.9.12
 APScheduler==3.11.3
 # Used directly by providers.sec_edgar for SEC EDGAR HTTP calls (also a yfinance dep).
 requests==2.34.2
+# Used directly by providers.sec_edgar to strip HTML from filing documents for sentiment
+# (also a yfinance dep).
+beautifulsoup4==4.15.0
 
 # --- Transitive dependencies (pinned for reproducibility) ---
 annotated-doc==0.0.4
 annotated-types==0.7.0
 anyio==4.14.2
-beautifulsoup4==4.15.0
 certifi==2026.6.17
 cffi==2.1.0
 charset-normalizer==3.4.9

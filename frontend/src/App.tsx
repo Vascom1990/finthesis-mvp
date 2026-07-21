@@ -3,6 +3,7 @@ import { useOverview } from '@/features/overview/useOverview';
 import { useStatements } from '@/features/statements/useStatements';
 import { useDividends } from '@/features/dividends/useDividends';
 import { useFilings } from '@/features/filings/useFilings';
+import { useFilingSentiments } from '@/features/filings/useFilingSentiments';
 import TickerSearch from '@/features/search/TickerSearch';
 import PriceHistory from '@/features/prices/PriceHistory';
 import Overview from '@/features/overview/Overview';
@@ -30,6 +31,14 @@ function App() {
   } = useStatements(ticker);
   const { dividends, loading: dividendsLoading, error: dividendsError } = useDividends(ticker);
   const { filings, loading: filingsLoading, error: filingsError } = useFilings(ticker);
+  // Keyed off the *response's* symbol, not the typed ticker, so scoring only starts once
+  // the filings it scores are on screen.
+  const {
+    sentiments,
+    scoreAll,
+    scoringAll,
+    remaining: sentimentRemaining,
+  } = useFilingSentiments(filings?.symbol, filings);
 
   return (
     <div className="bg-background text-foreground flex min-h-screen flex-col items-center px-4 py-8">
@@ -52,7 +61,15 @@ function App() {
         currency={overview?.currency}
       />
 
-      <Filings filings={filings} loading={filingsLoading} error={filingsError} />
+      <Filings
+        filings={filings}
+        loading={filingsLoading}
+        error={filingsError}
+        sentiments={sentiments}
+        onScoreAll={scoreAll}
+        scoringAll={scoringAll}
+        remainingCount={sentimentRemaining}
+      />
 
       <PriceHistory
         ticker={ticker}

@@ -10,6 +10,7 @@ import logging
 from datetime import date
 from typing import NamedTuple
 
+import pandas as pd
 import yfinance as yf
 
 logger = logging.getLogger(__name__)
@@ -111,7 +112,8 @@ def fetch_price_history(ticker: str, period: str) -> list[tuple[date, float]]:
         return []
     if history.empty:
         return []
-    return [(index.date(), float(close)) for index, close in history["Close"].items()]
+    dates = pd.DatetimeIndex(history.index).date
+    return list(zip(dates, (float(c) for c in history["Close"])))
 
 
 def fetch_dividends(ticker: str) -> list[tuple[date, float]]:
@@ -127,9 +129,10 @@ def fetch_dividends(ticker: str) -> list[tuple[date, float]]:
     except Exception:
         logger.exception("yfinance dividends failed for %r", ticker)
         return []
-    if dividends.empty:
+    if dividends is None or dividends.empty:
         return []
-    return [(index.date(), float(amount)) for index, amount in dividends.items()]
+    dates = pd.DatetimeIndex(dividends.index).date
+    return list(zip(dates, (float(a) for a in dividends)))
 
 
 def fetch_overview(ticker: str) -> Overview | None:

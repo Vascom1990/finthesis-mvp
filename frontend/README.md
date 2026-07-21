@@ -36,7 +36,7 @@ src/
     overview/          quote + company profile
     statements/        income / balance / cash-flow tables
     dividends/         payout history + bar chart
-    filings/           recent SEC filings
+    filings/           recent SEC filings + per-filing sentiment scoring
     prices/            price chart and range selector
     search/            ticker autocomplete
   components/
