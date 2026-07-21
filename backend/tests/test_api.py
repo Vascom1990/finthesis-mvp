@@ -9,7 +9,25 @@ from fastapi.testclient import TestClient
 import main
 import store
 from db import get_db
-from providers import yfinance_client
+from providers import sec_edgar, yfinance_client
+
+
+def _sample_statements():
+    """A minimal normalized Statements: one income line, empty balance/cash-flow."""
+    income = {
+        "annual": {
+            "periods": ["2023-12-31"],
+            "line_items": [
+                {"label": "Revenue", "concept": "Revenues", "unit": "USD", "values": {"2023-12-31": 120.0}}
+            ],
+        },
+        "quarterly": {"periods": [], "line_items": []},
+    }
+    empty = {
+        "annual": {"periods": [], "line_items": []},
+        "quarterly": {"periods": [], "line_items": []},
+    }
+    return sec_edgar.Statements(income=income, balance=empty, cash_flow=empty)
 
 
 def test_get_history_returns_points(client, monkeypatch):
@@ -148,5 +166,112 @@ def test_snapshot_persists_price_via_store(monkeypatch, in_memory_sessionmaker):
             assert row.data == {"price": 150.0}
         finally:
             verify.close()
+    finally:
+        main.app.dependency_overrides.clear()
+
+
+def _client_with_db(sessionmaker):
+    """A TestClient whose `get_db` yields sessions from `sessionmaker`.
+
+    Like the snapshot test, uses a plain TestClient (never entered as a context
+    manager) so the lifespan — and any real DB — is never touched.
+    """
+
+    def override_get_db():
+        db = sessionmaker()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    main.app.dependency_overrides[get_db] = override_get_db
+    return TestClient(main.app)
+
+
+def test_get_statements_returns_normalized_and_caches(monkeypatch, in_memory_sessionmaker):
+    monkeypatch.setattr(sec_edgar, "lookup_cik", lambda symbol: "0000320193")
+    monkeypatch.setattr(sec_edgar, "fetch_statements", lambda cik: _sample_statements())
+
+    test_client = _client_with_db(in_memory_sessionmaker)
+    try:
+        response = test_client.get("/api/statements/aapl")
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["symbol"] == "AAPL"  # normalized to upper-case
+        assert body["cik"] == "0000320193"
+        revenue = body["income"]["annual"]["line_items"][0]
+        assert revenue["label"] == "Revenue"
+        assert revenue["values"] == {"2023-12-31": 120.0}
+
+        # The normalized statements were written through the store for reuse.
+        verify = in_memory_sessionmaker()
+        try:
+            row = store.read_payload(verify, "AAPL", "statements")
+            assert row is not None
+            assert row.source == "sec_edgar"
+            assert row.data["cik"] == "0000320193"
+        finally:
+            verify.close()
+    finally:
+        main.app.dependency_overrides.clear()
+
+
+def test_get_statements_non_us_symbol_returns_friendly_404(monkeypatch, in_memory_sessionmaker):
+    # Not in EDGAR's ticker map — treated as unsupported (non-US), not an error.
+    monkeypatch.setattr(sec_edgar, "lookup_cik", lambda symbol: None)
+
+    test_client = _client_with_db(in_memory_sessionmaker)
+    try:
+        response = test_client.get("/api/statements/nesn.sw")
+
+        assert response.status_code == 404
+        detail = response.json()["detail"]
+        assert "US-listed" in detail
+        assert "NESN.SW" in detail
+    finally:
+        main.app.dependency_overrides.clear()
+
+
+def test_get_statements_serves_fresh_cache_without_refetching(monkeypatch, in_memory_sessionmaker):
+    monkeypatch.setattr(sec_edgar, "lookup_cik", lambda symbol: "0000320193")
+
+    # Pre-populate a fresh cached payload (as_of stamped now by the store).
+    cached = main.StatementsResponse(
+        symbol="AAPL", cik="0000320193", **_sample_statements()._asdict()
+    ).model_dump()
+    seed = in_memory_sessionmaker()
+    try:
+        store.write_payload(
+            seed, symbol="AAPL", source="sec_edgar", payload_type="statements", data=cached
+        )
+    finally:
+        seed.close()
+
+    def fail(cik):
+        raise AssertionError("fetch_statements must not be called when cache is fresh")
+
+    monkeypatch.setattr(sec_edgar, "fetch_statements", fail)
+
+    test_client = _client_with_db(in_memory_sessionmaker)
+    try:
+        response = test_client.get("/api/statements/aapl")
+
+        assert response.status_code == 200
+        assert response.json()["cik"] == "0000320193"
+    finally:
+        main.app.dependency_overrides.clear()
+
+
+def test_get_statements_no_data_returns_404(monkeypatch, in_memory_sessionmaker):
+    monkeypatch.setattr(sec_edgar, "lookup_cik", lambda symbol: "0000320193")
+    monkeypatch.setattr(sec_edgar, "fetch_statements", lambda cik: None)
+
+    test_client = _client_with_db(in_memory_sessionmaker)
+    try:
+        response = test_client.get("/api/statements/aapl")
+
+        assert response.status_code == 404
+        assert "No statement data" in response.json()["detail"]
     finally:
         main.app.dependency_overrides.clear()

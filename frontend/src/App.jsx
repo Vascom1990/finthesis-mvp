@@ -1,10 +1,12 @@
 import { COLORS } from './theme';
 import { useStockHistory } from './useStockHistory';
 import { useOverview } from './useOverview';
+import { useStatements } from './useStatements';
 import TickerSearch from './TickerSearch';
 import PeriodSelector from './PeriodSelector';
 import PriceChart from './PriceChart';
 import Overview from './Overview';
+import Statements from './Statements';
 
 // Ticker + range the app loads on first render; both are user-selectable.
 const DEFAULT_TICKER = 'AAPL';
@@ -34,6 +36,11 @@ function App() {
     loading: overviewLoading,
     error: overviewError,
   } = useOverview(ticker);
+  const {
+    statements,
+    loading: statementsLoading,
+    error: statementsError,
+  } = useStatements(ticker);
 
   return (
     <div style={pageStyle}>
@@ -42,6 +49,12 @@ function App() {
       <TickerSearch defaultTicker={DEFAULT_TICKER} loading={loading} onSubmit={load} />
 
       <Overview overview={overview} loading={overviewLoading} error={overviewError} />
+
+      <Statements
+        statements={statements}
+        loading={statementsLoading}
+        error={statementsError}
+      />
 
       <PeriodSelector period={period} onSelect={selectPeriod} disabled={loading} />
 
