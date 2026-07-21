@@ -26,6 +26,8 @@ def test_get_history_unknown_ticker_returns_404(client, monkeypatch):
     response = client.get("/api/history/nope")
 
     assert response.status_code == 404
+    # The frontend surfaces this detail string, so keep the contract under test.
+    assert "NOPE" in response.json()["detail"]
 
 
 def test_search_maps_matches(client, monkeypatch):

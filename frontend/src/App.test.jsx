@@ -2,13 +2,13 @@ import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import App from './App'
 
-// Mock the data layer so mounting the app doesn't hit the network.
+// Mock only the network calls so mounting the app doesn't hit the wire; the real
+// NoDataError / toErrorMessage are kept via importActual so this can't drift.
 // getHistory stays pending, keeping the app in its initial (loading) render.
-vi.mock('./api', () => ({
+vi.mock('./api', async importActual => ({
+  ...(await importActual()),
   getHistory: () => new Promise(() => {}),
   searchSymbols: () => Promise.resolve([]),
-  NoDataError: class NoDataError extends Error {},
-  toErrorMessage: () => 'error',
 }))
 
 describe('App', () => {
