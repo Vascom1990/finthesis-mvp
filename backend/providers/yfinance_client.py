@@ -1,14 +1,18 @@
-"""Stock-price provider.
+"""yfinance (Yahoo) provider client.
 
-Wraps `yfinance` behind a small, stable interface so the rest of the app depends
-on these functions rather than the concrete library. This is the seam where an
-alternative/additional provider would slot in (see the provider strategy in CLAUDE.md).
+Yahoo is accessed through the unofficial `yfinance` library and can fail without
+notice, so every call here is **best-effort**: failures are logged and turned into a
+safe empty result (`None` / `[]`), never raised. Callers stay simple and the app never
+500s because Yahoo hiccupped.
 """
 
+import logging
 from datetime import date
 from typing import NamedTuple
 
 import yfinance as yf
+
+logger = logging.getLogger(__name__)
 
 
 class SymbolMatch(NamedTuple):
@@ -16,11 +20,6 @@ class SymbolMatch(NamedTuple):
     name: str
     exchange: str
     type: str
-
-
-def normalize_ticker(ticker: str) -> str:
-    """Canonical form used for lookups and storage."""
-    return ticker.strip().upper()
 
 
 def search_symbols(query: str, limit: int = 7) -> list[SymbolMatch]:
@@ -32,7 +31,12 @@ def search_symbols(query: str, limit: int = 7) -> list[SymbolMatch]:
     if not query:
         return []
 
-    quotes = yf.Search(query, max_results=limit).quotes
+    try:
+        quotes = yf.Search(query, max_results=limit).quotes
+    except Exception:
+        logger.exception("yfinance search failed for query %r", query)
+        return []
+
     matches = []
     for quote in quotes:
         symbol = quote.get("symbol")
@@ -50,16 +54,24 @@ def search_symbols(query: str, limit: int = 7) -> list[SymbolMatch]:
 
 
 def fetch_latest_price(ticker: str) -> float | None:
-    """Return the most recent closing price, or None if the ticker is unknown."""
-    history = yf.Ticker(ticker).history(period="1d")
+    """Return the most recent closing price, or None if unknown/unavailable."""
+    try:
+        history = yf.Ticker(ticker).history(period="1d")
+    except Exception:
+        logger.exception("yfinance latest-price failed for %r", ticker)
+        return None
     if history.empty:
         return None
     return float(history["Close"].iloc[-1])
 
 
 def fetch_price_history(ticker: str, period: str) -> list[tuple[date, float]]:
-    """Return (date, close) points for `period`, or an empty list if unknown."""
-    history = yf.Ticker(ticker).history(period=period)
+    """Return (date, close) points for `period`, or an empty list if unknown/unavailable."""
+    try:
+        history = yf.Ticker(ticker).history(period=period)
+    except Exception:
+        logger.exception("yfinance history failed for %r (period %r)", ticker, period)
+        return []
     if history.empty:
         return []
     return [(index.date(), float(close)) for index, close in history["Close"].items()]

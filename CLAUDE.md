@@ -44,7 +44,12 @@ bash setup.sh      # macOS / Linux
 
 ## Configuration
 
-- Backend reads `DATABASE_URL` from `backend/.env` (see `backend/.env.example`).
+- Config is centralized in `backend/config.py` (reads all env vars, incl. optional
+  provider API keys) — import `from config import settings`; never read env vars ad hoc.
+- Data sources live in `backend/providers/` — one module per source, isolated so a
+  broken source degrades one feature, not the app. `yfinance_client` is best-effort
+  (failures logged, never raised). Add a new provider module as its feature ticket lands.
+- Backend reads `DATABASE_URL` (and provider keys) from `backend/.env` (see `backend/.env.example`).
 - `.env` files are git-ignored — never commit secrets.
 
 ## Conventions
