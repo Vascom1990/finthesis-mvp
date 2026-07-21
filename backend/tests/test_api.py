@@ -65,6 +65,43 @@ def test_search_downgrades_provider_error_to_empty(client, monkeypatch):
     assert response.json() == []
 
 
+def test_get_overview_returns_normalized(client, monkeypatch):
+    monkeypatch.setattr(
+        yfinance_client,
+        "fetch_overview",
+        lambda symbol: yfinance_client.Overview(
+            name="Apple Inc.",
+            exchange="NasdaqGS",
+            sector="Technology",
+            currency="USD",
+            price=150.0,
+            change=2.0,
+            change_percent=1.35,
+            day_low=147.0,
+            day_high=151.0,
+        ),
+    )
+
+    response = client.get("/api/overview/aapl")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["symbol"] == "AAPL"  # normalized to upper-case
+    assert body["name"] == "Apple Inc."
+    assert body["sector"] == "Technology"
+    assert body["price"] == 150.0
+    assert body["change"] == 2.0
+
+
+def test_get_overview_unknown_symbol_returns_404(client, monkeypatch):
+    monkeypatch.setattr(yfinance_client, "fetch_overview", lambda symbol: None)
+
+    response = client.get("/api/overview/nope")
+
+    assert response.status_code == 404
+    assert "NOPE" in response.json()["detail"]
+
+
 def test_snapshot_persists_price_via_store(monkeypatch, in_memory_sessionmaker):
     # Deliberately not using the `client` fixture: it stubs Base.metadata.create_all,
     # which would also no-op this test's in-memory table creation. A plain TestClient

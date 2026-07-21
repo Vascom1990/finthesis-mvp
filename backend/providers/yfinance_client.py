@@ -22,6 +22,25 @@ class SymbolMatch(NamedTuple):
     type: str
 
 
+class Overview(NamedTuple):
+    name: str | None
+    exchange: str | None
+    sector: str | None
+    currency: str | None
+    price: float
+    change: float | None
+    change_percent: float | None
+    day_low: float | None
+    day_high: float | None
+
+
+def _maybe_float(value) -> float | None:
+    try:
+        return float(value) if value is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
 def search_symbols(query: str, limit: int = 7) -> list[SymbolMatch]:
     """Return symbol suggestions for a free-text query (company name or partial ticker).
 
@@ -75,3 +94,48 @@ def fetch_price_history(ticker: str, period: str) -> list[tuple[date, float]]:
     if history.empty:
         return []
     return [(index.date(), float(close)) for index, close in history["Close"].items()]
+
+
+def fetch_overview(ticker: str) -> Overview | None:
+    """Return a normalized quote + profile for `ticker`, or None if unknown/unavailable.
+
+    Best-effort: any provider failure logs and returns None (the caller turns that into
+    a clean 404 rather than a 500).
+    """
+    try:
+        info = yf.Ticker(ticker).info
+    except Exception:
+        logger.exception("yfinance overview failed for %r", ticker)
+        return None
+
+    if not info:
+        return None
+
+    price = _maybe_float(
+        info.get("currentPrice")
+        or info.get("regularMarketPrice")
+        or info.get("previousClose")
+    )
+    if price is None:
+        # No usable quote — treat as an unknown symbol.
+        return None
+
+    previous_close = _maybe_float(
+        info.get("previousClose") or info.get("regularMarketPreviousClose")
+    )
+    change = change_percent = None
+    if previous_close:
+        change = price - previous_close
+        change_percent = change / previous_close * 100
+
+    return Overview(
+        name=info.get("longName") or info.get("shortName"),
+        exchange=info.get("fullExchangeName") or info.get("exchange"),
+        sector=info.get("sector"),
+        currency=info.get("currency"),
+        price=price,
+        change=change,
+        change_percent=change_percent,
+        day_low=_maybe_float(info.get("dayLow") or info.get("regularMarketDayLow")),
+        day_high=_maybe_float(info.get("dayHigh") or info.get("regularMarketDayHigh")),
+    )
