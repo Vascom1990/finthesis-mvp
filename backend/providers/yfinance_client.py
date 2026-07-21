@@ -84,12 +84,30 @@ def fetch_latest_price(ticker: str) -> float | None:
     return float(history["Close"].iloc[-1])
 
 
+# Maps the app's provider-neutral period tokens (see main.Period) to yfinance's
+# vocabulary. yfinance has no 1-week token, so 1W uses its 5-trading-day range.
+_YF_PERIOD = {
+    "1D": "1d",
+    "1W": "5d",
+    "1M": "1mo",
+    "6M": "6mo",
+    "1Y": "1y",
+    "YTD": "ytd",
+    "MAX": "max",
+}
+
+
 def fetch_price_history(ticker: str, period: str) -> list[tuple[date, float]]:
-    """Return (date, close) points for `period`, or an empty list if unknown/unavailable."""
+    """Return (date, close) points for `period`, or an empty list if unknown/unavailable.
+
+    `period` is an app token (1D/1W/1M/6M/1Y/YTD/MAX); unknown tokens are passed through
+    to yfinance unchanged so a raw yfinance period still works.
+    """
+    yf_period = _YF_PERIOD.get(period, period)
     try:
-        history = yf.Ticker(ticker).history(period=period)
+        history = yf.Ticker(ticker).history(period=yf_period)
     except Exception:
-        logger.exception("yfinance history failed for %r (period %r)", ticker, period)
+        logger.exception("yfinance history failed for %r (period %r)", ticker, yf_period)
         return []
     if history.empty:
         return []
