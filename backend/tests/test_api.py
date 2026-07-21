@@ -19,13 +19,27 @@ def test_get_history_returns_points(client, monkeypatch):
         lambda ticker, period: [(date(2026, 1, 2), 150.0)],
     )
 
-    response = client.get("/api/history/aapl", params={"period": "1mo"})
+    response = client.get("/api/history/aapl", params={"period": "1M"})
 
     assert response.status_code == 200
     body = response.json()
     assert body["ticker"] == "AAPL"  # normalized to upper-case
-    assert body["period"] == "1mo"
+    assert body["period"] == "1M"
     assert body["history"] == [{"time": "2026-01-02", "value": 150.0}]
+
+
+def test_get_history_rejects_unknown_period(client):
+    # The period is a validated enum, so a bogus range is a 422, not passed downstream.
+    response = client.get("/api/history/aapl", params={"period": "1mo"})
+
+    assert response.status_code == 422
+
+
+def test_every_period_has_a_yfinance_mapping():
+    # Guard against drift: every Period the API accepts must map to a yfinance token,
+    # otherwise the token is forwarded as-is and the range silently 404s.
+    unmapped = {p.value for p in main.Period} - set(yfinance_client._YF_PERIOD)
+    assert not unmapped, f"Period tokens missing a yfinance mapping: {unmapped}"
 
 
 def test_get_history_unknown_ticker_returns_404(client, monkeypatch):

@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { getHistory, NoDataError, toErrorMessage } from './api';
 
-// Owns the price-history request lifecycle for a single ticker.
-// Returns the current { ticker, history, loading, error } plus a load(nextTicker) action.
-export function useStockHistory(period, defaultTicker) {
+// Owns the price-history request lifecycle for a ticker + selected period.
+// Returns { ticker, period, history, loading, error } plus load(nextTicker) and
+// selectPeriod(nextPeriod) actions.
+export function useStockHistory(defaultPeriod, defaultTicker) {
   const [ticker, setTicker] = useState(defaultTicker);
+  const [period, setPeriod] = useState(defaultPeriod);
   // Bumped on every load() so re-requesting the same ticker (e.g. to retry) still refetches.
   const [reloadNonce, setReloadNonce] = useState(0);
   const [history, setHistory] = useState(null);
@@ -31,15 +33,25 @@ export function useStockHistory(period, defaultTicker) {
     return () => {
       cancelled = true;
     };
-  }, [ticker, reloadNonce, period]);
+  }, [ticker, period, reloadNonce]);
 
-  // Reset request state in the action (not the effect) so the effect stays a pure fetch.
-  function load(nextTicker) {
+  // Reset request state in the actions (not the effect) so the effect stays a pure fetch.
+  function beginRequest() {
     setError(null);
     setLoading(true);
+  }
+
+  function load(nextTicker) {
+    beginRequest();
     setTicker(nextTicker);
     setReloadNonce(nonce => nonce + 1);
   }
 
-  return { ticker, history, loading, error, load };
+  function selectPeriod(nextPeriod) {
+    if (nextPeriod === period) return;
+    beginRequest();
+    setPeriod(nextPeriod);
+  }
+
+  return { ticker, period, history, loading, error, load, selectPeriod };
 }

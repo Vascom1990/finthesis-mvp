@@ -55,7 +55,28 @@ def test_fetch_price_history_provider_error_is_best_effort(monkeypatch):
 
     monkeypatch.setattr(yfinance_client.yf, "Ticker", boom)
 
-    assert yfinance_client.fetch_price_history("AAPL", "1mo") == []
+    assert yfinance_client.fetch_price_history("AAPL", "1M") == []
+
+
+def test_fetch_price_history_maps_app_period_to_yfinance(monkeypatch):
+    captured = {}
+
+    class _FakeHistory:
+        empty = True
+
+    class _FakeTicker:
+        def __init__(self, symbol):
+            pass
+
+        def history(self, period=None):
+            captured["period"] = period
+            return _FakeHistory()
+
+    monkeypatch.setattr(yfinance_client.yf, "Ticker", _FakeTicker)
+
+    yfinance_client.fetch_price_history("AAPL", "1W")
+
+    assert captured["period"] == "5d"  # 1W maps to yfinance's 5-day range
 
 
 def test_fetch_latest_price_provider_error_is_best_effort(monkeypatch):

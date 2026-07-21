@@ -1,6 +1,7 @@
 import logging
 from contextlib import asynccontextmanager
 from datetime import date
+from enum import Enum
 from typing import Annotated
 
 from fastapi import FastAPI, HTTPException, Query
@@ -13,6 +14,21 @@ from db import Base, DbDep, engine
 from providers import normalize_ticker, yfinance_client
 
 logger = logging.getLogger(__name__)
+
+
+class Period(str, Enum):
+    """Chart ranges accepted by the history endpoint (provider-neutral tokens).
+
+    The yfinance mapping lives in providers.yfinance_client.
+    """
+
+    ONE_DAY = "1D"
+    ONE_WEEK = "1W"
+    ONE_MONTH = "1M"
+    SIX_MONTHS = "6M"
+    ONE_YEAR = "1Y"
+    YTD = "YTD"
+    MAX = "MAX"
 
 
 @asynccontextmanager
@@ -115,9 +131,9 @@ def snapshot_price(ticker: str, db: DbDep) -> SnapshotResponse:
 def get_history(
     ticker: str,
     period: Annotated[
-        str,
-        Query(description="yfinance period, e.g. 1mo, 3mo, 1y, ytd, max"),
-    ] = "1mo",
+        Period,
+        Query(description="Chart range: 1D, 1W, 1M, 6M, 1Y, YTD, or MAX."),
+    ] = Period.ONE_MONTH,
 ) -> HistoryResponse:
     """Return the price history for a ticker as a list of {time, value} points.
 
@@ -125,16 +141,16 @@ def get_history(
     ready to feed straight into lightweight-charts.
     """
     symbol = normalize_ticker(ticker)
-    points = yfinance_client.fetch_price_history(symbol, period)
+    points = yfinance_client.fetch_price_history(symbol, period.value)
     if not points:
         raise HTTPException(
             status_code=404,
-            detail=f"No data found for '{symbol}' (period '{period}').",
+            detail=f"No data found for '{symbol}' (period '{period.value}').",
         )
 
     return HistoryResponse(
         ticker=symbol,
-        period=period,
+        period=period.value,
         history=[HistoryPoint(time=d.isoformat(), value=v) for d, v in points],
     )
 

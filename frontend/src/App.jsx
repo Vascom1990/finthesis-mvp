@@ -2,12 +2,13 @@ import { COLORS } from './theme';
 import { useStockHistory } from './useStockHistory';
 import { useOverview } from './useOverview';
 import TickerSearch from './TickerSearch';
+import PeriodSelector from './PeriodSelector';
 import PriceChart from './PriceChart';
 import Overview from './Overview';
 
-// Ticker the app loads on first render; the user can change it via the search input.
+// Ticker + range the app loads on first render; both are user-selectable.
 const DEFAULT_TICKER = 'AAPL';
-const PERIOD = '1mo';
+const DEFAULT_PERIOD = '1M';
 
 // Static styles hoisted out of the component so they aren't re-created on every render.
 const pageStyle = {
@@ -24,7 +25,10 @@ const errorStyle = { color: COLORS.error };
 const captionStyle = { textAlign: 'center', fontSize: '18px' };
 
 function App() {
-  const { ticker, history, loading, error, load } = useStockHistory(PERIOD, DEFAULT_TICKER);
+  const { ticker, period, history, loading, error, load, selectPeriod } = useStockHistory(
+    DEFAULT_PERIOD,
+    DEFAULT_TICKER,
+  );
   const {
     overview,
     loading: overviewLoading,
@@ -39,6 +43,8 @@ function App() {
 
       <Overview overview={overview} loading={overviewLoading} error={overviewError} />
 
+      <PeriodSelector period={period} onSelect={selectPeriod} disabled={loading} />
+
       {loading && <p>Loading {ticker} history…</p>}
 
       {error && !loading && <p style={errorStyle}>{error}</p>}
@@ -46,7 +52,7 @@ function App() {
       {history && !error && (
         <div>
           <p style={captionStyle}>
-            Stock: <strong>{ticker}</strong> — {history.length} days ({PERIOD})
+            Stock: <strong>{ticker}</strong> — {history.length} days ({period})
           </p>
           <PriceChart history={history} />
         </div>
