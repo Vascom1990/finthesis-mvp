@@ -1,8 +1,14 @@
-"""Endpoint tests. The provider layer is mocked, so yfinance is never called and
-no database is touched."""
+"""Endpoint tests. The provider layer is mocked, so yfinance is never called.
+Most endpoints touch no database; the snapshot test uses an in-memory SQLite via a
+`get_db` override."""
 
 from datetime import date
 
+from fastapi.testclient import TestClient
+
+import main
+import store
+from db import get_db
 from providers import yfinance_client
 
 
@@ -57,3 +63,39 @@ def test_search_downgrades_provider_error_to_empty(client, monkeypatch):
 
     assert response.status_code == 200
     assert response.json() == []
+
+
+def test_snapshot_persists_price_via_store(monkeypatch, in_memory_sessionmaker):
+    # Deliberately not using the `client` fixture: it stubs Base.metadata.create_all,
+    # which would also no-op this test's in-memory table creation. A plain TestClient
+    # (not entered as a context manager) never runs the lifespan, so no real DB is hit.
+    monkeypatch.setattr(yfinance_client, "fetch_latest_price", lambda symbol: 150.0)
+    test_client = TestClient(main.app)
+
+    def override_get_db():
+        db = in_memory_sessionmaker()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    main.app.dependency_overrides[get_db] = override_get_db
+    try:
+        response = test_client.post("/api/price/aapl/snapshot")
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["ticker"] == "AAPL"
+        assert body["price"] == 150.0
+
+        # The price was written through the normalized store.
+        verify = in_memory_sessionmaker()
+        try:
+            row = store.read_payload(verify, "AAPL", "price")
+            assert row is not None
+            assert row.source == "yfinance"
+            assert row.data == {"price": 150.0}
+        finally:
+            verify.close()
+    finally:
+        main.app.dependency_overrides.clear()

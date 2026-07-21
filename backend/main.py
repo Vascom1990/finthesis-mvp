@@ -1,56 +1,18 @@
 import logging
 from contextlib import asynccontextmanager
-from datetime import date, datetime, timezone
+from datetime import date
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-from sqlalchemy import Date, Float, String, UniqueConstraint, create_engine, select
-from sqlalchemy.orm import (
-    DeclarativeBase,
-    Mapped,
-    Session,
-    mapped_column,
-    sessionmaker,
-)
 
+import store  # used below; importing also registers CachedPayload on Base.metadata
 from config import settings
+from db import Base, DbDep, engine
 from providers import normalize_ticker, yfinance_client
 
 logger = logging.getLogger(__name__)
-
-engine = create_engine(settings.database_url)
-SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
-
-
-class Base(DeclarativeBase):
-    pass
-
-
-class DailyPrice(Base):
-    __tablename__ = "daily_prices"
-    # One stored price per ticker per day; snapshots upsert instead of piling up rows.
-    __table_args__ = (
-        UniqueConstraint("ticker", "price_date", name="uq_ticker_price_date"),
-    )
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    ticker: Mapped[str] = mapped_column(String(16), index=True)
-    price: Mapped[float] = mapped_column(Float)
-    price_date: Mapped[date] = mapped_column(Date, index=True)
-
-
-def get_db():
-    """Provide a database session and always close it, even on errors."""
-    db = SessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()
-
-
-DbDep = Annotated[Session, Depends(get_db)]
 
 
 @asynccontextmanager
@@ -114,26 +76,25 @@ def get_price(ticker: str) -> PriceResponse:
 
 @app.post("/api/price/{ticker}/snapshot")
 def snapshot_price(ticker: str, db: DbDep) -> SnapshotResponse:
-    """Fetch the latest price and persist today's snapshot (idempotent per day)."""
+    """Fetch the latest price and cache it in the normalized store (upsert per symbol)."""
     symbol = normalize_ticker(ticker)
     price = yfinance_client.fetch_latest_price(symbol)
     if price is None:
         raise HTTPException(status_code=404, detail=f"No data found for '{symbol}'.")
 
-    today = datetime.now(timezone.utc).date()
-    row = db.execute(
-        select(DailyPrice).where(
-            DailyPrice.ticker == symbol, DailyPrice.price_date == today
-        )
-    ).scalar_one_or_none()
-    if row is None:
-        db.add(DailyPrice(ticker=symbol, price=price, price_date=today))
-    else:
-        row.price = price
-    db.commit()
-
+    cached = store.write_payload(
+        db,
+        symbol=symbol,
+        source="yfinance",
+        payload_type="price",
+        data={"price": price},
+    )
     return SnapshotResponse(
-        ticker=symbol, price=price, price_date=today, status="Saved successfully to Neon!"
+        ticker=symbol,
+        price=price,
+        # Report the timestamp actually persisted, not a separately-computed one.
+        price_date=cached.as_of.date(),
+        status="Saved successfully to Neon!",
     )
 
 
