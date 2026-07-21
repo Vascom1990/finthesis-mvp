@@ -24,6 +24,7 @@ from functools import lru_cache
 from typing import NamedTuple
 
 import requests
+from bs4 import BeautifulSoup
 
 from config import settings
 
@@ -41,6 +42,10 @@ _ARCHIVES_URL = "https://www.sec.gov/Archives/edgar/data/{cik}/{accession}/{docu
 _DEFAULT_USER_AGENT = "finthesis-mvp (set SEC_EDGAR_USER_AGENT to your contact)"
 
 _HTTP_TIMEOUT = 15  # seconds; companyfacts payloads are large but not slow.
+
+# Cap on filing-document bytes we download before parsing. A 10-K primary document can be
+# many MB; sentiment converges long before then, so we bound memory/latency per request.
+_FILING_TEXT_MAX_BYTES = 5_000_000
 
 # How many periods (columns) to keep per statement section, most-recent first.
 _MAX_ANNUAL = 6
@@ -74,6 +79,7 @@ class Filing(NamedTuple):
     form: str  # form type, e.g. "10-K", "10-Q", "8-K"
     filed_date: date  # date the filing was submitted to EDGAR
     url: str  # direct link to the primary document (or the filing index if absent)
+    accession: str  # EDGAR accession number, e.g. "0000320193-24-000081" (stable filing id)
 
 
 # --- Line-item specs -------------------------------------------------------------
@@ -242,6 +248,7 @@ def fetch_filings(cik: str) -> list[Filing] | None:
                 form=form,
                 filed_date=filed_date,
                 url=_filing_url(cik, accession, document),
+                accession=accession,
             )
         )
         if len(filings) >= _MAX_FILINGS:
@@ -260,6 +267,36 @@ def _filing_url(cik: str, accession: str, document: str) -> str:
     cik_int = int(cik)  # cik is a zero-padded 10-digit string; the Archives path drops the padding
     folder = accession.replace("-", "")
     return _ARCHIVES_URL.format(cik=cik_int, accession=folder, document=document)
+
+
+def fetch_filing_text(url: str) -> str | None:
+    """Fetch a filing document at `url` and return its visible text, or None if unavailable.
+
+    Downloads at most `_FILING_TEXT_MAX_BYTES` (10-K documents can be many MB) and strips
+    HTML tags so callers get plain narrative text to score. Best-effort like the rest of
+    this module: any transport/parse failure logs and returns None rather than raising.
+    """
+    try:
+        with requests.get(
+            url, headers=_headers(), timeout=_HTTP_TIMEOUT, stream=True
+        ) as response:
+            response.raise_for_status()
+            data = bytearray()
+            for chunk in response.iter_content(chunk_size=65536):
+                data.extend(chunk)
+                if len(data) >= _FILING_TEXT_MAX_BYTES:
+                    break
+            html = data.decode(response.encoding or "utf-8", errors="ignore")
+    except Exception:
+        logger.exception("SEC EDGAR filing-text request failed: %s", url)
+        return None
+
+    soup = BeautifulSoup(html, "html.parser")
+    # Drop script/style so their contents don't leak into the scored word counts.
+    for tag in soup(["script", "style"]):
+        tag.decompose()
+    text = soup.get_text(separator=" ")
+    return text or None
 
 
 # --- Normalization ---------------------------------------------------------------

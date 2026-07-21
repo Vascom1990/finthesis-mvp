@@ -4,6 +4,7 @@ import { useOverview } from './useOverview';
 import { useStatements } from './useStatements';
 import { useDividends } from './useDividends';
 import { useFilings } from './useFilings';
+import { useFilingSentiments } from './useFilingSentiments';
 import TickerSearch from './TickerSearch';
 import PeriodSelector from './PeriodSelector';
 import PriceChart from './PriceChart';
@@ -55,6 +56,12 @@ function App() {
     loading: filingsLoading,
     error: filingsError,
   } = useFilings(ticker);
+  const {
+    sentiments,
+    scoreAll,
+    scoringAll,
+    remaining: sentimentRemaining,
+  } = useFilingSentiments(filings?.symbol, filings);
 
   return (
     <div style={pageStyle}>
@@ -81,6 +88,10 @@ function App() {
         filings={filings}
         loading={filingsLoading}
         error={filingsError}
+        sentiments={sentiments}
+        onScoreAll={scoreAll}
+        scoringAll={scoringAll}
+        remainingCount={sentimentRemaining}
       />
 
       <PeriodSelector period={period} onSelect={selectPeriod} disabled={loading} />

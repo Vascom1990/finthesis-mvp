@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+import sentiment
 import store  # used below; importing also registers CachedPayload on Base.metadata
 from config import settings
 from db import Base, DbDep, engine
@@ -159,12 +160,24 @@ class FilingItem(BaseModel):
     form: str  # form type, e.g. "10-K", "10-Q", "8-K"
     filed_date: str  # filing date (ISO YYYY-MM-DD)
     url: str  # link to the primary document, or the filing index folder if absent
+    accession: str  # EDGAR accession number (stable filing id, used to fetch sentiment)
 
 
 class FilingsResponse(BaseModel):
     symbol: str
     cik: str
     filings: list[FilingItem]  # most-recent first
+
+
+class SentimentResponse(BaseModel):
+    symbol: str
+    accession: str
+    form: str
+    score: float  # net polarity in [-1, 1]
+    positive: int
+    negative: int
+    uncertainty: int
+    total_words: int
 
 
 @app.get("/api/price/{ticker}")
@@ -394,9 +407,92 @@ def get_filings(symbol: str, db: DbDep) -> FilingsResponse:
             symbol=sym,
             cik=cik,
             filings=[
-                FilingItem(form=f.form, filed_date=f.filed_date.isoformat(), url=f.url)
+                FilingItem(
+                    form=f.form,
+                    filed_date=f.filed_date.isoformat(),
+                    url=f.url,
+                    accession=f.accession,
+                )
                 for f in filings
             ],
         ),
         response_model=FilingsResponse,
     )
+
+
+def _resolve_filing(db: Session, sym: str, cik: str, accession: str) -> dict | None:
+    """Return the cached/fetched filing dict for `accession`, or None if not found.
+
+    Prefers the symbol's cached filings list (populated by /api/filings); on a miss it
+    fetches fresh from EDGAR. Resolving the document URL server-side (rather than trusting
+    a client-supplied URL) keeps the sentiment endpoint from fetching arbitrary hosts.
+    """
+    cached = store.read_payload(db, sym, "filings")
+    if cached is not None:
+        for filing in cached.data.get("filings", []):
+            if filing.get("accession") == accession:
+                return filing
+
+    filings = sec_edgar.fetch_filings(cik)
+    if filings:
+        for filing in filings:
+            if filing.accession == accession:
+                return {
+                    "form": filing.form,
+                    "url": filing.url,
+                    "accession": filing.accession,
+                }
+    return None
+
+
+@app.get("/api/filings/{symbol}/sentiment/{accession}")
+def get_filing_sentiment(symbol: str, accession: str, db: DbDep) -> SentimentResponse:
+    """Return self-computed Loughran-McDonald sentiment for one filing.
+
+    A filed document never changes, so a computed score is cached indefinitely (keyed per
+    accession) and served on repeat requests. The frontend calls this per filing, which is
+    what lets it fill in badges progressively (score the recent few, then the rest on demand).
+    US-listed only, mirroring the other EDGAR endpoints.
+    """
+    sym = normalize_ticker(symbol)
+
+    cik = sec_edgar.lookup_cik(sym)
+    if cik is None:
+        raise HTTPException(
+            status_code=404,
+            detail=(
+                f"SEC filings are available for US-listed symbols only; "
+                f"'{sym}' was not found in SEC EDGAR."
+            ),
+        )
+
+    payload_type = f"sentiment:{accession}"
+    cached = store.read_payload(db, sym, payload_type)
+    if cached is not None:
+        return SentimentResponse(**cached.data)
+
+    filing = _resolve_filing(db, sym, cik, accession)
+    if filing is None:
+        raise HTTPException(
+            status_code=404, detail=f"Filing '{accession}' not found for '{sym}'."
+        )
+
+    text = sec_edgar.fetch_filing_text(filing["url"])
+    if text is None:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Could not retrieve filing text for '{accession}'.",
+        )
+
+    result = sentiment.score_text(text)
+    response = SentimentResponse(
+        symbol=sym, accession=accession, form=filing["form"], **result._asdict()
+    )
+    store.write_payload(
+        db,
+        symbol=sym,
+        source="sec_edgar+lm",
+        payload_type=payload_type,
+        data=response.model_dump(),
+    )
+    return response

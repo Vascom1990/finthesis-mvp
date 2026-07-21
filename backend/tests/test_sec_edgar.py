@@ -296,3 +296,50 @@ def test_fetch_filings_transport_failure_returns_none(monkeypatch):
 
     # Best-effort: a failed submissions fetch degrades to None, never raises.
     assert sec_edgar.fetch_filings("0000320193") is None
+
+
+class _FakeTextResponse:
+    """Stand-in for a streamed requests.Response (context manager + iter_content)."""
+
+    def __init__(self, chunks, encoding="utf-8"):
+        self._chunks = chunks
+        self.encoding = encoding
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def raise_for_status(self):
+        pass
+
+    def iter_content(self, chunk_size=65536):
+        yield from self._chunks
+
+
+def test_fetch_filing_text_strips_html_and_scripts(monkeypatch):
+    html = (
+        b"<html><head><style>.x{color:red}</style></head>"
+        b"<body><p>Revenue grew strongly</p>"
+        b"<script>trackMe('secret')</script></body></html>"
+    )
+    monkeypatch.setattr(
+        sec_edgar.requests, "get", lambda *a, **k: _FakeTextResponse([html])
+    )
+
+    text = sec_edgar.fetch_filing_text("https://www.sec.gov/x.htm")
+
+    assert "Revenue grew strongly" in text
+    # Script and style contents must not leak into the text we score.
+    assert "secret" not in text
+    assert "color:red" not in text
+
+
+def test_fetch_filing_text_transport_failure_returns_none(monkeypatch):
+    def boom(*args, **kwargs):
+        raise RuntimeError("sec down")
+
+    monkeypatch.setattr(sec_edgar.requests, "get", boom)
+
+    assert sec_edgar.fetch_filing_text("https://www.sec.gov/x.htm") is None

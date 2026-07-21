@@ -66,9 +66,19 @@ export async function getDividends(symbol) {
 }
 
 // Fetches a symbol's recent SEC filings.
-// Resolves to { symbol, cik, filings: [{ form, filed_date, url }] }, or rejects — e.g. a
-// 404 whose detail explains that only US-listed symbols are supported.
+// Resolves to { symbol, cik, filings: [{ form, filed_date, url, accession }] }, or rejects —
+// e.g. a 404 whose detail explains that only US-listed symbols are supported.
 export async function getFilings(symbol) {
   const { data } = await axios.get(`${API_URL}/api/filings/${symbol}`);
+  return data;
+}
+
+// Fetches self-computed Loughran-McDonald sentiment for one filing (by accession number).
+// Resolves to { symbol, accession, form, score, positive, negative, uncertainty,
+// total_words }, or rejects (e.g. the filing text couldn't be retrieved).
+export async function getFilingSentiment(symbol, accession) {
+  const { data } = await axios.get(
+    `${API_URL}/api/filings/${symbol}/sentiment/${accession}`,
+  );
   return data;
 }
