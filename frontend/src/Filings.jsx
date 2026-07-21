@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import {
   COLORS,
   panelStyle,
@@ -13,8 +13,16 @@ import { isNarrative } from './useFilingSentiments';
 // Sentiment above/below this magnitude reads as positive/negative; nearer zero is neutral.
 const SENTIMENT_THRESHOLD = 0.05;
 
-// Sentinel for the "show every form type" filter option.
-const ALL = 'ALL';
+// Server-side form filter options. `value` is the `forms` query the backend expects
+// (empty = all forms); the filter drives a refetch, so it reaches report forms across the
+// whole recent window rather than just whatever's in the newest handful.
+const FORM_FILTERS = [
+  { value: '', label: 'All filings' },
+  { value: '10-K,10-Q,8-K', label: 'Key reports' },
+  { value: '10-K', label: '10-K (annual)' },
+  { value: '10-Q', label: '10-Q (quarterly)' },
+  { value: '8-K', label: '8-K (events)' },
+];
 
 const headerRowStyle = {
   display: 'flex',
@@ -75,83 +83,47 @@ function SentimentCell({ form, entry }) {
   );
 }
 
-// Recent SEC filings panel: a form-type filter, a "Score all" control that fills in the
-// remaining sentiment badges in the background, and a list linking out to each document.
-// Sentiment data is owned by App (useFilingSentiments) and passed in; this stays presentational.
+// Recent SEC filings panel. The form selector drives a server-side filter (a refetch), so
+// selecting a report type reliably surfaces those filings from the whole recent window —
+// not just the newest handful, which for active filers is dominated by Form 4s. Sentiment
+// data and the filter value are owned by App; this stays presentational.
 function Filings({
   filings,
   loading,
   error,
+  formFilter = '',
+  onFormFilterChange,
   sentiments = {},
   onScoreAll,
   scoringAll = false,
   remainingCount = 0,
 }) {
-  const [form, setForm] = useState(ALL);
-
   const items = useMemo(
     () => (Array.isArray(filings?.filings) ? filings.filings : []),
     [filings],
   );
 
-  const formTypes = useMemo(() => [...new Set(items.map(f => f.form))], [items]);
-
-  // The selected form can go stale when the symbol changes (its filings may not include
-  // that form). Fall back to ALL so we never filter to an empty table nor bind the
-  // <select> to a value that isn't one of its options.
-  const activeForm = formTypes.includes(form) ? form : ALL;
-
-  const visible = useMemo(
-    () => (activeForm === ALL ? items : items.filter(f => f.form === activeForm)),
-    [items, activeForm],
-  );
-
-  if (loading) return <div style={panelStyle}><p style={mutedTextStyle}>Loading filings…</p></div>;
-  if (error) return <div style={panelStyle}><p style={errorTextStyle}>{error}</p></div>;
-  if (!filings) return null;
-
   const canScoreAll = remainingCount > 0 && !scoringAll;
+  // Keep the controls visible while a filter change refetches (loading), so the selector
+  // doesn't vanish mid-interaction; hide them only on a hard error.
+  const showControls = !error && (filings || loading);
 
-  return (
-    <div style={panelStyle}>
-      <div style={headerRowStyle}>
-        <h2 style={headingStyle}>SEC filings</h2>
-        {items.length > 0 && (
-          <div style={controlsStyle}>
-            <span role="status" aria-live="polite" style={srOnlyStyle}>
-              {scoringAll ? 'Scoring filing sentiment…' : ''}
-            </span>
-            {onScoreAll && (remainingCount > 0 || scoringAll) && (
-              <button
-                type="button"
-                style={canScoreAll ? buttonStyle : buttonDisabledStyle}
-                onClick={onScoreAll}
-                disabled={!canScoreAll}
-              >
-                {scoringAll ? 'Scoring…' : `Score all (${remainingCount})`}
-              </button>
-            )}
-            <label style={mutedTextStyle}>
-              Form:{' '}
-              <select
-                style={selectStyle}
-                value={activeForm}
-                onChange={e => setForm(e.target.value)}
-                aria-label="Filter by form type"
-              >
-                <option value={ALL}>All</option>
-                {formTypes.map(type => (
-                  <option key={type} value={type}>{type}</option>
-                ))}
-              </select>
-            </label>
-          </div>
-        )}
-      </div>
-
-      {items.length === 0 ? (
-        <p style={mutedTextStyle}>No recent filings for this symbol.</p>
-      ) : (
+  let body;
+  if (loading) {
+    body = <p style={mutedTextStyle}>Loading filings…</p>;
+  } else if (error) {
+    body = <p style={errorTextStyle}>{error}</p>;
+  } else if (!filings) {
+    body = null;
+  } else if (items.length === 0) {
+    body = (
+      <p style={mutedTextStyle}>
+        {formFilter ? 'No filings of this type in the recent window.' : 'No recent filings for this symbol.'}
+      </p>
+    );
+  } else {
+    body = (
+      <>
         <div style={scrollStyle}>
           <table style={tableStyle}>
             <caption style={srOnlyStyle}>Recent SEC filings</caption>
@@ -164,7 +136,7 @@ function Filings({
               </tr>
             </thead>
             <tbody>
-              {visible.map((filing, i) => (
+              {items.map((filing, i) => (
                 <tr key={`${filing.url}-${i}`} style={tableRowBorder}>
                   <td style={tdStyle}>{filing.form}</td>
                   <td style={tdStyle}>{filing.filed_date}</td>
@@ -186,13 +158,52 @@ function Filings({
               ))}
             </tbody>
           </table>
-          <p style={noteStyle}>
-            Sentiment is a Loughran–McDonald score from −1 (negative) to +1 (positive);
-            near 0 is neutral. It counts positive vs. negative words in the filing text —
-            hover a badge for the word counts.
-          </p>
         </div>
-      )}
+        <p style={noteStyle}>
+          Sentiment is a Loughran–McDonald score from −1 (negative) to +1 (positive);
+          near 0 is neutral. It counts positive vs. negative words in the filing text —
+          hover a badge for the word counts.
+        </p>
+      </>
+    );
+  }
+
+  return (
+    <div style={panelStyle}>
+      <div style={headerRowStyle}>
+        <h2 style={headingStyle}>SEC filings</h2>
+        {showControls && (
+          <div style={controlsStyle}>
+            <span role="status" aria-live="polite" style={srOnlyStyle}>
+              {scoringAll ? 'Scoring filing sentiment…' : ''}
+            </span>
+            {onScoreAll && (remainingCount > 0 || scoringAll) && (
+              <button
+                type="button"
+                style={canScoreAll ? buttonStyle : buttonDisabledStyle}
+                onClick={onScoreAll}
+                disabled={!canScoreAll}
+              >
+                {scoringAll ? 'Scoring…' : `Score all (${remainingCount})`}
+              </button>
+            )}
+            <label style={mutedTextStyle}>
+              Form:{' '}
+              <select
+                style={selectStyle}
+                value={formFilter}
+                onChange={e => onFormFilterChange?.(e.target.value)}
+                aria-label="Filter by form type"
+              >
+                {FORM_FILTERS.map(option => (
+                  <option key={option.value} value={option.value}>{option.label}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+        )}
+      </div>
+      {body}
     </div>
   );
 }

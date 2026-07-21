@@ -21,6 +21,6 @@ describe('App', () => {
     render(<App />)
 
     expect(screen.getByRole('heading', { name: /finthesis mvp/i })).toBeInTheDocument()
-    expect(screen.getByRole('combobox')).toBeInTheDocument()
+    expect(screen.getByPlaceholderText(/enter a ticker/i)).toBeInTheDocument()
   })
 })

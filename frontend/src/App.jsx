@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { COLORS } from './theme';
 import { useStockHistory } from './useStockHistory';
 import { useOverview } from './useOverview';
@@ -51,11 +52,15 @@ function App() {
     loading: dividendsLoading,
     error: dividendsError,
   } = useDividends(ticker);
+  // Server-side filings filter (comma-separated form types; '' = all). Driven by the
+  // Filings panel's form selector so it can reliably reach report forms across the
+  // whole recent window, not just the newest handful.
+  const [filingsForm, setFilingsForm] = useState('');
   const {
     filings,
     loading: filingsLoading,
     error: filingsError,
-  } = useFilings(ticker);
+  } = useFilings(ticker, filingsForm);
   const {
     sentiments,
     scoreAll,
@@ -88,6 +93,8 @@ function App() {
         filings={filings}
         loading={filingsLoading}
         error={filingsError}
+        formFilter={filingsForm}
+        onFormFilterChange={setFilingsForm}
         sentiments={sentiments}
         onScoreAll={scoreAll}
         scoringAll={scoringAll}

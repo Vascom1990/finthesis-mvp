@@ -51,9 +51,11 @@ _FILING_TEXT_MAX_BYTES = 5_000_000
 _MAX_ANNUAL = 6
 _MAX_QUARTERLY = 6
 
-# How many recent filings to keep, most-recent first. EDGAR's "recent" block already
-# holds roughly the last year / 1000 filings; we surface a browsable slice of it.
-_MAX_FILINGS = 50
+# How many recent filings to keep, most-recent first. We keep EDGAR's whole "recent"
+# block (roughly the last year / ~1000 filings) so the endpoint can filter it server-side
+# and still reliably surface the sparse report forms (10-K/10-Q/8-K) amid Form 4 noise;
+# the API applies its own display cap. Deeper history than this block is issue #75.
+_MAX_FILINGS = 1000
 
 
 class Statements(NamedTuple):

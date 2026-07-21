@@ -68,8 +68,11 @@ export async function getDividends(symbol) {
 // Fetches a symbol's recent SEC filings.
 // Resolves to { symbol, cik, filings: [{ form, filed_date, url, accession }] }, or rejects —
 // e.g. a 404 whose detail explains that only US-listed symbols are supported.
-export async function getFilings(symbol) {
-  const { data } = await axios.get(`${API_URL}/api/filings/${symbol}`);
+// `forms` (optional) is a comma-separated form filter, e.g. "10-K,10-Q,8-K".
+export async function getFilings(symbol, forms) {
+  const { data } = await axios.get(`${API_URL}/api/filings/${symbol}`, {
+    params: forms ? { forms } : undefined,
+  });
   return data;
 }
 

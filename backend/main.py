@@ -32,6 +32,10 @@ FILINGS_TTL = timedelta(hours=6)
 # (f"sentiment:{accession}") within the store's payload_type column width.
 _ACCESSION_RE = re.compile(r"\d{10}-\d{2}-\d{6}")
 
+# Max filings returned per /api/filings response (after any form filter). The full recent
+# block is cached; this caps what we hand the client so the payload stays bounded.
+_FILINGS_LIMIT = 50
+
 
 class Period(str, Enum):
     """Chart ranges accepted by the history endpoint (provider-neutral tokens).
@@ -416,15 +420,34 @@ def get_statements(symbol: str, db: DbDep) -> StatementsResponse:
     )
 
 
+def _form_matches(form: str, wanted: set[str]) -> bool:
+    """True if `form` is one of the `wanted` types, treating amendments as their base form.
+
+    EDGAR appends "/A" to amendments (e.g. "10-K/A"); we match those under "10-K" so a
+    filter on the report forms includes their amendments. `wanted` is upper-cased.
+    """
+    base = form.split("/", 1)[0].upper()
+    return base in wanted or form.upper() in wanted
+
+
 @app.get("/api/filings/{symbol}")
-def get_filings(symbol: str, db: DbDep) -> FilingsResponse:
+def get_filings(
+    symbol: str,
+    db: DbDep,
+    forms: Annotated[
+        str | None,
+        Query(description="Comma-separated form types to keep, e.g. '10-K,10-Q,8-K'."),
+    ] = None,
+) -> FilingsResponse:
     """Return a US-listed symbol's recent SEC filings (form, filed date, document URL).
 
-    Sourced from SEC EDGAR `submissions` and cached in the normalized store; a fresh
-    cache is served directly, otherwise we refetch, normalize, and cache. US-listed only:
-    a symbol absent from EDGAR yields a friendly 404 rather than an error.
+    The whole recent block is fetched from SEC EDGAR `submissions` and cached; this
+    endpoint filters that cached set by `forms` (if given) and returns the most recent
+    `_FILINGS_LIMIT`. `forms` filtering happens here (not in the cache) so one cached row
+    serves every filter. Without `forms` the newest filings across all types are returned.
+    US-listed only: a symbol absent from EDGAR yields a friendly 404 rather than an error.
     """
-    return _edgar_cached(
+    full = _edgar_cached(
         db,
         symbol,
         payload_type="filings",
@@ -447,6 +470,13 @@ def get_filings(symbol: str, db: DbDep) -> FilingsResponse:
         ),
         response_model=FilingsResponse,
     )
+
+    items = full.filings
+    wanted = {f.strip().upper() for f in forms.split(",") if f.strip()} if forms else None
+    if wanted:
+        items = [item for item in items if _form_matches(item.form, wanted)]
+
+    return FilingsResponse(symbol=full.symbol, cik=full.cik, filings=items[:_FILINGS_LIMIT])
 
 
 def _resolve_filing(db: Session, sym: str, cik: str, accession: str) -> dict | None:
