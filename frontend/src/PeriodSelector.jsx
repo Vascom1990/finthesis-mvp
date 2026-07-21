@@ -1,6 +1,7 @@
 import { COLORS } from './theme';
 
-// Chart ranges, matching the backend's accepted period tokens.
+// Chart ranges. Keep in sync with the backend `main.Period` enum — a token not
+// accepted there would 422 at request time.
 const PERIODS = ['1D', '1W', '1M', '6M', '1Y', 'YTD', 'MAX'];
 
 const groupStyle = { display: 'flex', gap: '4px', flexWrap: 'wrap', marginBottom: '12px' };

@@ -35,6 +35,13 @@ def test_get_history_rejects_unknown_period(client):
     assert response.status_code == 422
 
 
+def test_every_period_has_a_yfinance_mapping():
+    # Guard against drift: every Period the API accepts must map to a yfinance token,
+    # otherwise the token is forwarded as-is and the range silently 404s.
+    unmapped = {p.value for p in main.Period} - set(yfinance_client._YF_PERIOD)
+    assert not unmapped, f"Period tokens missing a yfinance mapping: {unmapped}"
+
+
 def test_get_history_unknown_ticker_returns_404(client, monkeypatch):
     monkeypatch.setattr(yfinance_client, "fetch_price_history", lambda ticker, period: [])
 

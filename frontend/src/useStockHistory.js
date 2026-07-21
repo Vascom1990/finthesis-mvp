@@ -36,17 +36,20 @@ export function useStockHistory(defaultPeriod, defaultTicker) {
   }, [ticker, period, reloadNonce]);
 
   // Reset request state in the actions (not the effect) so the effect stays a pure fetch.
-  function load(nextTicker) {
+  function beginRequest() {
     setError(null);
     setLoading(true);
+  }
+
+  function load(nextTicker) {
+    beginRequest();
     setTicker(nextTicker);
     setReloadNonce(nonce => nonce + 1);
   }
 
   function selectPeriod(nextPeriod) {
     if (nextPeriod === period) return;
-    setError(null);
-    setLoading(true);
+    beginRequest();
     setPeriod(nextPeriod);
   }
 
