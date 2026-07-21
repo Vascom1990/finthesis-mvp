@@ -58,14 +58,15 @@ function SentimentCell({ form, entry }) {
   if (entry.status === 'loading') return <span style={mutedTextStyle}>…</span>;
   if (entry.status === 'error') return <span style={mutedTextStyle}>n/a</span>;
 
-  const { score, positive, negative, uncertainty } = entry.data;
+  const { score, positive, negative, uncertainty } = entry.data ?? {};
+  // Degrade one cell rather than crashing the table if a row's payload is malformed.
+  if (typeof score !== 'number') return <span style={mutedTextStyle}>n/a</span>;
+
   const label = score >= SENTIMENT_THRESHOLD ? 'Positive' : score <= -SENTIMENT_THRESHOLD ? 'Negative' : 'Neutral';
   const color = score >= SENTIMENT_THRESHOLD ? COLORS.up : score <= -SENTIMENT_THRESHOLD ? COLORS.down : COLORS.textMuted;
+  const detail = `${label} ${score.toFixed(2)} — ${positive} positive, ${negative} negative, ${uncertainty} uncertainty words`;
   return (
-    <span
-      style={{ color, whiteSpace: 'nowrap' }}
-      title={`+${positive} positive / -${negative} negative / ${uncertainty} uncertainty words`}
-    >
+    <span style={{ color, whiteSpace: 'nowrap' }} title={detail} aria-label={detail}>
       {label} {score.toFixed(2)}
     </span>
   );
@@ -114,6 +115,9 @@ function Filings({
         <h2 style={headingStyle}>SEC filings</h2>
         {items.length > 0 && (
           <div style={controlsStyle}>
+            <span role="status" aria-live="polite" style={srOnlyStyle}>
+              {scoringAll ? 'Scoring filing sentiment…' : ''}
+            </span>
             {onScoreAll && (remainingCount > 0 || scoringAll) && (
               <button
                 type="button"

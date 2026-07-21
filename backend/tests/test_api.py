@@ -557,3 +557,59 @@ def test_get_filing_sentiment_text_unavailable_returns_502(monkeypatch, in_memor
         assert "Could not retrieve" in response.json()["detail"]
     finally:
         main.app.dependency_overrides.clear()
+
+
+def test_get_filing_sentiment_malformed_accession_returns_404(monkeypatch, in_memory_sessionmaker):
+    # A junk accession is rejected on shape before any provider/DB work (and can't blow
+    # past the store's payload_type column width).
+    def fail(symbol):
+        raise AssertionError("lookup_cik must not run for a malformed accession")
+
+    monkeypatch.setattr(sec_edgar, "lookup_cik", fail)
+
+    test_client = _client_with_db(in_memory_sessionmaker)
+    try:
+        response = test_client.get("/api/filings/aapl/sentiment/not-an-accession")
+
+        assert response.status_code == 404
+        assert "not a valid accession" in response.json()["detail"]
+    finally:
+        main.app.dependency_overrides.clear()
+
+
+def test_get_filing_sentiment_document_less_filing_returns_404(monkeypatch, in_memory_sessionmaker):
+    monkeypatch.setattr(sec_edgar, "lookup_cik", lambda symbol: "0000320193")
+    # Seed a filing whose URL is the index folder (no primary document -> trailing slash).
+    index_only = main.FilingsResponse(
+        symbol="AAPL",
+        cik="0000320193",
+        filings=[
+            main.FilingItem(
+                form="8-K",
+                filed_date="2024-07-15",
+                url="https://www.sec.gov/Archives/edgar/data/320193/000032019324000081/",
+                accession=_ACCESSION,
+            )
+        ],
+    ).model_dump()
+    seed = in_memory_sessionmaker()
+    try:
+        store.write_payload(
+            seed, symbol="AAPL", source="sec_edgar", payload_type="filings", data=index_only
+        )
+    finally:
+        seed.close()
+
+    def fail(url):
+        raise AssertionError("fetch_filing_text must not run for a document-less filing")
+
+    monkeypatch.setattr(sec_edgar, "fetch_filing_text", fail)
+
+    test_client = _client_with_db(in_memory_sessionmaker)
+    try:
+        response = test_client.get(f"/api/filings/aapl/sentiment/{_ACCESSION}")
+
+        assert response.status_code == 404
+        assert "no scorable document" in response.json()["detail"]
+    finally:
+        main.app.dependency_overrides.clear()

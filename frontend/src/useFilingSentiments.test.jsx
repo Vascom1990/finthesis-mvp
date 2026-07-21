@@ -74,6 +74,34 @@ describe('useFilingSentiments', () => {
     expect(Object.keys(result.current.sentiments)).toHaveLength(0)
   })
 
+  it('ignores an in-flight result from a previous symbol after a switch', async () => {
+    // Hand back promises we resolve manually, so we can leave symbol A's request pending
+    // across the switch to B and then resolve it late.
+    const resolvers = {}
+    getFilingSentiment.mockImplementation(
+      (sym, accession) => new Promise(resolve => { resolvers[`${sym}:${accession}`] = resolve }),
+    )
+
+    const aFilings = { symbol: 'AAA', cik: '1', filings: [{ form: '10-K', filed_date: '2024-01-01', url: 'ua', accession: 'acc-A' }] }
+    const bFilings = { symbol: 'BBB', cik: '2', filings: [{ form: '10-K', filed_date: '2024-01-01', url: 'ub', accession: 'acc-B' }] }
+
+    const { result, rerender } = renderHook(({ s, f }) => useFilingSentiments(s, f), {
+      initialProps: { s: 'AAA', f: aFilings },
+    })
+    await waitFor(() => expect(result.current.sentiments['acc-A']?.status).toBe('loading'))
+
+    rerender({ s: 'BBB', f: bFilings })
+    await waitFor(() => expect(result.current.sentiments['acc-B']?.status).toBe('loading'))
+
+    // Resolve symbol A's now-stale request; the run-id guard must drop it.
+    await act(async () => {
+      resolvers['AAA:acc-A']({ score: 0.9, positive: 1, negative: 0, uncertainty: 0, total_words: 1 })
+    })
+
+    expect(result.current.sentiments['acc-A']).toBeUndefined() // reset + stale result ignored
+    expect(result.current.sentiments['acc-B']?.status).toBe('loading')
+  })
+
   it('marks a filing as error when scoring fails, keeping it retryable', async () => {
     getFilingSentiment.mockRejectedValueOnce(new Error('boom'))
     const filings = makeFilings(1)

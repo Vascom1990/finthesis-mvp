@@ -55,6 +55,10 @@ export function useFilingSentiments(symbol, filings) {
 
   const scoreOne = useCallback(
     (runId, accession) => {
+      // Bail entirely for a superseded run (symbol changed): don't touch the current
+      // symbol's in-flight set, don't dispatch, don't fetch. This makes scoreAll()'s pool
+      // cancel-safe — leftover tasks from the old symbol drain as no-ops.
+      if (runIdRef.current !== runId) return Promise.resolve();
       if (inFlightRef.current.has(accession)) return Promise.resolve();
       inFlightRef.current.add(accession);
       dispatch({ type: 'set', accession, entry: { status: 'loading' } });
@@ -65,11 +69,10 @@ export function useFilingSentiments(symbol, filings) {
           }
         },
         () => {
+          if (runIdRef.current !== runId) return;
           // Drop from in-flight so a later scoreAll() can retry a failed one.
           inFlightRef.current.delete(accession);
-          if (runIdRef.current === runId) {
-            dispatch({ type: 'set', accession, entry: { status: 'error' } });
-          }
+          dispatch({ type: 'set', accession, entry: { status: 'error' } });
         },
       );
     },
@@ -93,6 +96,10 @@ export function useFilingSentiments(symbol, filings) {
       if (!symbol) return;
       items
         .filter(f => isNarrative(f.form))
+        // Auto-score the most recent few regardless of backend order (filed_date is an
+        // ISO date, so a descending string sort is newest-first). .filter() already made
+        // a copy, so sorting here doesn't mutate the filings prop.
+        .sort((a, b) => (a.filed_date < b.filed_date ? 1 : a.filed_date > b.filed_date ? -1 : 0))
         .slice(0, AUTO_COUNT)
         .forEach(f => scoreOne(runId, f.accession));
     });

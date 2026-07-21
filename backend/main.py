@@ -1,4 +1,5 @@
 import logging
+import re
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta, timezone
 from enum import Enum
@@ -25,6 +26,11 @@ STATEMENTS_TTL = timedelta(hours=24)
 # Filings appear more often than statements (e.g. 8-Ks land any day), so the cached
 # list is refreshed more eagerly while still shielding EDGAR from per-request traffic.
 FILINGS_TTL = timedelta(hours=6)
+
+# EDGAR accession numbers look like 0000320193-24-000081 (10-2-6 digits). Validating the
+# shape rejects junk before it reaches the DB and keeps the sentiment cache key
+# (f"sentiment:{accession}") within the store's payload_type column width.
+_ACCESSION_RE = re.compile(r"\d{10}-\d{2}-\d{6}")
 
 
 class Period(str, Enum):
@@ -456,6 +462,11 @@ def get_filing_sentiment(symbol: str, accession: str, db: DbDep) -> SentimentRes
     """
     sym = normalize_ticker(symbol)
 
+    if not _ACCESSION_RE.fullmatch(accession):
+        raise HTTPException(
+            status_code=404, detail=f"'{accession}' is not a valid accession number."
+        )
+
     cik = sec_edgar.lookup_cik(sym)
     if cik is None:
         raise HTTPException(
@@ -477,6 +488,15 @@ def get_filing_sentiment(symbol: str, accession: str, db: DbDep) -> SentimentRes
             status_code=404, detail=f"Filing '{accession}' not found for '{sym}'."
         )
 
+    # A document-less filing resolves to its index-folder URL (trailing slash). Scoring
+    # that would score the directory listing, not the filing — refuse rather than cache a
+    # meaningless score.
+    if filing["url"].endswith("/"):
+        raise HTTPException(
+            status_code=404,
+            detail=f"Filing '{accession}' has no scorable document.",
+        )
+
     text = sec_edgar.fetch_filing_text(filing["url"])
     if text is None:
         raise HTTPException(
@@ -488,6 +508,9 @@ def get_filing_sentiment(symbol: str, accession: str, db: DbDep) -> SentimentRes
     response = SentimentResponse(
         symbol=sym, accession=accession, form=filing["form"], **result._asdict()
     )
+    # Cached per accession with no TTL: a filed document is immutable, so its score never
+    # changes. These rows accumulate one-per-(symbol, filing) and never expire — fine at
+    # MVP volume; a retention/GC policy is a future concern (no cleanup exists yet).
     store.write_payload(
         db,
         symbol=sym,

@@ -41,6 +41,10 @@ def score_text(text: str) -> Sentiment:
 
     An empty positive+negative count yields a neutral 0.0 (rather than a divide-by-zero),
     so text with no sentiment-bearing words reads as neutral.
+
+    This is a bag-of-words count and is intentionally negation-blind: "not able" still
+    counts "able" as positive. That is the standard LM approach; handling negation/scope
+    is out of scope for the MVP.
     """
     positive_words, negative_words, uncertainty_words = _word_lists()
 

@@ -301,9 +301,10 @@ def test_fetch_filings_transport_failure_returns_none(monkeypatch):
 class _FakeTextResponse:
     """Stand-in for a streamed requests.Response (context manager + iter_content)."""
 
-    def __init__(self, chunks, encoding="utf-8"):
+    def __init__(self, chunks, encoding="utf-8", content_type="text/html; charset=utf-8"):
         self._chunks = chunks
         self.encoding = encoding
+        self.headers = {"content-type": content_type}
 
     def __enter__(self):
         return self

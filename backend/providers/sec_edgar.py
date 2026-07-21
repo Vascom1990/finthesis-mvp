@@ -119,10 +119,15 @@ _CASH_FLOW_ITEMS = (
 )
 
 
-def _headers() -> dict[str, str]:
+def _headers(accept: str = "application/json") -> dict[str, str]:
+    """Request headers with SEC's required User-Agent and the given Accept type.
+
+    Defaults to JSON (the XBRL/submissions endpoints); the filing-document fetch passes
+    `text/html` since those responses are HTML, not JSON.
+    """
     return {
         "User-Agent": settings.sec_edgar_user_agent or _DEFAULT_USER_AGENT,
-        "Accept": "application/json",
+        "Accept": accept,
     }
 
 
@@ -278,7 +283,10 @@ def fetch_filing_text(url: str) -> str | None:
     """
     try:
         with requests.get(
-            url, headers=_headers(), timeout=_HTTP_TIMEOUT, stream=True
+            url,
+            headers=_headers(accept="text/html"),
+            timeout=_HTTP_TIMEOUT,
+            stream=True,
         ) as response:
             response.raise_for_status()
             data = bytearray()
@@ -286,16 +294,24 @@ def fetch_filing_text(url: str) -> str | None:
                 data.extend(chunk)
                 if len(data) >= _FILING_TEXT_MAX_BYTES:
                     break
-            html = data.decode(response.encoding or "utf-8", errors="ignore")
+            # SEC filing documents are UTF-8 but often omit a charset. requests defaults a
+            # charset-less text/* response to ISO-8859-1, so only trust response.encoding
+            # when the header actually declared a charset; otherwise decode as UTF-8.
+            content_type = response.headers.get("content-type", "").lower()
+            encoding = response.encoding if "charset=" in content_type else "utf-8"
+            html = data.decode(encoding or "utf-8", errors="ignore")
+
+        # Parse inside the try too: a parser failure must degrade to None, not raise
+        # (best-effort contract), even though html.parser rarely throws.
+        soup = BeautifulSoup(html, "html.parser")
+        # Drop script/style so their contents don't leak into the scored word counts.
+        for tag in soup(["script", "style"]):
+            tag.decompose()
+        text = soup.get_text(separator=" ")
     except Exception:
         logger.exception("SEC EDGAR filing-text request failed: %s", url)
         return None
 
-    soup = BeautifulSoup(html, "html.parser")
-    # Drop script/style so their contents don't leak into the scored word counts.
-    for tag in soup(["script", "style"]):
-        tag.decompose()
-    text = soup.get_text(separator=" ")
     return text or None
 
 
