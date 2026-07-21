@@ -52,6 +52,8 @@ bash setup.sh      # macOS / Linux
 - Fetched data is cached in one normalized table via `backend/store.py`
   (`symbol, source, as_of, payload_type, data{}`), upserted by `(symbol, payload_type)`,
   so no vendor JSON shape leaks to the frontend. DB setup lives in `backend/db.py`.
+- Background ingestion lives in `backend/ingestion.py` (one job per source; APScheduler).
+  It's off unless `INGEST_ENABLED=true`, so dev/tests never hit providers on a timer.
 - Backend reads `DATABASE_URL` (and provider keys) from `backend/.env` (see `backend/.env.example`).
 - `.env` files are git-ignored — never commit secrets.
 

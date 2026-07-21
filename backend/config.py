@@ -36,6 +36,19 @@ class Settings:
     # SEC requires a descriptive User-Agent, e.g. "finthesis you@example.com".
     sec_edgar_user_agent: str | None
 
+    # Scheduled ingestion. Off by default so local dev / tests don't hit providers
+    # on a timer; enable in the deployment that should run the batch jobs.
+    ingest_enabled: bool
+    ingest_interval_minutes: int
+    tracked_tickers: tuple[str, ...]
+
+
+def _env_bool(name: str, default: bool = False) -> bool:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    return raw.strip().lower() in ("1", "true", "yes", "on")
+
 
 def _load_settings() -> Settings:
     database_url = os.getenv("DATABASE_URL")
@@ -52,6 +65,9 @@ def _load_settings() -> Settings:
         marketaux_api_key=os.getenv("MARKETAUX_API_KEY") or None,
         coingecko_api_key=os.getenv("COINGECKO_API_KEY") or None,
         sec_edgar_user_agent=os.getenv("SEC_EDGAR_USER_AGENT") or None,
+        ingest_enabled=_env_bool("INGEST_ENABLED", default=False),
+        ingest_interval_minutes=int(os.getenv("INGEST_INTERVAL_MINUTES", "60")),
+        tracked_tickers=_split_csv(os.getenv("TRACKED_TICKERS", "AAPL")),
     )
 
 

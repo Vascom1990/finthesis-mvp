@@ -20,7 +20,24 @@ async def lifespan(app: FastAPI):
     # Create tables at startup rather than import time, so the module can be
     # imported (e.g. by tests) without a reachable database.
     Base.metadata.create_all(bind=engine)
-    yield
+
+    scheduler = None
+    if settings.ingest_enabled:
+        from ingestion import create_scheduler
+
+        scheduler = create_scheduler()
+        scheduler.start()
+        logger.info(
+            "Ingestion scheduler started: %d ticker(s) every %d min",
+            len(settings.tracked_tickers),
+            settings.ingest_interval_minutes,
+        )
+
+    try:
+        yield
+    finally:
+        if scheduler is not None:
+            scheduler.shutdown(wait=False)
 
 
 app = FastAPI(title="finthesis-mvp API", lifespan=lifespan)
