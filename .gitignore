@@ -225,3 +225,12 @@ frontend/node_modules/
 dist/
 frontend/dist/
 .DS_Store
+
+# -----------------------------
+# Claude Code
+# -----------------------------
+# Git worktrees created by Claude Code sessions. These are working copies of the
+# repo checked out inside it — the commits live on their own branches, so tracking
+# the directories would vendor a second copy of the tree. Skills and settings under
+# .claude/ are deliberately *not* ignored: those are shared project config.
+.claude/worktrees/
