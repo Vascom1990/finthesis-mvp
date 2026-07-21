@@ -114,6 +114,24 @@ def fetch_price_history(ticker: str, period: str) -> list[tuple[date, float]]:
     return [(index.date(), float(close)) for index, close in history["Close"].items()]
 
 
+def fetch_dividends(ticker: str) -> list[tuple[date, float]]:
+    """Return (ex-date, amount) dividend events oldest-first, or [] if none/unavailable.
+
+    An empty list is ambiguous on purpose: it covers both an unknown ticker and a valid
+    company that simply pays no dividends. The caller treats "no dividends" as a normal
+    (non-error) result rather than a 404. Best-effort like the rest of this module: any
+    provider failure logs and degrades to an empty list.
+    """
+    try:
+        dividends = yf.Ticker(ticker).dividends
+    except Exception:
+        logger.exception("yfinance dividends failed for %r", ticker)
+        return []
+    if dividends.empty:
+        return []
+    return [(index.date(), float(amount)) for index, amount in dividends.items()]
+
+
 def fetch_overview(ticker: str) -> Overview | None:
     """Return a normalized quote + profile for `ticker`, or None if unknown/unavailable.
 

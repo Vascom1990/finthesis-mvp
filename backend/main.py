@@ -115,6 +115,16 @@ class OverviewResponse(BaseModel):
     day_high: float | None
 
 
+class DividendEvent(BaseModel):
+    ex_date: str  # ex-dividend date (ISO YYYY-MM-DD)
+    amount: float  # cash amount per share, in the security's native currency
+
+
+class DividendsResponse(BaseModel):
+    symbol: str
+    dividends: list[DividendEvent]  # oldest-first; empty if the company pays none
+
+
 class StatementLineItem(BaseModel):
     label: str  # human-readable row label, e.g. "Net Income"
     concept: str  # the us-gaap concept it maps to, e.g. "NetIncomeLoss"
@@ -235,6 +245,25 @@ def get_overview(symbol: str) -> OverviewResponse:
     if overview is None:
         raise HTTPException(status_code=404, detail=f"No data found for '{sym}'.")
     return OverviewResponse(symbol=sym, **overview._asdict())
+
+
+@app.get("/api/dividends/{symbol}")
+def get_dividends(symbol: str) -> DividendsResponse:
+    """Return the dividend history for a symbol as (ex-date, amount) events, oldest-first.
+
+    Read-only (no persistence), like the price/history/overview endpoints. An empty list
+    is a valid, non-error result: a company that pays no dividends is indistinguishable
+    upstream from an unknown symbol, so we return 200 with `dividends: []` and let the
+    frontend show a "no dividends" message rather than a misleading 404.
+    """
+    sym = normalize_ticker(symbol)
+    events = yfinance_client.fetch_dividends(sym)
+    return DividendsResponse(
+        symbol=sym,
+        dividends=[
+            DividendEvent(ex_date=d.isoformat(), amount=amount) for d, amount in events
+        ],
+    )
 
 
 def _cache_is_fresh(as_of: datetime) -> bool:

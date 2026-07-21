@@ -134,6 +134,34 @@ def test_get_overview_unknown_symbol_returns_404(client, monkeypatch):
     assert "NOPE" in response.json()["detail"]
 
 
+def test_get_dividends_returns_events(client, monkeypatch):
+    monkeypatch.setattr(
+        yfinance_client,
+        "fetch_dividends",
+        lambda symbol: [(date(2023, 2, 10), 0.23), (date(2023, 5, 12), 0.24)],
+    )
+
+    response = client.get("/api/dividends/aapl")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["symbol"] == "AAPL"  # normalized to upper-case
+    assert body["dividends"] == [
+        {"ex_date": "2023-02-10", "amount": 0.23},
+        {"ex_date": "2023-05-12", "amount": 0.24},
+    ]
+
+
+def test_get_dividends_no_dividends_returns_empty_list(client, monkeypatch):
+    # A non-paying (or unknown) symbol is a normal 200 with an empty list, not a 404.
+    monkeypatch.setattr(yfinance_client, "fetch_dividends", lambda symbol: [])
+
+    response = client.get("/api/dividends/goog")
+
+    assert response.status_code == 200
+    assert response.json() == {"symbol": "GOOG", "dividends": []}
+
+
 def test_snapshot_persists_price_via_store(monkeypatch, in_memory_sessionmaker):
     # Deliberately not using the `client` fixture: it stubs Base.metadata.create_all,
     # which would also no-op this test's in-memory table creation. A plain TestClient
