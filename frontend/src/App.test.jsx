@@ -12,6 +12,7 @@ vi.mock('./api', async importActual => ({
   getOverview: () => new Promise(() => {}),
   getStatements: () => new Promise(() => {}),
   getDividends: () => new Promise(() => {}),
+  getFilings: () => new Promise(() => {}),
 }))
 
 describe('App', () => {

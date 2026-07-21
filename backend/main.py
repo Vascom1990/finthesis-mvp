@@ -20,6 +20,10 @@ logger = logging.getLogger(__name__)
 # cached copy is older than this.
 STATEMENTS_TTL = timedelta(hours=24)
 
+# Filings appear more often than statements (e.g. 8-Ks land any day), so the cached
+# list is refreshed more eagerly while still shielding EDGAR from per-request traffic.
+FILINGS_TTL = timedelta(hours=6)
+
 
 class Period(str, Enum):
     """Chart ranges accepted by the history endpoint (provider-neutral tokens).
@@ -150,6 +154,18 @@ class StatementsResponse(BaseModel):
     cash_flow: StatementTable
 
 
+class FilingItem(BaseModel):
+    form: str  # form type, e.g. "10-K", "10-Q", "8-K"
+    filed_date: str  # filing date (ISO YYYY-MM-DD)
+    url: str  # direct link to the primary document
+
+
+class FilingsResponse(BaseModel):
+    symbol: str
+    cik: str
+    filings: list[FilingItem]  # most-recent first
+
+
 @app.get("/api/price/{ticker}")
 def get_price(ticker: str) -> PriceResponse:
     """Return the latest price for a ticker. Read-only (no persistence)."""
@@ -266,15 +282,15 @@ def get_dividends(symbol: str) -> DividendsResponse:
     )
 
 
-def _cache_is_fresh(as_of: datetime) -> bool:
-    """True if a cached payload stamped `as_of` is within STATEMENTS_TTL.
+def _cache_is_fresh(as_of: datetime, ttl: timedelta) -> bool:
+    """True if a cached payload stamped `as_of` is younger than `ttl`.
 
     Coerces naive timestamps (e.g. from SQLite) to UTC so the comparison never mixes
     aware and naive datetimes — the store always writes UTC.
     """
     if as_of.tzinfo is None:
         as_of = as_of.replace(tzinfo=timezone.utc)
-    return datetime.now(timezone.utc) - as_of < STATEMENTS_TTL
+    return datetime.now(timezone.utc) - as_of < ttl
 
 
 @app.get("/api/statements/{symbol}")
@@ -298,7 +314,7 @@ def get_statements(symbol: str, db: DbDep) -> StatementsResponse:
         )
 
     cached = store.read_payload(db, sym, "statements")
-    if cached is not None and _cache_is_fresh(cached.as_of):
+    if cached is not None and _cache_is_fresh(cached.as_of, STATEMENTS_TTL):
         return StatementsResponse(**cached.data)
 
     statements = sec_edgar.fetch_statements(cik)
@@ -319,6 +335,60 @@ def get_statements(symbol: str, db: DbDep) -> StatementsResponse:
         symbol=sym,
         source="sec_edgar",
         payload_type="statements",
+        data=response.model_dump(),
+    )
+    return response
+
+
+@app.get("/api/filings/{symbol}")
+def get_filings(symbol: str, db: DbDep) -> FilingsResponse:
+    """Return a US-listed symbol's recent SEC filings (form, filed date, document URL).
+
+    Sourced from SEC EDGAR `submissions` and cached in the normalized store; a fresh
+    cache is served directly, otherwise we refetch, normalize, and cache. US-listed only:
+    a symbol absent from EDGAR yields a friendly 404 rather than an error.
+    """
+    sym = normalize_ticker(symbol)
+
+    cik = sec_edgar.lookup_cik(sym)
+    if cik is None:
+        raise HTTPException(
+            status_code=404,
+            detail=(
+                f"SEC filings are available for US-listed symbols only; "
+                f"'{sym}' was not found in SEC EDGAR."
+            ),
+        )
+
+    cached = store.read_payload(db, sym, "filings")
+    if cached is not None and _cache_is_fresh(cached.as_of, FILINGS_TTL):
+        return FilingsResponse(**cached.data)
+
+    filings = sec_edgar.fetch_filings(cik)
+    if filings is None:
+        # EDGAR was unreachable or returned nothing usable. Serve a stale cache if we
+        # have one; otherwise report no data (best-effort, never a 500).
+        if cached is not None:
+            return FilingsResponse(**cached.data)
+        raise HTTPException(
+            status_code=404, detail=f"No filings available for '{sym}'."
+        )
+
+    response = FilingsResponse(
+        symbol=sym,
+        cik=cik,
+        filings=[
+            FilingItem(form=f.form, filed_date=f.filed_date.isoformat(), url=f.url)
+            for f in filings
+        ],
+    )
+    # Cache-aside: this GET populates the cache on a miss (same read-replica caveat as
+    # /api/statements — the endpoint issues a write on a cache miss).
+    store.write_payload(
+        db,
+        symbol=sym,
+        source="sec_edgar",
+        payload_type="filings",
         data=response.model_dump(),
     )
     return response

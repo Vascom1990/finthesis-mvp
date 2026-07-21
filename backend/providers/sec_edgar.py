@@ -29,9 +29,12 @@ from config import settings
 
 logger = logging.getLogger(__name__)
 
-# SEC endpoints. The ticker→CIK map lives on www.sec.gov; XBRL facts on data.sec.gov.
+# SEC endpoints. The ticker→CIK map lives on www.sec.gov; XBRL facts + submissions on
+# data.sec.gov; filing documents are served from the www.sec.gov Archives.
 _TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
 _COMPANYFACTS_URL = "https://data.sec.gov/api/xbrl/companyfacts/CIK{cik}.json"
+_SUBMISSIONS_URL = "https://data.sec.gov/submissions/CIK{cik}.json"
+_ARCHIVES_URL = "https://www.sec.gov/Archives/edgar/data/{cik}/{accession}/{document}"
 
 # SEC blocks requests without a descriptive User-Agent. Prefer the configured one;
 # fall back to a generic identifier so the feature still works in dev without config.
@@ -42,6 +45,10 @@ _HTTP_TIMEOUT = 15  # seconds; companyfacts payloads are large but not slow.
 # How many periods (columns) to keep per statement section, most-recent first.
 _MAX_ANNUAL = 6
 _MAX_QUARTERLY = 6
+
+# How many recent filings to keep, most-recent first. EDGAR's "recent" block already
+# holds roughly the last year / 1000 filings; we surface a browsable slice of it.
+_MAX_FILINGS = 50
 
 
 class Statements(NamedTuple):
@@ -59,6 +66,14 @@ class Statements(NamedTuple):
     income: dict
     balance: dict
     cash_flow: dict
+
+
+class Filing(NamedTuple):
+    """One SEC filing, normalized to the essentials the frontend lists and links to."""
+
+    form: str  # form type, e.g. "10-K", "10-Q", "8-K"
+    filed_date: date  # date the filing was submitted to EDGAR
+    url: str  # direct link to the primary document (or the filing index if absent)
 
 
 # --- Line-item specs -------------------------------------------------------------
@@ -178,6 +193,68 @@ def fetch_statements(cik: str) -> Statements | None:
         return None
 
     return Statements(income=income, balance=balance, cash_flow=cash_flow)
+
+
+def fetch_filings(cik: str) -> list[Filing] | None:
+    """Fetch and normalize `cik`'s recent SEC filings, most-recent first, or None.
+
+    Reads EDGAR's `submissions` payload, whose `filings.recent` block stores each field
+    as a parallel array (form[i] pairs with filingDate[i], accessionNumber[i], ...). We
+    zip those into `Filing` records and build a direct document URL per filing.
+
+    Best-effort: a transport/parse failure logs and returns None. An empty or malformed
+    `recent` block also returns None so the caller reports "no filings" rather than an
+    empty list.
+    """
+    data = _http_get_json(_SUBMISSIONS_URL.format(cik=cik))
+    if not data:
+        return None
+
+    recent = data.get("filings", {}).get("recent", {})
+    forms = recent.get("form")
+    dates = recent.get("filingDate")
+    accessions = recent.get("accessionNumber")
+    documents = recent.get("primaryDocument")
+    if not forms or not dates or not accessions:
+        return None
+
+    # `primaryDocument` should be parallel to the rest, but tolerate it being short/missing
+    # rather than raising — a filing with no primary doc still links to its index folder.
+    documents = documents or []
+
+    filings: list[Filing] = []
+    for i, form in enumerate(forms):
+        # The arrays are meant to be parallel; if any is short or a date is unparseable,
+        # skip that row rather than raising — best-effort per this module's contract.
+        try:
+            filed_date = date.fromisoformat(dates[i])
+            accession = accessions[i]
+        except (ValueError, TypeError, IndexError):
+            continue
+        document = documents[i] if i < len(documents) else ""
+        filings.append(
+            Filing(
+                form=form,
+                filed_date=filed_date,
+                url=_filing_url(cik, accession, document),
+            )
+        )
+        if len(filings) >= _MAX_FILINGS:
+            break
+
+    return filings or None
+
+
+def _filing_url(cik: str, accession: str, document: str) -> str:
+    """Build the public Archives URL for a filing's primary document.
+
+    The Archives path uses the CIK without leading zeros and the accession number with its
+    dashes stripped. When the primary document is unknown, we link to the filing's index
+    folder (a trailing slash) so the user still lands on the filing.
+    """
+    cik_int = int(cik)  # cik is a zero-padded 10-digit string; the Archives path drops the padding
+    folder = accession.replace("-", "")
+    return _ARCHIVES_URL.format(cik=cik_int, accession=folder, document=document)
 
 
 # --- Normalization ---------------------------------------------------------------

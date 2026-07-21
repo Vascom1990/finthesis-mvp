@@ -3,12 +3,14 @@ import { useStockHistory } from './useStockHistory';
 import { useOverview } from './useOverview';
 import { useStatements } from './useStatements';
 import { useDividends } from './useDividends';
+import { useFilings } from './useFilings';
 import TickerSearch from './TickerSearch';
 import PeriodSelector from './PeriodSelector';
 import PriceChart from './PriceChart';
 import Overview from './Overview';
 import Statements from './Statements';
 import Dividends from './Dividends';
+import Filings from './Filings';
 
 // Ticker + range the app loads on first render; both are user-selectable.
 const DEFAULT_TICKER = 'AAPL';
@@ -48,6 +50,11 @@ function App() {
     loading: dividendsLoading,
     error: dividendsError,
   } = useDividends(ticker);
+  const {
+    filings,
+    loading: filingsLoading,
+    error: filingsError,
+  } = useFilings(ticker);
 
   return (
     <div style={pageStyle}>
@@ -68,6 +75,12 @@ function App() {
         loading={dividendsLoading}
         error={dividendsError}
         currency={overview?.currency}
+      />
+
+      <Filings
+        filings={filings}
+        loading={filingsLoading}
+        error={filingsError}
       />
 
       <PeriodSelector period={period} onSelect={selectPeriod} disabled={loading} />
