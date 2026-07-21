@@ -60,12 +60,14 @@ function SentimentCell({ form, entry }) {
   if (entry.status === 'error') return <span style={mutedTextStyle}>n/a</span>;
 
   const { score, positive, negative, uncertainty } = entry.data ?? {};
-  // Degrade one cell rather than crashing the table if a row's payload is malformed.
-  if (typeof score !== 'number') return <span style={mutedTextStyle}>n/a</span>;
+  // Degrade one cell rather than crashing the table if a row's payload is malformed
+  // (Number.isFinite also rejects NaN/Infinity, not just non-numbers).
+  if (!Number.isFinite(score)) return <span style={mutedTextStyle}>n/a</span>;
 
   const label = score >= SENTIMENT_THRESHOLD ? 'Positive' : score <= -SENTIMENT_THRESHOLD ? 'Negative' : 'Neutral';
   const color = score >= SENTIMENT_THRESHOLD ? COLORS.up : score <= -SENTIMENT_THRESHOLD ? COLORS.down : COLORS.textMuted;
-  const detail = `${label} ${score.toFixed(2)} — ${positive} positive, ${negative} negative, ${uncertainty} uncertainty words`;
+  // Colon-count form avoids singular/plural agreement (e.g. "1 uncertainty words").
+  const detail = `${label} ${score.toFixed(2)} — positive: ${positive}, negative: ${negative}, uncertainty: ${uncertainty}`;
   return (
     <span style={{ color, whiteSpace: 'nowrap' }} title={detail} aria-label={detail}>
       {label} {score.toFixed(2)}

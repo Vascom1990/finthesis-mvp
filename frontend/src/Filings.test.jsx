@@ -117,6 +117,16 @@ describe('Filings', () => {
     expect(within(rows[2]).getByText('—')).toBeInTheDocument()
   })
 
+  it('degrades to n/a for a malformed (non-finite) score instead of crashing', () => {
+    const sentiments = {
+      '0000320193-24-000081': { status: 'done', data: { score: null, positive: 0, negative: 0, uncertainty: 0 } },
+    }
+    render(<Filings filings={sample} loading={false} error={null} sentiments={sentiments} />)
+
+    const row = screen.getAllByRole('row').slice(1)[0]
+    expect(within(row).getByText('n/a')).toBeInTheDocument()
+  })
+
   it('marks non-narrative forms as not applicable', () => {
     const withOwnershipForm = {
       symbol: 'AAPL',
