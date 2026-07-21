@@ -30,24 +30,33 @@ function PriceHistory({
     <>
       <PeriodSelector period={period} onSelect={onSelectPeriod} disabled={loading} />
 
-      {loading && <p className="text-muted-foreground text-sm">Loading {ticker} history…</p>}
-
-      {error && !loading && (
+      {error && !loading ? (
         <Alert variant="destructive" className="w-full max-w-panel">
           <AlertDescription>{error}</AlertDescription>
         </Alert>
-      )}
-
-      {history && !error && (
+      ) : (
+        // The caption and the chart hold their height while a new range loads. If they
+        // collapse to a single line of loading text the document loses ~400px, and since
+        // the chart is the last thing on the page the browser clamps the scroll position
+        // to the new maximum — the page lurches upward under the user mid-click.
+        // Reserving the space keeps the viewport still across the swap.
         <div className="flex w-full max-w-panel flex-col items-center">
           <p className="mb-2 text-center text-lg">
-            Stock: <strong>{ticker}</strong> — {history.length} days ({period})
+            {history && !loading ? (
+              <>
+                Stock: <strong>{ticker}</strong> — {history.length} days ({period})
+              </>
+            ) : (
+              <span className="text-muted-foreground text-sm">Loading {ticker} history…</span>
+            )}
           </p>
-          <Suspense
-            fallback={<div className="h-100 w-full max-w-panel" aria-hidden="true" />}
-          >
-            <PriceChart history={history} />
-          </Suspense>
+          <div className="h-100 w-full">
+            {history && !loading && (
+              <Suspense fallback={<div className="h-100 w-full" aria-hidden="true" />}>
+                <PriceChart history={history} />
+              </Suspense>
+            )}
+          </div>
         </div>
       )}
     </>

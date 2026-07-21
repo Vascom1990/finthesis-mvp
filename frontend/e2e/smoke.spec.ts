@@ -104,6 +104,39 @@ test.describe('layout', () => {
     expect(metrics.scrollWidth).toBeGreaterThan(metrics.clientWidth);
   });
 
+  test('switching chart range does not move the page under the user', async ({ page }) => {
+    // Regression: the chart is the last element on the page, so if it collapses to a line
+    // of loading text the document shrinks below the current scroll offset, the browser
+    // clamps scrollTop, and the viewport jumps upward mid-interaction (~416px here).
+    // Slow the response down — on a cached response the loading state never paints and
+    // the jump is invisible.
+    await page.route('**/api/history/**', async route => {
+      await new Promise(resolve => setTimeout(resolve, 1500));
+      await route.continue();
+    });
+
+    await page.goto('/');
+    await waitForPanelsLoaded(page);
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+
+    const before = await page.evaluate(() => ({
+      scrollY: Math.round(window.scrollY),
+      docHeight: document.documentElement.scrollHeight,
+    }));
+    expect(before.scrollY).toBeGreaterThan(0); // the page must actually be scrollable
+
+    await page.getByRole('button', { name: '1Y', exact: true }).click();
+    await expect(page.getByText(/^Loading .* history/)).toBeVisible();
+
+    const during = await page.evaluate(() => ({
+      scrollY: Math.round(window.scrollY),
+      docHeight: document.documentElement.scrollHeight,
+    }));
+
+    expect(during.docHeight).toBe(before.docHeight);
+    expect(during.scrollY).toBe(before.scrollY);
+  });
+
   test('renders on a mobile viewport without horizontal page overflow', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/');
