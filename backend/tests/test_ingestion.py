@@ -55,3 +55,11 @@ def test_ingest_one_bad_ticker_does_not_stop_the_batch(in_memory_sessionmaker, m
         assert store.read_payload(verify, "GOOD", "price").data == {"price": 100.0}
     finally:
         verify.close()
+
+
+def test_create_scheduler_registers_the_yfinance_job():
+    # Wiring check: the job is registered (unstarted) so it can't silently disappear.
+    scheduler = ingestion.create_scheduler()
+    job_ids = [job.id for job in scheduler.get_jobs()]
+
+    assert "yfinance-prices" in job_ids

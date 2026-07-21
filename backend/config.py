@@ -50,6 +50,23 @@ def _env_bool(name: str, default: bool = False) -> bool:
     return raw.strip().lower() in ("1", "true", "yes", "on")
 
 
+def _env_int(name: str, default: int, *, minimum: int = 1) -> int:
+    """Parse an int env var with a clear startup error rather than a raw ValueError.
+
+    Unset/blank → default; non-numeric or below `minimum` → RuntimeError.
+    """
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        raise RuntimeError(f"{name} must be an integer (got {raw!r}).") from None
+    if value < minimum:
+        raise RuntimeError(f"{name} must be >= {minimum} (got {value}).")
+    return value
+
+
 def _load_settings() -> Settings:
     database_url = os.getenv("DATABASE_URL")
     if not database_url:
@@ -66,7 +83,7 @@ def _load_settings() -> Settings:
         coingecko_api_key=os.getenv("COINGECKO_API_KEY") or None,
         sec_edgar_user_agent=os.getenv("SEC_EDGAR_USER_AGENT") or None,
         ingest_enabled=_env_bool("INGEST_ENABLED", default=False),
-        ingest_interval_minutes=int(os.getenv("INGEST_INTERVAL_MINUTES", "60")),
+        ingest_interval_minutes=_env_int("INGEST_INTERVAL_MINUTES", 60, minimum=1),
         tracked_tickers=_split_csv(os.getenv("TRACKED_TICKERS", "AAPL")),
     )
 
