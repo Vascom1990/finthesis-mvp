@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { toErrorMessage } from '@/lib/api';
+import { toErrorMessage } from '@/lib/http';
 
 interface ResourceState<T> {
   key: string | null;

@@ -1,11 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, waitFor } from '@testing-library/react'
 import { useStatements } from './useStatements'
-import { getStatements } from '@/lib/api'
-import type { StatementsResponse } from '@/lib/types'
+import { getStatements } from './api'
+import type { StatementsResponse } from './api'
 
 // Mock only the network call; keep the real toErrorMessage/NoDataError.
-vi.mock('@/lib/api', async importActual => ({
+vi.mock('./api', async importActual => ({
   ...(await importActual()),
   getStatements: vi.fn(),
 }))

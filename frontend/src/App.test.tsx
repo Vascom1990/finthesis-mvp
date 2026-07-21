@@ -2,16 +2,34 @@ import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import App from './App'
 
-// Mock only the network calls so mounting the app doesn't hit the wire; the real
-// NoDataError / toErrorMessage are kept via importActual so this can't drift.
-// getHistory stays pending, keeping the app in its initial (loading) render.
-vi.mock('@/lib/api', async importActual => ({
+// Mock only the network calls so mounting the app doesn't hit the wire. Each feature
+// owns its api module, so they're stubbed one by one; importActual keeps everything
+// else in those modules real, so these stubs can't drift from the code they stand for.
+// Every request stays pending, holding the app in its initial (loading) render. The
+// stubs are inlined rather than sharing a helper: vi.mock factories are hoisted above
+// any top-level declaration, so a shared const would not yet be initialised.
+vi.mock('@/features/prices/api', async importActual => ({
   ...(await importActual()),
   getHistory: () => new Promise(() => {}),
+}))
+vi.mock('@/features/search/api', async importActual => ({
+  ...(await importActual()),
   searchSymbols: () => Promise.resolve([]),
+}))
+vi.mock('@/features/overview/api', async importActual => ({
+  ...(await importActual()),
   getOverview: () => new Promise(() => {}),
+}))
+vi.mock('@/features/statements/api', async importActual => ({
+  ...(await importActual()),
   getStatements: () => new Promise(() => {}),
+}))
+vi.mock('@/features/dividends/api', async importActual => ({
+  ...(await importActual()),
   getDividends: () => new Promise(() => {}),
+}))
+vi.mock('@/features/filings/api', async importActual => ({
+  ...(await importActual()),
   getFilings: () => new Promise(() => {}),
 }))
 

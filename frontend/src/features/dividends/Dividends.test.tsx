@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import Dividends from './Dividends'
 
 const sample = {
@@ -32,13 +32,16 @@ describe('Dividends', () => {
     expect(screen.getByText('0.23')).toBeInTheDocument()
   })
 
-  it('renders the mini bar chart', () => {
+  it('renders the mini bar chart', async () => {
     const { container } = render(<Dividends dividends={sample} loading={false} error={null} />)
 
-    expect(screen.getByRole('img', { name: /recent dividend amounts/i })).toBeInTheDocument()
+    // The chart is lazy-loaded, so it arrives after the Suspense boundary resolves.
+    expect(await screen.findByRole('img', { name: /recent dividend amounts/i })).toBeInTheDocument()
     // One bar per event — guards against the chart mounting but plotting nothing.
-    expect(container.querySelectorAll('.recharts-bar-rectangle')).toHaveLength(
-      sample.dividends.length,
+    await waitFor(() =>
+      expect(container.querySelectorAll('.recharts-bar-rectangle')).toHaveLength(
+        sample.dividends.length,
+      ),
     )
   })
 

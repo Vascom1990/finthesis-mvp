@@ -1,12 +1,5 @@
-import { useMemo } from 'react';
-import { Bar, BarChart, XAxis } from 'recharts';
-import { Panel, PanelError, PanelMessage } from '@/components/Panel';
-import {
-  ChartContainer,
-  ChartTooltip,
-  ChartTooltipContent,
-  type ChartConfig,
-} from '@/components/ui/chart';
+import { lazy, Suspense, useMemo } from 'react';
+import { Panel } from '@/components/Panel';
 import {
   Table,
   TableBody,
@@ -16,17 +9,14 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import type { DividendsResponse } from '@/lib/types';
+import type { DividendsResponse } from './api';
 
 // Most recent events shown in the mini bar chart; the full history stays in the list.
 const MAX_BARS = 24;
 
-const chartConfig = {
-  amount: {
-    label: 'Dividend',
-    color: 'var(--primary)',
-  },
-} satisfies ChartConfig;
+// Recharts is the heaviest dependency in the bundle. Loading it separately keeps it out
+// of the initial download; the table below renders immediately either way.
+const DividendsChart = lazy(() => import('./DividendsChart'));
 
 interface DividendsProps {
   dividends: DividendsResponse | null;
@@ -50,8 +40,7 @@ function Dividends({ dividends, loading, error, currency }: DividendsProps) {
   // List: newest first, so the most relevant rows are on top without scrolling.
   const rows = useMemo(() => [...events].reverse(), [events]);
 
-  if (loading) return <PanelMessage>Loading dividends…</PanelMessage>;
-  if (error) return <PanelError message={error} />;
+  if (loading || error) return <Panel loading={loading && 'Loading dividends…'} error={error} />;
   if (!dividends) return null;
 
   return (
@@ -62,25 +51,9 @@ function Dividends({ dividends, loading, error, currency }: DividendsProps) {
         <p className="text-muted-foreground text-sm">No dividend history for this symbol.</p>
       ) : (
         <>
-          <ChartContainer
-            config={chartConfig}
-            className="mb-4 aspect-auto h-20 w-full"
-            role="img"
-            aria-label="Recent dividend amounts"
-          >
-            <BarChart data={bars} margin={{ top: 4, right: 0, bottom: 0, left: 0 }}>
-              <XAxis dataKey="ex_date" hide />
-              <ChartTooltip
-                content={
-                  <ChartTooltipContent
-                    labelKey="ex_date"
-                    formatter={value => (value as number).toFixed(2)}
-                  />
-                }
-              />
-              <Bar dataKey="amount" fill="var(--color-amount)" radius={[2, 2, 0, 0]} />
-            </BarChart>
-          </ChartContainer>
+          <Suspense fallback={<div className="mb-4 h-20 w-full" aria-hidden="true" />}>
+            <DividendsChart bars={bars} />
+          </Suspense>
 
           <div className="max-h-55 overflow-y-auto">
             <Table>

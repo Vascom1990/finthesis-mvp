@@ -36,21 +36,23 @@ src/
     search/            ticker autocomplete
   components/
     ui/                vendored shadcn/ui — do not hand-edit (see below)
-    Panel.tsx          shared framing for the four info panels
+    Panel.tsx          shared framing + loading/error states for the info panels
     SegmentedControl.tsx
   hooks/
     useResource.ts     generic fetch-on-key-change hook, shared by every feature hook
   lib/
-    api.ts             the only module that talks to the backend
-    types.ts           mirrors the Pydantic response models in backend/main.py
+    http.ts            base URL, NoDataError, toErrorMessage — no endpoints
     utils.ts           `cn` class-name helper (path required by shadcn)
   test/setup.ts
 ```
 
-Each feature folder holds a `<Feature>.tsx` panel and a `use<Feature>.ts` hook wrapping
-one endpoint, with tests colocated beside them.
+Each feature folder holds a `<Feature>.tsx` panel, a `use<Feature>.ts` hook and an
+`api.ts` owning that feature's endpoint **and its response types** (which mirror the
+Pydantic models in `backend/main.py`), with tests colocated beside them. A feature's
+`api.ts` is consumed by its own hook; other modules should only reach for its exported
+*types* (as `App.tsx` does for `Period`), not call its endpoints directly.
 
-Imports across folders use the `@/` alias (`@/lib/api`, `@/components/Panel`); imports
+Imports across folders use the `@/` alias (`@/lib/http`, `@/components/Panel`); imports
 within a feature stay relative (`./useOverview`). That keeps a feature movable without
 rewriting its internals.
 
@@ -69,4 +71,12 @@ npx shadcn@latest add <name>
 
 Theming is driven entirely by the CSS variables in `src/index.css` (`--background`,
 `--primary`, …). Charts read the same variables through their `ChartConfig`, so there is
-no separate JS palette to keep in sync.
+no separate JS palette to keep in sync. The page column width is the token
+`--container-panel`, used as `max-w-panel` — don't hardcode a width alongside it.
+
+## Charts
+
+Both charts (`features/prices/PriceChart`, `features/dividends/DividendsChart`) are
+`React.lazy`-loaded. Recharts is the heaviest dependency in the tree, and splitting it
+out keeps it off the initial download. Keep new chart code in its own module behind a
+`Suspense` boundary, or it will pull Recharts back into the main chunk.

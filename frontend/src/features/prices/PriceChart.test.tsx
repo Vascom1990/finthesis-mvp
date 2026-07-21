@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { render } from '@testing-library/react'
 import PriceChart from './PriceChart'
-import type { HistoryPoint } from '@/lib/types'
+import type { HistoryPoint } from './api'
 
 const history: HistoryPoint[] = [
   { time: '2024-01-01', value: 180.0 },

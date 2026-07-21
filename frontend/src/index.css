@@ -48,6 +48,13 @@
 }
 
 @theme inline {
+  /*
+   * The app is a single centred column. Everything that spans it — panels, the search
+   * form, the chart, page-level alerts — uses `max-w-panel`, so the column width is
+   * defined once here rather than repeated as a magic number at each call site.
+   */
+  --container-panel: 37.5rem;
+
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);

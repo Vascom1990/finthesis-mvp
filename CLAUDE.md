@@ -73,10 +73,13 @@ bash setup.sh      # macOS / Linux
 - Frontend: keep lint clean (`npm run lint`), types clean (`npm run typecheck`) and tests
   green (`npm test`). Backend: follow PEP 8 and keep `pytest` green.
 - Frontend is organised **by feature**: `src/features/<feature>/` holds that panel's
-  component, its `use<Feature>` hook and their tests. Shared pieces live in
-  `src/components/` (presentational), `src/hooks/` and `src/lib/` (`api.ts`, `types.ts`).
+  component, its `use<Feature>` hook, its `api.ts` (that endpoint **and** its response
+  types) and their tests. Shared pieces live in `src/components/` (presentational),
+  `src/hooks/`, and `src/lib/` (`http.ts` for base URL + error mapping, `utils.ts`).
   Add a new panel as a new feature folder, not as more files in `src/`.
-- Import across folders with the `@/` alias (`@/lib/api`); keep imports *within* a
+- Charts are `React.lazy`-loaded behind `Suspense` so Recharts stays out of the initial
+  bundle. Keep new chart code in its own module or it lands back in the main chunk.
+- Import across folders with the `@/` alias (`@/lib/http`); keep imports *within* a
   feature relative (`./useOverview`).
 - **Don't hand-edit `frontend/src/components/ui/`** — those are vendored shadcn/ui
   components, re-synced with `npx shadcn@latest add <name> --overwrite`. Wrap them

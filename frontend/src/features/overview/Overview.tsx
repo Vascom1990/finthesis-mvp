@@ -1,6 +1,6 @@
-import { Panel, PanelError, PanelMessage } from '@/components/Panel';
+import { Panel } from '@/components/Panel';
 import { cn } from '@/lib/utils';
-import type { Overview as OverviewData } from '@/lib/types';
+import type { Overview as OverviewData } from './api';
 
 interface OverviewProps {
   overview: OverviewData | null;
@@ -12,10 +12,9 @@ function formatNumber(value: number | null | undefined) {
   return typeof value === 'number' ? value.toFixed(2) : '—';
 }
 
-// Quote + profile panel for the active symbol. Renders its own loading and error states.
+// Quote + profile panel for the active symbol.
 function Overview({ overview, loading, error }: OverviewProps) {
-  if (loading) return <PanelMessage>Loading overview…</PanelMessage>;
-  if (error) return <PanelError message={error} />;
+  if (loading || error) return <Panel loading={loading && 'Loading overview…'} error={error} />;
   if (!overview) return null;
 
   const { symbol, name, exchange, sector, currency } = overview;

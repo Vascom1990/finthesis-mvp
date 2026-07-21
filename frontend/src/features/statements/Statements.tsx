@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Panel, PanelError, PanelMessage } from '@/components/Panel';
+import { Panel } from '@/components/Panel';
 import SegmentedControl, { type SegmentedOption } from '@/components/SegmentedControl';
 import {
   Table,
@@ -15,7 +15,7 @@ import type {
   StatementKind,
   StatementSection,
   StatementsResponse,
-} from '@/lib/types';
+} from './api';
 
 // The three statement tabs. `value` matches the backend response fields.
 const TABS: readonly SegmentedOption<StatementKind>[] = [
@@ -28,7 +28,6 @@ const PERIOD_TYPES: readonly SegmentedOption<PeriodType>[] = [
   { value: 'quarterly', label: 'Quarterly' },
 ];
 
-const EMPTY_SECTION: StatementSection = { periods: [], line_items: [] };
 
 // Compact currency: 1_234_567_890 -> "1.23B". Small magnitudes (e.g. EPS) keep 2 decimals.
 function formatValue(value: number | undefined, unit: string) {
@@ -90,16 +89,16 @@ function Statements({ statements, loading, error }: StatementsProps) {
   const [tab, setTab] = useState<StatementKind>('income');
   const [periodType, setPeriodType] = useState<PeriodType>('annual');
 
-  if (loading) return <PanelMessage>Loading statements…</PanelMessage>;
-  if (error) return <PanelError message={error} />;
+  if (loading || error) return <Panel loading={loading && 'Loading statements…'} error={error} />;
   if (!statements) return null;
 
-  const section = statements[tab]?.[periodType] ?? EMPTY_SECTION;
+  const section = statements[tab][periodType];
   const tabLabel = TABS.find(t => t.value === tab)?.label ?? tab;
   const periodLabel = PERIOD_TYPES.find(p => p.value === periodType)?.label ?? periodType;
 
   return (
     <Panel>
+      <h2 className="sr-only">Financial statements</h2>
       <div className="flex flex-wrap justify-between gap-3">
         <SegmentedControl options={TABS} value={tab} onSelect={setTab} ariaLabel="Statement type" />
         <SegmentedControl

@@ -5,7 +5,7 @@ import {
   ChartTooltipContent,
   type ChartConfig,
 } from '@/components/ui/chart';
-import type { HistoryPoint } from '@/lib/types';
+import type { HistoryPoint } from './api';
 
 // `color` drives both the line and the gradient fill via the --color-price CSS variable
 // that ChartContainer emits, so the series colour stays tied to the design tokens.
@@ -20,17 +20,16 @@ interface PriceChartProps {
   history: HistoryPoint[];
 }
 
-// Renders an area chart of the given history points.
-//
-// Ticks are thinned to ~6 labels regardless of range, so a MAX view doesn't collapse the
-// axis into unreadable overlapping dates.
+// Thins ticks to ~6 labels regardless of range, so a MAX view doesn't collapse the axis
+// into unreadable overlapping dates.
 function tickInterval(pointCount: number) {
   return Math.max(Math.floor(pointCount / 6), 0);
 }
 
+// Renders an area chart of the given history points.
 function PriceChart({ history }: PriceChartProps) {
   return (
-    <ChartContainer config={chartConfig} className="h-100 w-full max-w-150">
+    <ChartContainer config={chartConfig} className="h-100 w-full max-w-panel">
       <AreaChart data={history} margin={{ left: 4, right: 4, top: 4, bottom: 4 }}>
         <defs>
           <linearGradient id="fillPrice" x1="0" y1="0" x2="0" y2="1">

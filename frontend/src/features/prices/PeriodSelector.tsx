@@ -1,5 +1,5 @@
 import SegmentedControl from '@/components/SegmentedControl';
-import { PERIODS, type Period } from '@/lib/types';
+import { PERIODS, type Period } from './api';
 
 // Chart ranges. `PERIODS` mirrors the backend `main.Period` enum — a token not
 // accepted there would 422 at request time.

@@ -4,19 +4,19 @@ import { useStatements } from '@/features/statements/useStatements';
 import { useDividends } from '@/features/dividends/useDividends';
 import { useFilings } from '@/features/filings/useFilings';
 import TickerSearch from '@/features/search/TickerSearch';
-import PeriodSelector from '@/features/prices/PeriodSelector';
-import PriceChart from '@/features/prices/PriceChart';
+import PriceHistory from '@/features/prices/PriceHistory';
 import Overview from '@/features/overview/Overview';
 import Statements from '@/features/statements/Statements';
 import Dividends from '@/features/dividends/Dividends';
 import Filings from '@/features/filings/Filings';
-import { Alert, AlertDescription } from '@/components/ui/alert';
-import type { Period } from '@/lib/types';
+import type { Period } from '@/features/prices/api';
 
 // Ticker + range the app loads on first render; both are user-selectable.
 const DEFAULT_TICKER = 'AAPL';
 const DEFAULT_PERIOD: Period = '1M';
 
+// Composes the page: owns the selected ticker and hands it to each feature. Every
+// section renders its own loading and error states, so there is none of that here.
 function App() {
   const { ticker, period, history, loading, error, load, selectPeriod } = useStockHistory(
     DEFAULT_PERIOD,
@@ -54,24 +54,14 @@ function App() {
 
       <Filings filings={filings} loading={filingsLoading} error={filingsError} />
 
-      <PeriodSelector period={period} onSelect={selectPeriod} disabled={loading} />
-
-      {loading && <p className="text-muted-foreground text-sm">Loading {ticker} history…</p>}
-
-      {error && !loading && (
-        <Alert variant="destructive" className="w-full max-w-150">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
-
-      {history && !error && (
-        <div className="flex w-full max-w-150 flex-col items-center">
-          <p className="mb-2 text-center text-lg">
-            Stock: <strong>{ticker}</strong> — {history.length} days ({period})
-          </p>
-          <PriceChart history={history} />
-        </div>
-      )}
+      <PriceHistory
+        ticker={ticker}
+        period={period}
+        history={history}
+        loading={loading}
+        error={error}
+        onSelectPeriod={selectPeriod}
+      />
     </div>
   );
 }

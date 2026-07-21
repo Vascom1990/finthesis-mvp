@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Panel, PanelError, PanelMessage } from '@/components/Panel';
+import { Panel } from '@/components/Panel';
+import { cn } from '@/lib/utils';
 import {
   Table,
   TableBody,
@@ -9,16 +10,17 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import type { FilingsResponse } from '@/lib/types';
+import type { FilingsResponse } from './api';
 
 // Sentinel for the "show every form type" filter option.
 const ALL = 'ALL';
 
 // A native <select> rather than the shadcn/Radix one: it's a single-purpose filter, and
 // the native control gets platform pickers on mobile and full keyboard support for free.
-const selectClasses =
-  'border-input bg-background rounded-md border px-2 py-1 text-sm ' +
-  'focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] focus-visible:outline-none';
+const selectClasses = cn(
+  'border-input bg-background rounded-md border px-2 py-1 text-sm',
+  'focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] focus-visible:outline-none',
+);
 
 interface FilingsProps {
   filings: FilingsResponse | null;
@@ -32,12 +34,9 @@ interface FilingsProps {
 function Filings({ filings, loading, error }: FilingsProps) {
   const [form, setForm] = useState<string>(ALL);
 
-  // Normalize to an array once so the render path and memos below share a stable value
+  // Held in a memo so the render path and the memos below share one stable array
   // (a fresh `[]` fallback each render would churn the memo dependencies).
-  const items = useMemo(
-    () => (Array.isArray(filings?.filings) ? filings.filings : []),
-    [filings],
-  );
+  const items = useMemo(() => filings?.filings ?? [], [filings]);
 
   // Distinct form types present, for the filter dropdown (kept in first-seen order,
   // which is roughly most-recent first since the backend returns newest filings first).
@@ -53,8 +52,7 @@ function Filings({ filings, loading, error }: FilingsProps) {
     [items, activeForm],
   );
 
-  if (loading) return <PanelMessage>Loading filings…</PanelMessage>;
-  if (error) return <PanelError message={error} />;
+  if (loading || error) return <Panel loading={loading && 'Loading filings…'} error={error} />;
   if (!filings) return null;
 
   return (

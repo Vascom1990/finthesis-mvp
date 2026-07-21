@@ -3,7 +3,7 @@ import { useSymbolSearch } from './useSymbolSearch';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
-import type { SymbolSuggestion } from '@/lib/types';
+import type { SymbolSuggestion } from './api';
 
 interface TickerSearchProps {
   defaultTicker: string;
@@ -82,7 +82,7 @@ function TickerSearch({ defaultTicker, loading, onSubmit }: TickerSearchProps) {
 
   return (
     <>
-      <form className="mb-4 flex w-full max-w-150 gap-2" onSubmit={handleSubmit}>
+      <form className="mb-4 flex w-full max-w-panel gap-2" onSubmit={handleSubmit}>
         <label htmlFor="ticker" className="sr-only">
           Ticker symbol
         </label>

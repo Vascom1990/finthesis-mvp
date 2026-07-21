@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { searchSymbols } from '@/lib/api';
-import type { SymbolSuggestion } from '@/lib/types';
+import { searchSymbols } from './api';
+import type { SymbolSuggestion } from './api';
 
 const DEBOUNCE_MS = 250;
 
