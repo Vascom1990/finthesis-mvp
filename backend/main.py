@@ -266,6 +266,8 @@ def get_statements(symbol: str, db: DbDep) -> StatementsResponse:
         )
 
     response = StatementsResponse(symbol=sym, cik=cik, **statements._asdict())
+    # Cache-aside: this GET populates the cache on a miss. That means the endpoint isn't
+    # write-free, so it must not be routed to a read-only replica (single engine today).
     store.write_payload(
         db,
         symbol=sym,

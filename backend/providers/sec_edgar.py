@@ -172,8 +172,9 @@ def fetch_statements(cik: str) -> Statements | None:
     balance = _build_table(us_gaap, _BALANCE_ITEMS, duration=False)
     cash_flow = _build_table(us_gaap, _CASH_FLOW_ITEMS, duration=True)
 
-    # If nothing at all resolved, treat as no data.
-    if not (income["annual"]["line_items"] or balance["annual"]["line_items"]):
+    # If nothing at all resolved (annual or quarterly, across every table), treat as no
+    # data — e.g. a foreign filer that reports on 20-F/40-F rather than 10-K/10-Q.
+    if not any(_has_any_data(table) for table in (income, balance, cash_flow)):
         return None
 
     return Statements(income=income, balance=balance, cash_flow=cash_flow)
@@ -195,6 +196,11 @@ def _build_table(us_gaap: dict, specs, *, duration: bool) -> dict:
         "annual": _section(annual_items, _MAX_ANNUAL),
         "quarterly": _section(quarterly_items, _MAX_QUARTERLY),
     }
+
+
+def _has_any_data(table: dict) -> bool:
+    """True if a table has at least one line item in either the annual or quarterly section."""
+    return bool(table["annual"]["line_items"] or table["quarterly"]["line_items"])
 
 
 def _line_item(label: str, concepts, unit: str, values: dict[str, float]) -> dict:
@@ -245,6 +251,10 @@ def _periods_from_entries(entries, duration: bool):
 
     Q4 has no standalone 10-Q, so quarterly duration series show Q1–Q3 (a known EDGAR
     limitation, acceptable for the MVP).
+
+    Only domestic forms (10-K / 10-Q) are recognized; foreign private issuers that report
+    on 20-F / 40-F resolve to no periods here, so `fetch_statements` returns None and the
+    caller reports "no statement data" for them. Also acceptable for the MVP.
     """
     annual: dict[str, float] = {}
     quarterly: dict[str, float] = {}

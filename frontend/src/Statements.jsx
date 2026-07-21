@@ -1,15 +1,16 @@
 import { useState } from 'react';
 import { COLORS } from './theme';
+import SegmentedControl from './SegmentedControl';
 
-// The three statement tabs. `key` matches the backend response fields.
+// The three statement tabs. `value` matches the backend response fields.
 const TABS = [
-  { key: 'income', label: 'Income' },
-  { key: 'balance', label: 'Balance' },
-  { key: 'cash_flow', label: 'Cash Flow' },
+  { value: 'income', label: 'Income' },
+  { value: 'balance', label: 'Balance' },
+  { value: 'cash_flow', label: 'Cash Flow' },
 ];
 const PERIOD_TYPES = [
-  { key: 'annual', label: 'Annual' },
-  { key: 'quarterly', label: 'Quarterly' },
+  { value: 'annual', label: 'Annual' },
+  { value: 'quarterly', label: 'Quarterly' },
 ];
 
 const panelStyle = {
@@ -24,22 +25,6 @@ const panelStyle = {
   textAlign: 'left',
 };
 const controlsRowStyle = { display: 'flex', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' };
-const groupStyle = { display: 'flex', gap: '4px', flexWrap: 'wrap', marginBottom: '12px' };
-const baseButtonStyle = {
-  padding: '4px 10px',
-  fontSize: '14px',
-  borderRadius: '6px',
-  border: `1px solid ${COLORS.border}`,
-  backgroundColor: COLORS.surface,
-  color: COLORS.textMuted,
-  cursor: 'pointer',
-};
-const activeButtonStyle = {
-  ...baseButtonStyle,
-  backgroundColor: COLORS.accent,
-  color: COLORS.textOnAccent,
-  borderColor: COLORS.accent,
-};
 const scrollStyle = { overflowX: 'auto' };
 const tableStyle = { borderCollapse: 'collapse', width: '100%', fontSize: '14px' };
 const thLabelStyle = { textAlign: 'left', padding: '6px 8px', color: COLORS.textMuted, fontWeight: 'normal' };
@@ -49,6 +34,18 @@ const tdLabelStyle = { padding: '6px 8px', whiteSpace: 'nowrap' };
 const tdValueStyle = { padding: '6px 8px', textAlign: 'right', whiteSpace: 'nowrap' };
 const mutedStyle = { color: COLORS.textMuted };
 const errorStyle = { color: COLORS.error };
+// Visually hidden, but read by assistive tech so the table has an accessible name.
+const srOnlyStyle = {
+  position: 'absolute',
+  width: '1px',
+  height: '1px',
+  padding: 0,
+  margin: '-1px',
+  overflow: 'hidden',
+  clip: 'rect(0 0 0 0)',
+  whiteSpace: 'nowrap',
+  border: 0,
+};
 
 // Compact currency: 1_234_567_890 -> "1.23B". Small magnitudes (e.g. EPS) keep 2 decimals.
 function formatValue(value, unit) {
@@ -63,28 +60,7 @@ function formatValue(value, unit) {
   return `${sign}${abs.toFixed(2)}`;
 }
 
-function Toggle({ options, value, onSelect, ariaLabel }) {
-  return (
-    <div style={groupStyle} role="group" aria-label={ariaLabel}>
-      {options.map(({ key, label }) => {
-        const active = key === value;
-        return (
-          <button
-            key={key}
-            type="button"
-            style={active ? activeButtonStyle : baseButtonStyle}
-            aria-pressed={active}
-            onClick={() => onSelect(key)}
-          >
-            {label}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-function StatementTable({ section }) {
+function StatementTable({ section, caption }) {
   const { periods, line_items: lineItems } = section;
   if (!periods.length || !lineItems.length) {
     return <p style={mutedStyle}>No data available for this statement.</p>;
@@ -92,6 +68,7 @@ function StatementTable({ section }) {
   return (
     <div style={scrollStyle}>
       <table style={tableStyle}>
+        <caption style={srOnlyStyle}>{caption}</caption>
         <thead>
           <tr>
             <th style={thLabelStyle}>Line item</th>
@@ -129,14 +106,16 @@ function Statements({ statements, loading, error }) {
   if (!statements) return null;
 
   const section = statements[tab]?.[periodType] ?? { periods: [], line_items: [] };
+  const tabLabel = TABS.find(t => t.value === tab)?.label ?? tab;
+  const periodLabel = PERIOD_TYPES.find(p => p.value === periodType)?.label ?? periodType;
 
   return (
     <div style={panelStyle}>
       <div style={controlsRowStyle}>
-        <Toggle options={TABS} value={tab} onSelect={setTab} ariaLabel="Statement type" />
-        <Toggle options={PERIOD_TYPES} value={periodType} onSelect={setPeriodType} ariaLabel="Reporting period" />
+        <SegmentedControl options={TABS} value={tab} onSelect={setTab} ariaLabel="Statement type" />
+        <SegmentedControl options={PERIOD_TYPES} value={periodType} onSelect={setPeriodType} ariaLabel="Reporting period" />
       </div>
-      <StatementTable section={section} />
+      <StatementTable section={section} caption={`${tabLabel} statement — ${periodLabel}`} />
     </div>
   );
 }
