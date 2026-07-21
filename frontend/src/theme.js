@@ -11,4 +11,7 @@ export const COLORS = {
   // Background of the highlighted/hovered autocomplete suggestion.
   optionActive: '#232838',
   textMuted: '#8a90a6',
+  // Price movement.
+  up: '#26a69a',
+  down: '#ef5350',
 };

@@ -64,6 +64,19 @@ class SymbolSuggestion(BaseModel):
     type: str
 
 
+class OverviewResponse(BaseModel):
+    symbol: str
+    name: str | None
+    exchange: str | None
+    sector: str | None
+    currency: str | None
+    price: float
+    change: float | None
+    change_percent: float | None
+    day_low: float | None
+    day_high: float | None
+
+
 @app.get("/api/price/{ticker}")
 def get_price(ticker: str) -> PriceResponse:
     """Return the latest price for a ticker. Read-only (no persistence)."""
@@ -144,3 +157,18 @@ def search(
         logger.exception("Symbol search failed for query %r", q)
         return []
     return [SymbolSuggestion(**match._asdict()) for match in matches]
+
+
+@app.get("/api/overview/{symbol}")
+def get_overview(symbol: str) -> OverviewResponse:
+    """Return a normalized quote + company profile for a symbol.
+
+    Provider chain: Twelve Data would be tried first here once its client + key exist;
+    for now yfinance serves the overview (global coverage, no key). An unknown symbol
+    yields a clean 404, never a 500.
+    """
+    sym = normalize_ticker(symbol)
+    overview = yfinance_client.fetch_overview(sym)
+    if overview is None:
+        raise HTTPException(status_code=404, detail=f"No data found for '{sym}'.")
+    return OverviewResponse(symbol=sym, **overview._asdict())

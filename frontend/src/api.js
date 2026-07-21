@@ -41,3 +41,10 @@ export async function searchSymbols(query, { signal } = {}) {
   const { data } = await axios.get(`${API_URL}/api/search`, { params: { q }, signal });
   return Array.isArray(data) ? data : [];
 }
+
+// Fetches the normalized quote + company profile for a symbol.
+// Resolves to the overview object, or rejects (e.g. 404 for an unknown symbol).
+export async function getOverview(symbol) {
+  const { data } = await axios.get(`${API_URL}/api/overview/${symbol}`);
+  return data;
+}

@@ -9,6 +9,7 @@ vi.mock('./api', async importActual => ({
   ...(await importActual()),
   getHistory: () => new Promise(() => {}),
   searchSymbols: () => Promise.resolve([]),
+  getOverview: () => new Promise(() => {}),
 }))
 
 describe('App', () => {

@@ -66,3 +66,55 @@ def test_fetch_latest_price_provider_error_is_best_effort(monkeypatch):
 
     # Best-effort: a provider failure degrades to None, never raises.
     assert yfinance_client.fetch_latest_price("AAPL") is None
+
+
+def _fake_ticker_returning(info):
+    """Build a yf.Ticker stand-in whose .info is the given dict."""
+
+    class _FakeTicker:
+        def __init__(self, symbol):
+            self.info = info
+
+    return _FakeTicker
+
+
+def test_fetch_overview_maps_quote_and_profile(monkeypatch):
+    info = {
+        "longName": "Apple Inc.",
+        "fullExchangeName": "NasdaqGS",
+        "sector": "Technology",
+        "currency": "USD",
+        "currentPrice": 150.0,
+        "previousClose": 148.0,
+        "dayLow": 147.0,
+        "dayHigh": 151.0,
+    }
+    monkeypatch.setattr(yfinance_client.yf, "Ticker", _fake_ticker_returning(info))
+
+    overview = yfinance_client.fetch_overview("AAPL")
+
+    assert overview is not None
+    assert overview.name == "Apple Inc."
+    assert overview.exchange == "NasdaqGS"
+    assert overview.sector == "Technology"
+    assert overview.currency == "USD"
+    assert overview.price == 150.0
+    assert overview.change == 2.0
+    assert round(overview.change_percent, 6) == round(2.0 / 148.0 * 100, 6)
+    assert overview.day_low == 147.0
+    assert overview.day_high == 151.0
+
+
+def test_fetch_overview_unknown_symbol_returns_none(monkeypatch):
+    monkeypatch.setattr(yfinance_client.yf, "Ticker", _fake_ticker_returning({}))
+
+    assert yfinance_client.fetch_overview("NOPE") is None
+
+
+def test_fetch_overview_provider_error_is_best_effort(monkeypatch):
+    def boom(*args, **kwargs):
+        raise RuntimeError("yahoo down")
+
+    monkeypatch.setattr(yfinance_client.yf, "Ticker", boom)
+
+    assert yfinance_client.fetch_overview("AAPL") is None
