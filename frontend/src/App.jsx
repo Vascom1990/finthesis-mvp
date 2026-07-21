@@ -67,6 +67,7 @@ function App() {
         dividends={dividends}
         loading={dividendsLoading}
         error={dividendsError}
+        currency={overview?.currency}
       />
 
       <PeriodSelector period={period} onSelect={selectPeriod} disabled={loading} />

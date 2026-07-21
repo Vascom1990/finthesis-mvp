@@ -37,6 +37,16 @@ describe('Dividends', () => {
     expect(screen.getByRole('img', { name: /recent dividend amounts/i })).toBeInTheDocument()
   })
 
+  it('labels the amount column with the currency when provided', () => {
+    render(<Dividends dividends={sample} loading={false} error={null} currency="USD" />)
+    expect(screen.getByRole('columnheader', { name: /amount \(usd\)/i })).toBeInTheDocument()
+  })
+
+  it('omits the currency label when none is provided', () => {
+    render(<Dividends dividends={sample} loading={false} error={null} />)
+    expect(screen.getByRole('columnheader', { name: /^amount$/i })).toBeInTheDocument()
+  })
+
   it('shows an empty message when the company pays no dividends', () => {
     render(<Dividends dividends={{ symbol: 'GOOG', dividends: [] }} loading={false} error={null} />)
     expect(screen.getByText(/no dividend history/i)).toBeInTheDocument()

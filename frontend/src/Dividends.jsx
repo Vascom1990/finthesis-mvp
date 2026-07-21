@@ -1,20 +1,9 @@
 import { useMemo } from 'react';
-import { COLORS } from './theme';
+import { COLORS, panelStyle } from './theme';
 
 // Most recent events shown in the mini bar chart; the full history stays in the list.
 const MAX_BARS = 24;
 
-const panelStyle = {
-  width: '100%',
-  maxWidth: '600px',
-  boxSizing: 'border-box',
-  padding: '16px',
-  marginBottom: '16px',
-  borderRadius: '8px',
-  border: `1px solid ${COLORS.border}`,
-  backgroundColor: COLORS.surface,
-  textAlign: 'left',
-};
 const headingStyle = { margin: '0 0 12px', fontSize: '16px' };
 const mutedStyle = { color: COLORS.textMuted };
 const errorStyle = { color: COLORS.error };
@@ -44,7 +33,9 @@ const tdAmountStyle = { padding: '6px 8px', textAlign: 'right', whiteSpace: 'now
 // Dividend history panel for the active symbol: a mini bar chart of recent payouts plus
 // the full list (most recent first). Renders its own loading, error and empty states.
 // An empty history is normal (many companies pay no dividends), not an error.
-function Dividends({ dividends, loading, error }) {
+// `currency` (from the symbol's overview) labels the amount column; optional since it may
+// still be loading or unavailable — the amounts render fine without it.
+function Dividends({ dividends, loading, error, currency }) {
   const events = dividends?.dividends;
 
   // Bars: the most recent MAX_BARS events, oldest-to-newest (left-to-right by ex-date).
@@ -78,11 +69,11 @@ function Dividends({ dividends, loading, error }) {
       ) : (
         <>
           <div style={chartStyle} role="img" aria-label="Recent dividend amounts">
-            {bars.map(bar => (
+            {bars.map((bar, i) => (
               <div
-                key={bar.ex_date}
+                key={`${bar.ex_date}-${i}`}
                 style={{ ...barStyle, height: `${bar.heightPct}%` }}
-                title={`${bar.ex_date}: ${bar.amount}`}
+                title={`${bar.ex_date}: ${bar.amount.toFixed(2)}`}
               />
             ))}
           </div>
@@ -92,12 +83,12 @@ function Dividends({ dividends, loading, error }) {
               <thead>
                 <tr>
                   <th style={thDateStyle}>Ex-date</th>
-                  <th style={thAmountStyle}>Amount</th>
+                  <th style={thAmountStyle}>Amount{currency ? ` (${currency})` : ''}</th>
                 </tr>
               </thead>
               <tbody>
-                {rows.map(event => (
-                  <tr key={event.ex_date} style={rowBorder}>
+                {rows.map((event, i) => (
+                  <tr key={`${event.ex_date}-${i}`} style={rowBorder}>
                     <td style={tdDateStyle}>{event.ex_date}</td>
                     <td style={tdAmountStyle}>{event.amount.toFixed(2)}</td>
                   </tr>

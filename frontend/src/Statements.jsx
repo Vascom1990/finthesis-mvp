@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { COLORS } from './theme';
+import { COLORS, panelStyle } from './theme';
 import SegmentedControl from './SegmentedControl';
 
 // The three statement tabs. `value` matches the backend response fields.
@@ -13,17 +13,6 @@ const PERIOD_TYPES = [
   { value: 'quarterly', label: 'Quarterly' },
 ];
 
-const panelStyle = {
-  width: '100%',
-  maxWidth: '600px',
-  boxSizing: 'border-box',
-  padding: '16px',
-  marginBottom: '16px',
-  borderRadius: '8px',
-  border: `1px solid ${COLORS.border}`,
-  backgroundColor: COLORS.surface,
-  textAlign: 'left',
-};
 const controlsRowStyle = { display: 'flex', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' };
 const scrollStyle = { overflowX: 'auto' };
 const tableStyle = { borderCollapse: 'collapse', width: '100%', fontSize: '14px' };

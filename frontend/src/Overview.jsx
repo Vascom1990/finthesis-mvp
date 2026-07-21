@@ -1,16 +1,5 @@
-import { COLORS } from './theme';
+import { COLORS, panelStyle } from './theme';
 
-const panelStyle = {
-  width: '100%',
-  maxWidth: '600px',
-  boxSizing: 'border-box',
-  padding: '16px',
-  marginBottom: '16px',
-  borderRadius: '8px',
-  border: `1px solid ${COLORS.border}`,
-  backgroundColor: COLORS.surface,
-  textAlign: 'left',
-};
 const headerRowStyle = {
   display: 'flex',
   justifyContent: 'space-between',
