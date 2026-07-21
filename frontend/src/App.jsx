@@ -25,7 +25,11 @@ const captionStyle = { textAlign: 'center', fontSize: '18px' };
 
 function App() {
   const { ticker, history, loading, error, load } = useStockHistory(PERIOD, DEFAULT_TICKER);
-  const overview = useOverview(ticker);
+  const {
+    overview,
+    loading: overviewLoading,
+    error: overviewError,
+  } = useOverview(ticker);
 
   return (
     <div style={pageStyle}>
@@ -33,7 +37,7 @@ function App() {
 
       <TickerSearch defaultTicker={DEFAULT_TICKER} loading={loading} onSubmit={load} />
 
-      <Overview overview={overview.overview} loading={overview.loading} error={overview.error} />
+      <Overview overview={overview} loading={overviewLoading} error={overviewError} />
 
       {loading && <p>Loading {ticker} history…</p>}
 

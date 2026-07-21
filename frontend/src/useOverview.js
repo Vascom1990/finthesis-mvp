@@ -18,7 +18,9 @@ export function useOverview(symbol) {
         if (!cancelled) setResult({ symbol, overview, error: null });
       })
       .catch(err => {
-        if (!cancelled) setResult({ symbol, overview: null, error: toErrorMessage(err) });
+        if (cancelled) return;
+        console.error('Error fetching overview:', err);
+        setResult({ symbol, overview: null, error: toErrorMessage(err) });
       });
 
     return () => {
