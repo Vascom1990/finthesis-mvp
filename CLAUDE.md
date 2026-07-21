@@ -49,6 +49,9 @@ bash setup.sh      # macOS / Linux
 - Data sources live in `backend/providers/` — one module per source, isolated so a
   broken source degrades one feature, not the app. `yfinance_client` is best-effort
   (failures logged, never raised). Add a new provider module as its feature ticket lands.
+- Fetched data is cached in one normalized table via `backend/store.py`
+  (`symbol, source, as_of, payload_type, data{}`), upserted by `(symbol, payload_type)`,
+  so no vendor JSON shape leaks to the frontend. DB setup lives in `backend/db.py`.
 - Backend reads `DATABASE_URL` (and provider keys) from `backend/.env` (see `backend/.env.example`).
 - `.env` files are git-ignored — never commit secrets.
 
