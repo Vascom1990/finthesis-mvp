@@ -1,6 +1,6 @@
-"""Unit tests for the price provider, with yfinance mocked out (no network)."""
+"""Unit tests for the yfinance provider client, with yfinance mocked out (no network)."""
 
-import prices
+from providers import yfinance_client
 
 
 class FakeSearch:
@@ -18,13 +18,13 @@ class FakeSearch:
 
 
 def test_normalize_ticker():
-    assert prices.normalize_ticker("  aapl ") == "AAPL"
+    assert yfinance_client.normalize_ticker("  aapl ") == "AAPL"
 
 
 def test_search_symbols_maps_and_filters(monkeypatch):
-    monkeypatch.setattr(prices.yf, "Search", FakeSearch)
+    monkeypatch.setattr(yfinance_client.yf, "Search", FakeSearch)
 
-    matches = prices.search_symbols("google")
+    matches = yfinance_client.search_symbols("google")
 
     assert [m.symbol for m in matches] == ["GOOG", "GOOGL"]  # entry without a symbol dropped
     assert matches[0].name == "Alphabet Inc."
@@ -38,6 +38,25 @@ def test_search_symbols_blank_query_skips_provider(monkeypatch):
     def fail(*args, **kwargs):
         raise AssertionError("provider should not be called for a blank query")
 
-    monkeypatch.setattr(prices.yf, "Search", fail)
+    monkeypatch.setattr(yfinance_client.yf, "Search", fail)
 
-    assert prices.search_symbols("   ") == []
+    assert yfinance_client.search_symbols("   ") == []
+
+
+def test_search_symbols_provider_error_is_best_effort(monkeypatch):
+    def boom(*args, **kwargs):
+        raise RuntimeError("yahoo down")
+
+    monkeypatch.setattr(yfinance_client.yf, "Search", boom)
+
+    # Best-effort: a provider failure degrades to an empty result, never raises.
+    assert yfinance_client.search_symbols("google") == []
+
+
+def test_fetch_price_history_provider_error_is_best_effort(monkeypatch):
+    def boom(*args, **kwargs):
+        raise RuntimeError("yahoo down")
+
+    monkeypatch.setattr(yfinance_client.yf, "Ticker", boom)
+
+    assert yfinance_client.fetch_price_history("AAPL", "1mo") == []

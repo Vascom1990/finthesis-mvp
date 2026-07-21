@@ -1,10 +1,8 @@
 import logging
-import os
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timezone
 from typing import Annotated
 
-from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -17,28 +15,12 @@ from sqlalchemy.orm import (
     sessionmaker,
 )
 
-import prices
+from config import settings
+from providers import yfinance_client
 
 logger = logging.getLogger(__name__)
 
-load_dotenv()
-
-DATABASE_URL = os.getenv("DATABASE_URL")
-if not DATABASE_URL:
-    raise RuntimeError(
-        "DATABASE_URL is not set. Copy backend/.env.example to backend/.env "
-        "and set it (see CLAUDE.md)."
-    )
-
-# Comma-separated list of allowed frontend origins, e.g.
-# "http://localhost:5173,https://app.example.com". Defaults to the local Vite dev server.
-CORS_ORIGINS = [
-    origin.strip()
-    for origin in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",")
-    if origin.strip()
-]
-
-engine = create_engine(DATABASE_URL)
+engine = create_engine(settings.database_url)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 
@@ -83,7 +65,7 @@ app = FastAPI(title="finthesis-mvp API", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=CORS_ORIGINS,
+    allow_origins=settings.cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -123,8 +105,8 @@ class SymbolSuggestion(BaseModel):
 @app.get("/api/price/{ticker}")
 def get_price(ticker: str) -> PriceResponse:
     """Return the latest price for a ticker. Read-only (no persistence)."""
-    symbol = prices.normalize_ticker(ticker)
-    price = prices.fetch_latest_price(symbol)
+    symbol = yfinance_client.normalize_ticker(ticker)
+    price = yfinance_client.fetch_latest_price(symbol)
     if price is None:
         raise HTTPException(status_code=404, detail=f"No data found for '{symbol}'.")
     return PriceResponse(ticker=symbol, price=price)
@@ -133,8 +115,8 @@ def get_price(ticker: str) -> PriceResponse:
 @app.post("/api/price/{ticker}/snapshot")
 def snapshot_price(ticker: str, db: DbDep) -> SnapshotResponse:
     """Fetch the latest price and persist today's snapshot (idempotent per day)."""
-    symbol = prices.normalize_ticker(ticker)
-    price = prices.fetch_latest_price(symbol)
+    symbol = yfinance_client.normalize_ticker(ticker)
+    price = yfinance_client.fetch_latest_price(symbol)
     if price is None:
         raise HTTPException(status_code=404, detail=f"No data found for '{symbol}'.")
 
@@ -168,8 +150,8 @@ def get_history(
     `time` is an ISO date string (YYYY-MM-DD) and `value` is the closing price,
     ready to feed straight into lightweight-charts.
     """
-    symbol = prices.normalize_ticker(ticker)
-    points = prices.fetch_price_history(symbol, period)
+    symbol = yfinance_client.normalize_ticker(ticker)
+    points = yfinance_client.fetch_price_history(symbol, period)
     if not points:
         raise HTTPException(
             status_code=404,
@@ -196,7 +178,7 @@ def search(
     return an empty list rather than failing the request, so typing stays responsive.
     """
     try:
-        matches = prices.search_symbols(q)
+        matches = yfinance_client.search_symbols(q)
     except Exception:
         logger.exception("Symbol search failed for query %r", q)
         return []
