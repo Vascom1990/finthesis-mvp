@@ -109,17 +109,16 @@ function Filings({
   // A hard error hides the controls entirely; return early so it renders like the sibling
   // panels (an Alert, no heading).
   if (error) return <Panel error={error} />;
+  // Nothing loaded and nothing in flight: render nothing rather than an empty framed panel.
+  if (!loading && !filings) return null;
 
+  // Past the guards, we're either loading or holding filings — so the controls (and their
+  // form selector) always render, staying visible while a filter change refetches.
   const canScoreAll = remainingCount > 0 && !scoringAll;
-  // Keep the controls visible while a filter change refetches (loading), so the selector
-  // doesn't vanish mid-interaction.
-  const showControls = Boolean(filings) || loading;
 
   let body: ReactNode;
   if (loading) {
     body = <p className="text-muted-foreground text-sm">Loading filings…</p>;
-  } else if (!filings) {
-    body = null;
   } else if (items.length === 0) {
     body = (
       <p className="text-muted-foreground text-sm">
@@ -177,39 +176,37 @@ function Filings({
     <Panel>
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-3">
         <h2 className="text-base font-semibold">SEC filings</h2>
-        {showControls && (
-          <div className="flex flex-wrap items-center gap-3">
-            <span role="status" aria-live="polite" className="sr-only">
-              {scoringAll ? 'Scoring filing sentiment…' : ''}
-            </span>
-            {onScoreAll && (remainingCount > 0 || scoringAll) && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={onScoreAll}
-                disabled={!canScoreAll}
-              >
-                {scoringAll ? 'Scoring…' : `Score all (${remainingCount})`}
-              </Button>
-            )}
-            <label className="text-muted-foreground text-sm">
-              Form:{' '}
-              <select
-                className={selectClasses}
-                value={formFilter}
-                onChange={e => onFormFilterChange?.(e.target.value)}
-                aria-label="Filter by form type"
-              >
-                {FORM_FILTERS.map(option => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-        )}
+        <div className="flex flex-wrap items-center gap-3">
+          <span role="status" aria-live="polite" className="sr-only">
+            {scoringAll ? 'Scoring filing sentiment…' : ''}
+          </span>
+          {onScoreAll && (remainingCount > 0 || scoringAll) && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onScoreAll}
+              disabled={!canScoreAll}
+            >
+              {scoringAll ? 'Scoring…' : `Score all (${remainingCount})`}
+            </Button>
+          )}
+          <label className="text-muted-foreground text-sm">
+            Form:{' '}
+            <select
+              className={selectClasses}
+              value={formFilter}
+              onChange={e => onFormFilterChange?.(e.target.value)}
+              aria-label="Filter by form type"
+            >
+              {FORM_FILTERS.map(option => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
       </div>
       {body}
     </Panel>
