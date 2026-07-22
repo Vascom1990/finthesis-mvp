@@ -57,6 +57,6 @@ cache-key cardinality.
 
 **Feature:** company-news (#38) — P1 default cached news feed (P2 browsing = follow-up ticket).
 **Branch:** `feature/38-company-news` (off `develop`).
-**Phase:** Spec + Design approved. Tasks written (7 tasks, single batch → inline execute). Awaiting task approval before Execute.
-**Next step:** On approval, Execute T1→T7 (test-first, atomic commit each), then automatic Verifier pass. Create the P2 follow-up GitHub issue (offer pending).
-**Nothing implemented yet.**
+**Phase:** Execute complete — all 7 tasks committed (60c4158…404d0dd) on `feature/38-company-news`. Verifier pass running.
+**Gates:** backend `pytest` 86 passed; frontend lint+typecheck clean, `npm test` 150 passed / 1 failed (pre-existing Dividends lazy-chart flake, documented in context.md — not from #38).
+**Next step:** Verifier writes validation.md; on PASS, open PR to develop + create the P2 follow-up GitHub issue (offer pending). Not pushed yet.

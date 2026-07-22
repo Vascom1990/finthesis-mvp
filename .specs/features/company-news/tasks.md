@@ -9,7 +9,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 ---
 
 **Design**: `.specs/features/company-news/design.md`
-**Status**: Approved
+**Status**: All tasks ✅ — T1 60c4158, T2 357a720, T3 9c8e7b6, T4 6967839, T5 c45d13f, T6 b30a414, T7 404d0dd. Awaiting Verifier.
 **Scope**: P1 only (#38). P2 browsing is a separate follow-up ticket.
 
 ---

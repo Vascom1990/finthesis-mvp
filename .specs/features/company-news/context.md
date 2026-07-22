@@ -71,6 +71,15 @@ Captured here so the brainstorm isn't lost; **not built in #38**:
 - **Pagination is client-side** over the already-fetched set (zero extra provider calls), with an
   items-per-page selector: 5 / 10 / 15 / 20 (default 10).
 
+## Surfaced Issues (pre-existing, out of scope)
+
+- **Flaky `Dividends.test.tsx > renders the mini bar chart`** — passes in isolation but times
+  out finding the chart's `role="img"` under full-suite concurrency (lazy Recharts + Suspense +
+  `waitFor`). Confirmed present on the develop baseline (with the news files removed), so it's
+  **not** introduced by #38. Frontend gates for #38 tasks therefore require: new tests pass AND
+  the only failure is this known flake. Worth a separate fix ticket (raise the `waitFor` timeout
+  or stabilize the lazy-chart mount in tests).
+
 ## Deferred Ideas
 
 - **Marketaux fallback provider** — resilience when Finnhub is down/unconfigured (fast-follow).
