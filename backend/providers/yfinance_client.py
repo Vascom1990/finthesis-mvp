@@ -23,6 +23,17 @@ class SymbolMatch(NamedTuple):
     type: str
 
 
+class PricePoint(NamedTuple):
+    """One OHLC candle. `close` doubles as the single value a line/area chart plots."""
+
+    day: date
+    open: float
+    high: float
+    low: float
+    close: float
+    volume: float
+
+
 class Overview(NamedTuple):
     name: str | None
     exchange: str | None
@@ -98,11 +109,15 @@ _YF_PERIOD = {
 }
 
 
-def fetch_price_history(ticker: str, period: str) -> list[tuple[date, float]]:
-    """Return (date, close) points for `period`, or an empty list if unknown/unavailable.
+def fetch_price_history(ticker: str, period: str) -> list[PricePoint]:
+    """Return OHLC candles for `period`, or an empty list if unknown/unavailable.
 
     `period` is an app token (1D/1W/1M/6M/1Y/YTD/MAX); unknown tokens are passed through
     to yfinance unchanged so a raw yfinance period still works.
+
+    Yahoo occasionally returns rows with gaps (a holiday half-session, a halted symbol).
+    A candle needs all four OHLC legs to be drawable, so incomplete rows are dropped
+    rather than passed on as zeros, which would render as a spike to the axis floor.
     """
     yf_period = _YF_PERIOD.get(period, period)
     try:
@@ -112,8 +127,27 @@ def fetch_price_history(ticker: str, period: str) -> list[tuple[date, float]]:
         return []
     if history.empty:
         return []
-    dates = pd.DatetimeIndex(history.index).date
-    return list(zip(dates, (float(c) for c in history["Close"])))
+
+    columns = ["Open", "High", "Low", "Close"]
+    if any(column not in history for column in columns):
+        logger.warning("yfinance history for %r lacks OHLC columns", ticker)
+        return []
+
+    candles = history.dropna(subset=columns)
+    dates = pd.DatetimeIndex(candles.index).date
+    return [
+        PricePoint(
+            day=day,
+            open=float(row.Open),
+            high=float(row.High),
+            low=float(row.Low),
+            close=float(row.Close),
+            # Volume is absent for some instruments (indices, FX); 0 reads as "no data"
+            # and simply renders no volume bar.
+            volume=float(getattr(row, "Volume", 0.0) or 0.0),
+        )
+        for day, row in zip(dates, candles.itertuples())
+    ]
 
 
 def fetch_dividends(ticker: str) -> list[tuple[date, float]]:
