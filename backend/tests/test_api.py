@@ -870,3 +870,30 @@ def test_get_news_quiet_symbol_returns_empty(monkeypatch, in_memory_sessionmaker
         assert response.json() == {"symbol": "ZZZZ", "news": []}
     finally:
         main.app.dependency_overrides.clear()
+
+
+# --- CORS -------------------------------------------------------------------------
+# Regression guard for #49: CORS must stay scoped to the configured origins and must
+# never fall back to a "*" wildcard (which, combined with allow_credentials, is both
+# insecure and invalid in the browser). Preflight OPTIONS is handled by the middleware
+# directly, so these touch no route handler, provider, or database.
+
+def test_cors_allows_the_configured_origin(client):
+    response = client.options(
+        "/api/overview/aapl",
+        headers={"Origin": "http://localhost:5173", "Access-Control-Request-Method": "GET"},
+    )
+    # The configured dev origin (config default) is echoed back so the browser allows it.
+    assert response.headers.get("access-control-allow-origin") == "http://localhost:5173"
+
+
+def test_cors_rejects_an_unconfigured_origin(client):
+    response = client.options(
+        "/api/overview/aapl",
+        headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "GET"},
+    )
+    # An origin absent from CORS_ORIGINS is never granted access, and the API never
+    # answers with a "*" wildcard.
+    acao = response.headers.get("access-control-allow-origin")
+    assert acao != "https://evil.example"
+    assert acao != "*"
