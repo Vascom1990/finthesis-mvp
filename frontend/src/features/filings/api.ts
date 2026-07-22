@@ -36,9 +36,15 @@ export interface FilingsResponse {
 /**
  * Fetches a symbol's recent SEC filings. Rejects with a 404 whose detail explains that
  * only US-listed symbols are supported.
+ *
+ * `forms` (optional) is a comma-separated form filter, e.g. "10-K,10-Q,8-K"; the backend
+ * filters over the whole cached recent block, so a report type is reliably reachable even
+ * when it's absent from the newest handful of filings.
  */
-export async function getFilings(symbol: string): Promise<FilingsResponse> {
-  const { data } = await axios.get<FilingsResponse>(`${API_URL}/api/filings/${symbol}`);
+export async function getFilings(symbol: string, forms?: string): Promise<FilingsResponse> {
+  const { data } = await axios.get<FilingsResponse>(`${API_URL}/api/filings/${symbol}`, {
+    params: forms ? { forms } : undefined,
+  });
   return data;
 }
 

@@ -39,6 +39,8 @@ describe('App', () => {
     render(<App />)
 
     expect(screen.getByRole('heading', { name: /finthesis mvp/i })).toBeInTheDocument()
-    expect(screen.getByRole('combobox')).toBeInTheDocument()
+    // The filings panel keeps its form <select> (a combobox) mounted during load, so query
+    // the ticker input by its placeholder rather than by the now-ambiguous combobox role.
+    expect(screen.getByPlaceholderText(/enter a ticker/i)).toBeInTheDocument()
   })
 })

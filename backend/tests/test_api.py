@@ -435,6 +435,61 @@ def test_get_filings_no_data_returns_404(monkeypatch, in_memory_sessionmaker):
         main.app.dependency_overrides.clear()
 
 
+def _mixed_filings():
+    """A realistic filing mix: report forms sprinkled among Form 4 noise, newest-first."""
+    forms = ["4", "10-Q", "4", "8-K", "4", "10-K", "4", "10-K/A", "4", "DEF 14A"]
+    return [
+        sec_edgar.Filing(
+            form=form,
+            filed_date=date(2024, 1, 1),
+            url=f"https://sec.gov/{i}.htm",
+            accession=f"0000320193-24-{i:06d}",
+        )
+        for i, form in enumerate(forms)
+    ]
+
+
+def test_get_filings_forms_filter_returns_only_matching(monkeypatch, in_memory_sessionmaker):
+    monkeypatch.setattr(sec_edgar, "lookup_cik", lambda symbol: "0000320193")
+    monkeypatch.setattr(sec_edgar, "fetch_filings", lambda cik: _mixed_filings())
+
+    test_client = _client_with_db(in_memory_sessionmaker)
+    try:
+        response = test_client.get("/api/filings/aapl", params={"forms": "10-K,10-Q,8-K"})
+
+        assert response.status_code == 200
+        forms = [f["form"] for f in response.json()["filings"]]
+        # Order preserved; Form 4 / DEF 14A dropped; the 10-K/A amendment kept under 10-K.
+        assert forms == ["10-Q", "8-K", "10-K", "10-K/A"]
+    finally:
+        main.app.dependency_overrides.clear()
+
+
+def test_get_filings_default_and_filtered_are_capped(monkeypatch, in_memory_sessionmaker):
+    monkeypatch.setattr(sec_edgar, "lookup_cik", lambda symbol: "0000320193")
+    # 60 8-Ks — more than the display cap either way.
+    many = [
+        sec_edgar.Filing(
+            form="8-K",
+            filed_date=date(2024, 1, 1),
+            url=f"https://sec.gov/{i}.htm",
+            accession=f"0000320193-24-{i:06d}",
+        )
+        for i in range(60)
+    ]
+    monkeypatch.setattr(sec_edgar, "fetch_filings", lambda cik: many)
+
+    test_client = _client_with_db(in_memory_sessionmaker)
+    try:
+        default = test_client.get("/api/filings/aapl")
+        filtered = test_client.get("/api/filings/aapl", params={"forms": "8-K"})
+
+        assert len(default.json()["filings"]) == main._FILINGS_LIMIT
+        assert len(filtered.json()["filings"]) == main._FILINGS_LIMIT
+    finally:
+        main.app.dependency_overrides.clear()
+
+
 def test_get_filings_stale_schema_cache_is_refetched(monkeypatch, in_memory_sessionmaker):
     # A fresh cache row written before `accession` existed must not 500 — it's discarded
     # and refetched, then overwritten with the current shape.

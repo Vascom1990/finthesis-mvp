@@ -53,6 +53,25 @@ describe('useFilings', () => {
     expect(result.current.filings).toEqual({ symbol: 'MSFT', cik: '0', filings: [] })
   })
 
+  it('passes the forms filter and refetches when it changes', async () => {
+    mockGetFilings.mockImplementation((symbol: string) =>
+      Promise.resolve({ symbol, cik: '0', filings: [] }),
+    )
+
+    const { result, rerender } = renderHook(({ symbol, forms }) => useFilings(symbol, forms), {
+      initialProps: { symbol: 'AAPL', forms: '' },
+    })
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    // No filter selected → forms is passed through as undefined (no `forms` query param).
+    expect(mockGetFilings).toHaveBeenLastCalledWith('AAPL', undefined)
+
+    rerender({ symbol: 'AAPL', forms: '10-K,10-Q,8-K' })
+
+    expect(result.current.loading).toBe(true) // filter change triggers a refetch
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(mockGetFilings).toHaveBeenLastCalledWith('AAPL', '10-K,10-Q,8-K')
+  })
+
   it('reports the backend message when the symbol is unsupported', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     mockGetFilings.mockRejectedValue({

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { Panel } from '@/components/Panel';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -18,8 +18,16 @@ import type { FilingsResponse } from './api';
 // Sentiment above/below this magnitude reads as positive/negative; nearer zero is neutral.
 const SENTIMENT_THRESHOLD = 0.05;
 
-// Sentinel for the "show every form type" filter option.
-const ALL = 'ALL';
+// Server-side form filter options. `value` is the `forms` query the backend expects
+// (empty = all forms); selecting one drives a refetch, so it reaches report forms across
+// the whole recent window rather than just whatever's in the newest handful.
+const FORM_FILTERS = [
+  { value: '', label: 'All filings' },
+  { value: '10-K,10-Q,8-K', label: 'Key reports' },
+  { value: '10-K', label: '10-K (annual)' },
+  { value: '10-Q', label: '10-Q (quarterly)' },
+  { value: '8-K', label: '8-K (events)' },
+];
 
 // A native <select> rather than the shadcn/Radix one: it's a single-purpose filter, and
 // the native control gets platform pickers on mobile and full keyboard support for free.
@@ -66,6 +74,9 @@ interface FilingsProps {
   filings: FilingsResponse | null;
   loading: boolean;
   error: string | null;
+  /** Selected server-side form filter (`forms` query; '' = all forms), owned by App. */
+  formFilter?: string;
+  onFormFilterChange?: (forms: string) => void;
   /** Per-filing sentiment, owned by App (useFilingSentiments); this panel stays presentational. */
   sentiments?: SentimentMap;
   onScoreAll?: () => void;
@@ -73,128 +84,131 @@ interface FilingsProps {
   remainingCount?: number;
 }
 
-// Recent SEC filings panel for the active symbol: a form-type filter, a "Score all"
-// control that fills in the remaining sentiment badges in the background, and a list
-// linking out to each filing's document. Renders its own loading, error and empty states
-// (the error carries the backend's friendly message for unsupported non-US symbols).
+// Recent SEC filings panel for the active symbol. The form selector drives a server-side
+// filter (a refetch), so selecting a report type reliably surfaces those filings from the
+// whole recent window — not just the newest handful, which for active filers is dominated
+// by Form 4s. Sentiment data and the filter value are owned by App; this stays
+// presentational. Renders its own loading, error and empty states (the error carries the
+// backend's friendly message for unsupported non-US symbols).
 function Filings({
   filings,
   loading,
   error,
+  formFilter = '',
+  onFormFilterChange,
   sentiments = {},
   onScoreAll,
   scoringAll = false,
   remainingCount = 0,
 }: FilingsProps) {
-  const [form, setForm] = useState<string>(ALL);
-
-  // Held in a memo so the render path and the memos below share one stable array
-  // (a fresh `[]` fallback each render would churn the memo dependencies).
+  // Held in a memo so the render path shares one stable array (a fresh `[]` fallback each
+  // render would churn the memo dependency). The backend has already applied the filter,
+  // so the rows are rendered as-is — no client-side filtering.
   const items = useMemo(() => filings?.filings ?? [], [filings]);
 
-  // Distinct form types present, for the filter dropdown (kept in first-seen order,
-  // which is roughly most-recent first since the backend returns newest filings first).
-  const formTypes = useMemo(() => [...new Set(items.map(f => f.form))], [items]);
+  // A hard error hides the controls entirely; return early so it renders like the sibling
+  // panels (an Alert, no heading).
+  if (error) return <Panel error={error} />;
+  // Nothing loaded and nothing in flight: render nothing rather than an empty framed panel.
+  if (!loading && !filings) return null;
 
-  // The selected form can go stale when the symbol changes (its filings may not include
-  // that form). Fall back to ALL so we never filter to an empty table nor bind the
-  // <select> to a value that isn't one of its options.
-  const activeForm = formTypes.includes(form) ? form : ALL;
-
-  const visible = useMemo(
-    () => (activeForm === ALL ? items : items.filter(f => f.form === activeForm)),
-    [items, activeForm],
-  );
-
-  if (loading || error) return <Panel loading={loading && 'Loading filings…'} error={error} />;
-  if (!filings) return null;
-
+  // Past the guards, we're either loading or holding filings — so the controls (and their
+  // form selector) always render, staying visible while a filter change refetches.
   const canScoreAll = remainingCount > 0 && !scoringAll;
+
+  let body: ReactNode;
+  if (loading) {
+    body = <p className="text-muted-foreground text-sm">Loading filings…</p>;
+  } else if (items.length === 0) {
+    body = (
+      <p className="text-muted-foreground text-sm">
+        {formFilter
+          ? 'No filings of this type in the recent window.'
+          : 'No recent filings for this symbol.'}
+      </p>
+    );
+  } else {
+    body = (
+      <div className="max-h-65 overflow-y-auto">
+        <Table>
+          <TableCaption className="sr-only">Recent SEC filings</TableCaption>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="text-muted-foreground font-normal">Form</TableHead>
+              <TableHead className="text-muted-foreground font-normal">Filed</TableHead>
+              <TableHead className="text-muted-foreground font-normal">Sentiment</TableHead>
+              <TableHead className="text-muted-foreground font-normal">Document</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {items.map((filing, i) => (
+              <TableRow key={`${filing.url}-${i}`}>
+                <TableCell className="whitespace-nowrap">{filing.form}</TableCell>
+                <TableCell className="whitespace-nowrap">{filing.filed_date}</TableCell>
+                <TableCell className="whitespace-nowrap">
+                  <SentimentCell form={filing.form} entry={sentiments[filing.accession]} />
+                </TableCell>
+                <TableCell className="whitespace-nowrap">
+                  <a
+                    className="text-primary hover:underline"
+                    href={filing.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`View ${filing.form} filed ${filing.filed_date} (opens in a new tab)`}
+                  >
+                    View ↗
+                  </a>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+        <p className="text-muted-foreground mt-2.5 px-0.5 text-xs leading-relaxed">
+          Sentiment is a Loughran–McDonald score from −1 (negative) to +1 (positive); near 0
+          is neutral. It counts positive vs. negative words in the filing text — hover a
+          badge for the word counts.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <Panel>
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-3">
         <h2 className="text-base font-semibold">SEC filings</h2>
-        {items.length > 0 && (
-          <div className="flex flex-wrap items-center gap-3">
-            <span role="status" aria-live="polite" className="sr-only">
-              {scoringAll ? 'Scoring filing sentiment…' : ''}
-            </span>
-            {onScoreAll && (remainingCount > 0 || scoringAll) && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={onScoreAll}
-                disabled={!canScoreAll}
-              >
-                {scoringAll ? 'Scoring…' : `Score all (${remainingCount})`}
-              </Button>
-            )}
-            <label className="text-muted-foreground text-sm">
-              Form:{' '}
-              <select
-                className={selectClasses}
-                value={activeForm}
-                onChange={e => setForm(e.target.value)}
-                aria-label="Filter by form type"
-              >
-                <option value={ALL}>All</option>
-                {formTypes.map(type => (
-                  <option key={type} value={type}>
-                    {type}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-        )}
-      </div>
-
-      {items.length === 0 ? (
-        <p className="text-muted-foreground text-sm">No recent filings for this symbol.</p>
-      ) : (
-        <div className="max-h-65 overflow-y-auto">
-          <Table>
-            <TableCaption className="sr-only">Recent SEC filings</TableCaption>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="text-muted-foreground font-normal">Form</TableHead>
-                <TableHead className="text-muted-foreground font-normal">Filed</TableHead>
-                <TableHead className="text-muted-foreground font-normal">Sentiment</TableHead>
-                <TableHead className="text-muted-foreground font-normal">Document</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {visible.map((filing, i) => (
-                <TableRow key={`${filing.url}-${i}`}>
-                  <TableCell className="whitespace-nowrap">{filing.form}</TableCell>
-                  <TableCell className="whitespace-nowrap">{filing.filed_date}</TableCell>
-                  <TableCell className="whitespace-nowrap">
-                    <SentimentCell form={filing.form} entry={sentiments[filing.accession]} />
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap">
-                    <a
-                      className="text-primary hover:underline"
-                      href={filing.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label={`View ${filing.form} filed ${filing.filed_date} (opens in a new tab)`}
-                    >
-                      View ↗
-                    </a>
-                  </TableCell>
-                </TableRow>
+        <div className="flex flex-wrap items-center gap-3">
+          <span role="status" aria-live="polite" className="sr-only">
+            {scoringAll ? 'Scoring filing sentiment…' : ''}
+          </span>
+          {onScoreAll && (remainingCount > 0 || scoringAll) && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onScoreAll}
+              disabled={!canScoreAll}
+            >
+              {scoringAll ? 'Scoring…' : `Score all (${remainingCount})`}
+            </Button>
+          )}
+          <label className="text-muted-foreground text-sm">
+            Form:{' '}
+            <select
+              className={selectClasses}
+              value={formFilter}
+              onChange={e => onFormFilterChange?.(e.target.value)}
+              aria-label="Filter by form type"
+            >
+              {FORM_FILTERS.map(option => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
               ))}
-            </TableBody>
-          </Table>
-          <p className="text-muted-foreground mt-2.5 px-0.5 text-xs leading-relaxed">
-            Sentiment is a Loughran–McDonald score from −1 (negative) to +1 (positive); near
-            0 is neutral. It counts positive vs. negative words in the filing text — hover a
-            badge for the word counts.
-          </p>
+            </select>
+          </label>
         </div>
-      )}
+      </div>
+      {body}
     </Panel>
   );
 }

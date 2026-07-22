@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useStockHistory } from '@/features/prices/useStockHistory';
 import { useOverview } from '@/features/overview/useOverview';
 import { useStatements } from '@/features/statements/useStatements';
@@ -30,7 +31,14 @@ function App() {
     error: statementsError,
   } = useStatements(ticker);
   const { dividends, loading: dividendsLoading, error: dividendsError } = useDividends(ticker);
-  const { filings, loading: filingsLoading, error: filingsError } = useFilings(ticker);
+  // Server-side filings filter (comma-separated form types; '' = all). Driven by the
+  // Filings panel's form selector so it can reliably reach report forms across the whole
+  // recent window, not just the newest handful.
+  const [filingsForm, setFilingsForm] = useState('');
+  const { filings, loading: filingsLoading, error: filingsError } = useFilings(
+    ticker,
+    filingsForm,
+  );
   // Keyed off the *response's* symbol, not the typed ticker, so scoring only starts once
   // the filings it scores are on screen.
   const {
@@ -65,6 +73,8 @@ function App() {
         filings={filings}
         loading={filingsLoading}
         error={filingsError}
+        formFilter={filingsForm}
+        onFormFilterChange={setFilingsForm}
         sentiments={sentiments}
         onScoreAll={scoreAll}
         scoringAll={scoringAll}
