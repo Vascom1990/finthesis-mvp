@@ -11,13 +11,16 @@ up to date as the project evolves — it is the shared context both developers r
   prices via `yfinance` and persists them to a Postgres database (Neon) using SQLAlchemy.
   Entry point: `backend/main.py`.
 - **`frontend/`** — a [React](https://react.dev/) 19 + [Vite](https://vite.dev/) SPA.
-  Charts prices with `lightweight-charts`, calls the backend with `axios`.
-  Entry point: `frontend/src/App.jsx`.
+  Written in TypeScript. UI is built from vendored [shadcn/ui](https://ui.shadcn.com)
+  components styled with Tailwind CSS v4; charts use `recharts` via shadcn's chart
+  wrapper. Calls the backend with `axios`.
+  Entry point: `frontend/src/App.tsx`.
 
 ## Tech stack
 
 - Python 3.11+ (developed on 3.14), FastAPI, Uvicorn, SQLAlchemy, psycopg2, yfinance, python-dotenv
-- Node 20.19+/22.12+, React 19, Vite 8, axios, lightweight-charts, ESLint
+- Node 20.19+/22.12+, TypeScript, React 19, Vite 8, Tailwind CSS v4, shadcn/ui
+  (Radix primitives), recharts, axios, ESLint
 - Database: Postgres (Neon), configured via `DATABASE_URL`
 
 ## Commands
@@ -34,8 +37,10 @@ pytest                                # mocks yfinance; no DB/network needed
 npm run dev                        # dev server, usually http://localhost:5173
 npm run build                      # production build
 npm run lint                       # ESLint
+npm run typecheck                  # tsc --build (also runs as part of npm run build)
 npm run preview                    # preview production build
 npm test                           # Vitest suite (npm run test:watch to watch)
+npm run test:e2e                   # Playwright E2E (needs the backend running)
 
 # First-time setup on a fresh clone
 .\setup.ps1        # Windows (PowerShell)
@@ -66,7 +71,29 @@ bash setup.sh      # macOS / Linux
   never commit to `prod` or `develop` directly; create `feature/*` branches off `develop` and
   open PRs. Commit messages follow Conventional Commits (`feat:`, `fix:`, `docs:`, ...).
 - When adding a required env var, update the corresponding `.env.example`.
-- Frontend: keep lint clean (`npm run lint`) and tests green (`npm test`). Backend: follow PEP 8 and keep `pytest` green.
+- Frontend: keep lint clean (`npm run lint`), types clean (`npm run typecheck`) and tests
+  green (`npm test`). Backend: follow PEP 8 and keep `pytest` green.
+- Two frontend test layers, and they are not interchangeable: Vitest (jsdom) for hook
+  logic and component contracts, Playwright (`frontend/e2e/`) for anything that needs a
+  real browser — layout, paint, code-splitting, and the live backend. jsdom reports every
+  element as 0×0, so a chart can pass a unit test while rendering nothing. E2E runs
+  against the real API by design; assert on structure and behaviour, never on market
+  values. See `frontend/e2e/README.md`.
+- Frontend is organised **by feature**: `src/features/<feature>/` holds that panel's
+  component, its `use<Feature>` hook, its `api.ts` (that endpoint **and** its response
+  types) and their tests. Shared pieces live in `src/components/` (presentational),
+  `src/hooks/`, and `src/lib/` (`http.ts` for base URL + error mapping, `utils.ts`).
+  Add a new panel as a new feature folder, not as more files in `src/`.
+- Charts are `React.lazy`-loaded behind `Suspense` so Recharts stays out of the initial
+  bundle. Keep new chart code in its own module or it lands back in the main chunk.
+- Import across folders with the `@/` alias (`@/lib/http`); keep imports *within* a
+  feature relative (`./useOverview`).
+- **Don't hand-edit `frontend/src/components/ui/`** — those are vendored shadcn/ui
+  components, re-synced with `npx shadcn@latest add <name> --overwrite`. Wrap them
+  (see `src/components/Panel.tsx`) rather than modifying them in place.
+- Colour lives only in `frontend/src/index.css` as CSS variables; components reference
+  it through Tailwind tokens (`bg-card`, `text-muted-foreground`) and charts through
+  their `ChartConfig`. Don't reintroduce a parallel JS palette.
 - **Follow the installed best-practices skills when writing or refactoring code**, so the
   codebase keeps a consistent, sound architecture. Consult the skill(s) matching the stack
   you're touching before writing non-trivial code, and run a `best-practices-review` pass on

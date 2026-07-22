@@ -83,6 +83,73 @@ def test_fetch_price_history_maps_app_period_to_yfinance(monkeypatch):
     assert captured["period"] == "5d"  # 1W maps to yfinance's 5-day range
 
 
+def _ticker_returning(frame):
+    class _FakeTicker:
+        def __init__(self, symbol):
+            pass
+
+        def history(self, period=None):
+            return frame
+
+    return _FakeTicker
+
+
+def test_fetch_price_history_returns_ohlc_candles(monkeypatch):
+    frame = pd.DataFrame(
+        {
+            "Open": [148.0],
+            "High": [152.5],
+            "Low": [147.5],
+            "Close": [150.0],
+            "Volume": [1_000_000],
+        },
+        index=pd.to_datetime(["2026-01-02"]),
+    )
+    monkeypatch.setattr(yfinance_client.yf, "Ticker", _ticker_returning(frame))
+
+    assert yfinance_client.fetch_price_history("AAPL", "1M") == [
+        yfinance_client.PricePoint(
+            day=date(2026, 1, 2),
+            open=148.0,
+            high=152.5,
+            low=147.5,
+            close=150.0,
+            volume=1_000_000.0,
+        )
+    ]
+
+
+def test_fetch_price_history_drops_rows_with_incomplete_ohlc(monkeypatch):
+    # A candle missing a leg can't be drawn; it must be dropped rather than zero-filled,
+    # which would render as a spike down to the axis floor.
+    frame = pd.DataFrame(
+        {
+            "Open": [148.0, None],
+            "High": [152.5, 151.0],
+            "Low": [147.5, 149.0],
+            "Close": [150.0, 150.5],
+            "Volume": [1_000_000, 900_000],
+        },
+        index=pd.to_datetime(["2026-01-02", "2026-01-05"]),
+    )
+    monkeypatch.setattr(yfinance_client.yf, "Ticker", _ticker_returning(frame))
+
+    points = yfinance_client.fetch_price_history("AAPL", "1M")
+
+    assert [p.day for p in points] == [date(2026, 1, 2)]
+
+
+def test_fetch_price_history_defaults_missing_volume_to_zero(monkeypatch):
+    # Indices and FX pairs come back without a Volume column.
+    frame = pd.DataFrame(
+        {"Open": [148.0], "High": [152.5], "Low": [147.5], "Close": [150.0]},
+        index=pd.to_datetime(["2026-01-02"]),
+    )
+    monkeypatch.setattr(yfinance_client.yf, "Ticker", _ticker_returning(frame))
+
+    assert yfinance_client.fetch_price_history("AAPL", "1M")[0].volume == 0.0
+
+
 def test_fetch_latest_price_provider_error_is_best_effort(monkeypatch):
     def boom(*args, **kwargs):
         raise RuntimeError("yahoo down")
