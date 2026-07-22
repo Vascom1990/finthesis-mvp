@@ -2,14 +2,14 @@
 Most endpoints touch no database; the snapshot test uses an in-memory SQLite via a
 `get_db` override."""
 
-from datetime import date
+from datetime import date, datetime, timezone
 
 from fastapi.testclient import TestClient
 
 import main
 import store
 from db import get_db
-from providers import sec_edgar, yfinance_client
+from providers import finnhub_client, sec_edgar, yfinance_client
 
 
 def _sample_statements():
@@ -722,5 +722,151 @@ def test_get_filing_sentiment_document_less_filing_returns_404(monkeypatch, in_m
 
         assert response.status_code == 404
         assert "no scorable document" in response.json()["detail"]
+    finally:
+        main.app.dependency_overrides.clear()
+
+
+# --- /api/news --------------------------------------------------------------------
+
+def _news_article(headline="Headline", url="https://news/a", ts=1722600000, source="Reuters"):
+    """A NewsArticle as the Finnhub client would return it (ts is unix seconds → aware UTC)."""
+    return finnhub_client.NewsArticle(
+        headline=headline,
+        source=source,
+        url=url,
+        published=datetime.fromtimestamp(ts, tz=timezone.utc),
+    )
+
+
+def test_get_news_returns_normalized_and_caches(monkeypatch, in_memory_sessionmaker):
+    # Provider returns already-normalized, newest-first articles; the endpoint preserves order.
+    monkeypatch.setattr(
+        finnhub_client,
+        "fetch_company_news",
+        lambda symbol: [
+            _news_article(headline="newest", url="https://news/2", ts=1722600000),
+            _news_article(headline="older", url="https://news/1", ts=1719921600),
+        ],
+    )
+
+    test_client = _client_with_db(in_memory_sessionmaker)
+    try:
+        response = test_client.get("/api/news/aapl")
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["symbol"] == "AAPL"  # normalized to upper-case
+        assert [item["headline"] for item in body["news"]] == ["newest", "older"]
+        first = body["news"][0]
+        assert first["source"] == "Reuters"
+        assert first["url"] == "https://news/2"
+        # Aware-UTC datetime serialized as ISO 8601 with a "Z" suffix.
+        assert first["datetime"] == "2024-08-02T12:00:00Z"
+
+        # The normalized feed was written through the store for reuse.
+        verify = in_memory_sessionmaker()
+        try:
+            row = store.read_payload(verify, "AAPL", "news")
+            assert row is not None
+            assert row.source == "finnhub"
+            assert len(row.data["news"]) == 2
+        finally:
+            verify.close()
+    finally:
+        main.app.dependency_overrides.clear()
+
+
+def test_get_news_caps_at_limit(monkeypatch, in_memory_sessionmaker):
+    # 25 articles from the provider — more than the display cap.
+    many = [_news_article(url=f"https://news/{i}", ts=1722600000 - i) for i in range(25)]
+    monkeypatch.setattr(finnhub_client, "fetch_company_news", lambda symbol: many)
+
+    test_client = _client_with_db(in_memory_sessionmaker)
+    try:
+        response = test_client.get("/api/news/aapl")
+
+        assert response.status_code == 200
+        assert len(response.json()["news"]) == main._NEWS_LIMIT
+    finally:
+        main.app.dependency_overrides.clear()
+
+
+def test_get_news_serves_fresh_cache_without_calling_provider(monkeypatch, in_memory_sessionmaker):
+    cached = main.NewsResponse(
+        symbol="AAPL",
+        news=[main.NewsItem(headline="cached", source="Reuters", url="https://news/c", datetime="2024-08-02T12:00:00Z")],
+    ).model_dump()
+    seed = in_memory_sessionmaker()
+    try:
+        store.write_payload(seed, symbol="AAPL", source="finnhub", payload_type="news", data=cached)
+    finally:
+        seed.close()
+
+    def fail(symbol):
+        raise AssertionError("fetch_company_news must not be called when cache is fresh")
+
+    monkeypatch.setattr(finnhub_client, "fetch_company_news", fail)
+
+    test_client = _client_with_db(in_memory_sessionmaker)
+    try:
+        response = test_client.get("/api/news/aapl")
+
+        assert response.status_code == 200
+        assert response.json()["news"][0]["headline"] == "cached"
+    finally:
+        main.app.dependency_overrides.clear()
+
+
+def test_get_news_serves_stale_cache_on_provider_failure(monkeypatch, in_memory_sessionmaker):
+    cached = main.NewsResponse(
+        symbol="AAPL",
+        news=[main.NewsItem(headline="stale", source="Reuters", url="https://news/s", datetime="2024-08-02T12:00:00Z")],
+    ).model_dump()
+    seed = in_memory_sessionmaker()
+    try:
+        store.write_payload(seed, symbol="AAPL", source="finnhub", payload_type="news", data=cached)
+        # Backdate the row so it's older than NEWS_TTL (forces a refetch attempt).
+        row = store.read_payload(seed, "AAPL", "news")
+        row.as_of = datetime(2020, 1, 1, tzinfo=timezone.utc)
+        seed.commit()
+    finally:
+        seed.close()
+
+    # Provider fails (None) → the stale cache is served rather than an empty feed.
+    monkeypatch.setattr(finnhub_client, "fetch_company_news", lambda symbol: None)
+
+    test_client = _client_with_db(in_memory_sessionmaker)
+    try:
+        response = test_client.get("/api/news/aapl")
+
+        assert response.status_code == 200
+        assert response.json()["news"][0]["headline"] == "stale"
+    finally:
+        main.app.dependency_overrides.clear()
+
+
+def test_get_news_provider_failure_no_cache_returns_empty(monkeypatch, in_memory_sessionmaker):
+    monkeypatch.setattr(finnhub_client, "fetch_company_news", lambda symbol: None)
+
+    test_client = _client_with_db(in_memory_sessionmaker)
+    try:
+        response = test_client.get("/api/news/aapl")
+
+        assert response.status_code == 200  # never a 500
+        assert response.json() == {"symbol": "AAPL", "news": []}
+    finally:
+        main.app.dependency_overrides.clear()
+
+
+def test_get_news_quiet_symbol_returns_empty(monkeypatch, in_memory_sessionmaker):
+    # A successful fetch that finds no articles (quiet/unknown symbol) → 200 empty, not 404.
+    monkeypatch.setattr(finnhub_client, "fetch_company_news", lambda symbol: [])
+
+    test_client = _client_with_db(in_memory_sessionmaker)
+    try:
+        response = test_client.get("/api/news/zzzz")
+
+        assert response.status_code == 200
+        assert response.json() == {"symbol": "ZZZZ", "news": []}
     finally:
         main.app.dependency_overrides.clear()

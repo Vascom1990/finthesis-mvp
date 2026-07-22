@@ -33,6 +33,10 @@ vi.mock('@/features/filings/api', async importActual => ({
   getFilings: () => new Promise(() => {}),
   getFilingSentiment: () => new Promise(() => {}),
 }))
+vi.mock('@/features/news/api', async importActual => ({
+  ...(await importActual()),
+  getNews: () => new Promise(() => {}),
+}))
 
 describe('App', () => {
   it('renders the title and the ticker search input', () => {

@@ -14,7 +14,7 @@ import sentiment
 import store  # used below; importing also registers CachedPayload on Base.metadata
 from config import settings
 from db import Base, DbDep, engine
-from providers import normalize_ticker, sec_edgar, yfinance_client
+from providers import finnhub_client, normalize_ticker, sec_edgar, yfinance_client
 
 logger = logging.getLogger(__name__)
 
@@ -26,6 +26,11 @@ STATEMENTS_TTL = timedelta(hours=24)
 # Filings appear more often than statements (e.g. 8-Ks land any day), so the cached
 # list is refreshed more eagerly while still shielding EDGAR from per-request traffic.
 FILINGS_TTL = timedelta(hours=6)
+# Company news is time-sensitive but Finnhub's free tier is rate-limited, so cache each
+# symbol's feed briefly rather than hitting the provider on every request.
+NEWS_TTL = timedelta(minutes=30)
+# Max news items returned per response (the newest N of the fetched window).
+_NEWS_LIMIT = 20
 
 # EDGAR accession numbers look like 0000320193-24-000081 (10-2-6 digits). Validating the
 # shape rejects junk before it reaches the DB and keeps the sentiment cache key
@@ -196,6 +201,18 @@ class SentimentResponse(BaseModel):
     negative: int
     uncertainty: int
     total_words: int
+
+
+class NewsItem(BaseModel):
+    headline: str  # article title
+    source: str  # publisher, e.g. "Reuters"
+    url: str  # link to the original article
+    datetime: str  # publication time, ISO 8601 UTC (e.g. "2024-08-02T12:00:00Z")
+
+
+class NewsResponse(BaseModel):
+    symbol: str
+    news: list[NewsItem]  # newest-first; empty is a normal, non-error state
 
 
 @app.get("/api/price/{ticker}")
@@ -496,6 +513,54 @@ def get_filings(
         items = [item for item in items if _form_matches(item.form, wanted)]
 
     return FilingsResponse(symbol=full.symbol, cik=full.cik, filings=items[:_FILINGS_LIMIT])
+
+
+@app.get("/api/news/{symbol}")
+def get_news(symbol: str, db: DbDep) -> NewsResponse:
+    """Return a symbol's recent company news (headline, source, url, datetime), newest-first.
+
+    Cache-aside over the normalized store (`NEWS_TTL`); the newest `_NEWS_LIMIT` items are
+    returned. Unlike the EDGAR endpoints, news is global (not US-only), so an unknown or
+    quiet symbol is a normal empty result — `200 {news: []}`, never a 404. Best-effort: if the
+    provider fails or is unconfigured we serve a stale cache when we have one, otherwise an
+    empty feed — never a 500.
+    """
+    sym = normalize_ticker(symbol)
+
+    cached = store.read_payload(db, sym, "news")
+    if cached is not None and _cache_is_fresh(cached.as_of, NEWS_TTL):
+        rehydrated = _rehydrate(NewsResponse, cached, "news")
+        if rehydrated is not None:
+            return rehydrated
+
+    articles = finnhub_client.fetch_company_news(sym)
+    if articles is None:
+        # Provider unavailable/unconfigured. Serve a stale cache if we have a rehydratable
+        # one; otherwise an empty feed (best-effort, never a 500). A failure (None) never
+        # overwrites the cache — only a successful fetch does, so a blip can't wipe good news.
+        if cached is not None:
+            rehydrated = _rehydrate(NewsResponse, cached, "news")
+            if rehydrated is not None:
+                return rehydrated
+        return NewsResponse(symbol=sym, news=[])
+
+    response = NewsResponse(
+        symbol=sym,
+        news=[
+            NewsItem(
+                headline=a.headline,
+                source=a.source,
+                url=a.url,
+                # Aware-UTC datetime → ISO 8601 with a "Z" suffix (e.g. 2024-08-02T12:00:00Z).
+                datetime=a.published.isoformat().replace("+00:00", "Z"),
+            )
+            for a in articles[:_NEWS_LIMIT]
+        ],
+    )
+    store.write_payload(
+        db, symbol=sym, source="finnhub", payload_type="news", data=response.model_dump()
+    )
+    return response
 
 
 def _resolve_filing(db: Session, sym: str, cik: str, accession: str) -> dict | None:

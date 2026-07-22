@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "promote_threshold": 2,
+  "window_days": 45,
+  "quarantine_threshold": 2,
+  "next_id": 2,
+  "lessons": [
+    {
+      "id": "L-001",
+      "key": "spec_precision_gap::when a spec edge case names a specific failure mode e g timeout add a test double that raises that exact exception type not just a same branch stand in like an http error status",
+      "text": "When a spec edge case names a specific failure mode (e.g. timeout), add a test double that raises that exact exception type, not just a same-branch stand-in like an HTTP error status.",
+      "signal": "spec_precision_gap",
+      "scope": "backend/providers",
+      "status": "candidate",
+      "features": [
+        "company-news"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "spec.md P1 edge case: 'provider unreachable (timeout)' | backend/tests/test_finnhub_client.py:135-139 (backend/providers)"
+      ],
+      "created": "2026-07-22T22:23:18Z",
+      "last_seen": "2026-07-22T22:23:18Z"
+    }
+  ]
+}
