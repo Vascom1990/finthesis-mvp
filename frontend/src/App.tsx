@@ -4,12 +4,14 @@ import { useStatements } from '@/features/statements/useStatements';
 import { useDividends } from '@/features/dividends/useDividends';
 import { useFilings } from '@/features/filings/useFilings';
 import { useFilingSentiments } from '@/features/filings/useFilingSentiments';
+import { useNews } from '@/features/news/useNews';
 import TickerSearch from '@/features/search/TickerSearch';
 import PriceHistory from '@/features/prices/PriceHistory';
 import Overview from '@/features/overview/Overview';
 import Statements from '@/features/statements/Statements';
 import Dividends from '@/features/dividends/Dividends';
 import Filings from '@/features/filings/Filings';
+import News from '@/features/news/News';
 import type { Period } from '@/features/prices/api';
 
 // Ticker + range the app loads on first render; both are user-selectable.
@@ -39,6 +41,7 @@ function App() {
     scoringAll,
     remaining: sentimentRemaining,
   } = useFilingSentiments(filings?.symbol, filings);
+  const { news, loading: newsLoading, error: newsError } = useNews(ticker);
 
   return (
     <div className="bg-background text-foreground flex min-h-screen flex-col items-center px-4 py-8">
@@ -70,6 +73,8 @@ function App() {
         scoringAll={scoringAll}
         remainingCount={sentimentRemaining}
       />
+
+      <News news={news} loading={newsLoading} error={newsError} />
 
       <PriceHistory
         ticker={ticker}
