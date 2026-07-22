@@ -139,6 +139,18 @@ def test_http_error_returns_none(monkeypatch):
     assert finnhub_client.fetch_company_news("AAPL") is None
 
 
+def test_timeout_returns_none(monkeypatch):
+    # The spec's "provider unreachable (timeout)" edge case: best-effort → None, never raises.
+    _with_key(monkeypatch)
+
+    def timeout(*args, **kwargs):
+        raise requests.exceptions.Timeout("slow")
+
+    monkeypatch.setattr(finnhub_client.requests, "get", timeout)
+
+    assert finnhub_client.fetch_company_news("AAPL") is None
+
+
 def test_non_list_payload_returns_none(monkeypatch):
     _with_key(monkeypatch)
     _stub_get(monkeypatch, {"error": "rate limited"})
