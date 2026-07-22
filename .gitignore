@@ -14,8 +14,11 @@ dist/
 downloads/
 eggs/
 .eggs/
-lib/
-lib64/
+# Anchored to the repo root: unanchored, these match *any* directory named lib at any
+# depth, which silently swallowed frontend/src/lib/ (http.ts, utils.ts). They exist for
+# Python build artefacts at the top level; a venv's lib/ is already covered by venv/.
+/lib/
+/lib64/
 parts/
 sdist/
 var/
@@ -225,3 +228,12 @@ frontend/node_modules/
 dist/
 frontend/dist/
 .DS_Store
+
+# -----------------------------
+# Claude Code
+# -----------------------------
+# Git worktrees created by Claude Code sessions. These are working copies of the
+# repo checked out inside it — the commits live on their own branches, so tracking
+# the directories would vendor a second copy of the tree. Skills and settings under
+# .claude/ are deliberately *not* ignored: those are shared project config.
+.claude/worktrees/

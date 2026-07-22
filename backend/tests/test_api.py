@@ -34,7 +34,16 @@ def test_get_history_returns_points(client, monkeypatch):
     monkeypatch.setattr(
         yfinance_client,
         "fetch_price_history",
-        lambda ticker, period: [(date(2026, 1, 2), 150.0)],
+        lambda ticker, period: [
+            yfinance_client.PricePoint(
+                day=date(2026, 1, 2),
+                open=148.0,
+                high=152.5,
+                low=147.5,
+                close=150.0,
+                volume=1_000_000.0,
+            )
+        ],
     )
 
     response = client.get("/api/history/aapl", params={"period": "1M"})
@@ -43,7 +52,18 @@ def test_get_history_returns_points(client, monkeypatch):
     body = response.json()
     assert body["ticker"] == "AAPL"  # normalized to upper-case
     assert body["period"] == "1M"
-    assert body["history"] == [{"time": "2026-01-02", "value": 150.0}]
+    assert body["history"] == [
+        {
+            "time": "2026-01-02",
+            # `value` mirrors `close` so single-series charts need no OHLC handling.
+            "value": 150.0,
+            "open": 148.0,
+            "high": 152.5,
+            "low": 147.5,
+            "close": 150.0,
+            "volume": 1_000_000.0,
+        }
+    ]
 
 
 def test_get_history_rejects_unknown_period(client):

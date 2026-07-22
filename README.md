@@ -3,7 +3,7 @@
 MVP of a financial app. It has two parts:
 
 - **backend/** — a [FastAPI](https://fastapi.tiangolo.com/) API (Python) that fetches stock prices with `yfinance` and stores them in a Postgres database ([Neon](https://neon.tech/)).
-- **frontend/** — a [React](https://react.dev/) + [Vite](https://vite.dev/) single-page app that charts the price using `lightweight-charts`.
+- **frontend/** — a [React](https://react.dev/) + [Vite](https://vite.dev/) single-page app written in TypeScript, built with [shadcn/ui](https://ui.shadcn.com) + Tailwind CSS and charting prices with `recharts`.
 
 ---
 

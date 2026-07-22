@@ -97,8 +97,16 @@ class SnapshotResponse(BaseModel):
 
 
 class HistoryPoint(BaseModel):
+    """One candle. `value` mirrors `close` so line/area charts can plot a single series
+    without knowing about OHLC."""
+
     time: str
     value: float
+    open: float
+    high: float
+    low: float
+    close: float
+    volume: float
 
 
 class HistoryResponse(BaseModel):
@@ -228,10 +236,10 @@ def get_history(
         Query(description="Chart range: 1D, 1W, 1M, 6M, 1Y, YTD, or MAX."),
     ] = Period.ONE_MONTH,
 ) -> HistoryResponse:
-    """Return the price history for a ticker as a list of {time, value} points.
+    """Return the price history for a ticker as a list of OHLC candles.
 
-    `time` is an ISO date string (YYYY-MM-DD) and `value` is the closing price,
-    ready to feed straight into lightweight-charts.
+    `time` is an ISO date string (YYYY-MM-DD); `value` repeats `close` so a line or
+    area chart can plot the series without unpacking the candle.
     """
     symbol = normalize_ticker(ticker)
     points = yfinance_client.fetch_price_history(symbol, period.value)
@@ -244,7 +252,18 @@ def get_history(
     return HistoryResponse(
         ticker=symbol,
         period=period.value,
-        history=[HistoryPoint(time=d.isoformat(), value=v) for d, v in points],
+        history=[
+            HistoryPoint(
+                time=p.day.isoformat(),
+                value=p.close,
+                open=p.open,
+                high=p.high,
+                low=p.low,
+                close=p.close,
+                volume=p.volume,
+            )
+            for p in points
+        ],
     )
 
 
