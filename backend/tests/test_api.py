@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 import main
 import store
+from config import settings
 from db import get_db
 from providers import finnhub_client, sec_edgar, yfinance_client
 
@@ -879,12 +880,15 @@ def test_get_news_quiet_symbol_returns_empty(monkeypatch, in_memory_sessionmaker
 # directly, so these touch no route handler, provider, or database.
 
 def test_cors_allows_the_configured_origin(client):
+    # Derive the origin from settings (not a hardcoded literal) so the guard holds for any
+    # CORS_ORIGINS a dev/CI has set, not just the localhost default.
+    configured = settings.cors_origins[0]
     response = client.options(
         "/api/overview/aapl",
-        headers={"Origin": "http://localhost:5173", "Access-Control-Request-Method": "GET"},
+        headers={"Origin": configured, "Access-Control-Request-Method": "GET"},
     )
-    # The configured dev origin (config default) is echoed back so the browser allows it.
-    assert response.headers.get("access-control-allow-origin") == "http://localhost:5173"
+    # A configured origin is echoed back so the browser allows it.
+    assert response.headers.get("access-control-allow-origin") == configured
 
 
 def test_cors_rejects_an_unconfigured_origin(client):
