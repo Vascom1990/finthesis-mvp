@@ -98,6 +98,24 @@ def test_skips_malformed_items(monkeypatch):
     assert [a.headline for a in articles] == ["good"]
 
 
+def test_skips_non_http_url(monkeypatch):
+    # Defense-in-depth: a non-http(s) url (e.g. a javascript: link) must never reach the
+    # frontend as an href, so such items are dropped during normalization.
+    _with_key(monkeypatch)
+    _stub_get(
+        monkeypatch,
+        [
+            _item(headline="hostile", url="javascript:alert(1)", ts=2000),
+            _item(headline="also bad", url="data:text/html,<script>", ts=1500),
+            _item(headline="ok", url="https://news/ok", ts=1000),
+        ],
+    )
+
+    articles = finnhub_client.fetch_company_news("AAPL")
+
+    assert [a.headline for a in articles] == ["ok"]
+
+
 def test_dedupes_by_url_keeping_newest(monkeypatch):
     _with_key(monkeypatch)
     _stub_get(

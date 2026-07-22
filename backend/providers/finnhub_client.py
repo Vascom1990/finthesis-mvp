@@ -97,8 +97,10 @@ def _normalize(raw: list) -> list[NewsArticle]:
 def _to_article(item: object) -> NewsArticle | None:
     """Convert one Finnhub item to a NewsArticle, or None if it's malformed.
 
-    Requires a headline, a url, and a numeric unix timestamp. `bool` is rejected as a
-    timestamp (it's an `int` subclass but never a real epoch value).
+    Requires a headline, an http(s) url, and a numeric unix timestamp. `bool` is rejected as
+    a timestamp (it's an `int` subclass but never a real epoch value). The url scheme is
+    checked here so a hostile/malformed value (e.g. a `javascript:` link) can never reach the
+    frontend as an href — defense-in-depth alongside the link's `rel="noopener noreferrer"`.
     """
     if not isinstance(item, dict):
         return None
@@ -106,8 +108,9 @@ def _to_article(item: object) -> NewsArticle | None:
     source = item.get("source")
     url = item.get("url")
     ts = item.get("datetime")
+    url_ok = isinstance(url, str) and url.startswith(("http://", "https://"))
     ts_ok = isinstance(ts, (int, float)) and not isinstance(ts, bool)
-    if not headline or not url or not ts_ok:
+    if not headline or not url_ok or not ts_ok:
         return None
     try:
         published = datetime.fromtimestamp(ts, tz=timezone.utc)
