@@ -50,7 +50,9 @@ function PriceHistory({
               <span className="text-muted-foreground text-sm">Loading {ticker} history…</span>
             )}
           </p>
-          <div className="h-100 w-full">
+          {/* Reserves the chart's height but doesn't cap it: the stacked chart type is
+              taller than a single pane, and a fixed height would clip it. */}
+          <div className="min-h-100 w-full">
             {history && !loading && (
               <Suspense fallback={<div className="h-100 w-full" aria-hidden="true" />}>
                 <PriceChart history={history} />

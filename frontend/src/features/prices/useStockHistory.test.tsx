@@ -3,6 +3,7 @@ import { renderHook, act, waitFor } from '@testing-library/react'
 import { useStockHistory } from './useStockHistory'
 import { getHistory } from './api'
 import type { HistoryPoint } from './api'
+import { makeCandle } from './fixtures'
 
 vi.mock('./api', async importActual => ({
   ...(await importActual()),
@@ -12,8 +13,8 @@ vi.mock('./api', async importActual => ({
 const mockGetHistory = vi.mocked(getHistory)
 
 const points: HistoryPoint[] = [
-  { time: '2024-01-01', value: 180 },
-  { time: '2024-01-02', value: 182 },
+  makeCandle('2024-01-01', 180),
+  makeCandle('2024-01-02', 182),
 ]
 
 beforeEach(() => {

@@ -5,10 +5,19 @@ import { API_URL, NoDataError } from '@/lib/http';
 export const PERIODS = ['1D', '1W', '1M', '6M', '1Y', 'YTD', 'MAX'] as const;
 export type Period = (typeof PERIODS)[number];
 
-/** One point on the price chart. `time` is an ISO date, used as the x-axis category. */
+/**
+ * One candle on the price chart. `time` is an ISO date, used as the x-axis category.
+ * `value` repeats `close` so a single-series (line/area) chart can plot the history
+ * without unpacking the candle.
+ */
 export interface HistoryPoint {
   time: string;
   value: number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
 }
 
 /**

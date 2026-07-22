@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import PriceHistory from './PriceHistory'
 import type { HistoryPoint } from './api'
+import { makeCandle } from './fixtures'
 
 // PriceChart is lazy-loaded (Recharts is code-split); stub it so these tests assert the
 // section's own structure rather than waiting on a dynamic import.
@@ -12,8 +13,8 @@ vi.mock('./PriceChart', () => ({
 }))
 
 const history: HistoryPoint[] = [
-  { time: '2024-01-01', value: 180 },
-  { time: '2024-01-02', value: 183.5 },
+  makeCandle('2024-01-01', 180),
+  makeCandle('2024-01-02', 183.5),
 ]
 
 function renderSection(overrides: Partial<React.ComponentProps<typeof PriceHistory>> = {}) {
@@ -62,8 +63,9 @@ describe('PriceHistory', () => {
     expect(screen.getByText(/loading aapl history/i)).toBeInTheDocument()
     expect(screen.queryByTestId('price-chart')).not.toBeInTheDocument()
     // The chart's box stays in the document at its full height: if it collapsed, the
-    // page would shrink and the browser would clamp the scroll position upward.
-    expect(container.querySelector('.h-100')).not.toBeNull()
+    // page would shrink and the browser would clamp the scroll position upward. It's a
+    // minimum rather than a fixed height so the taller stacked chart type isn't clipped.
+    expect(container.querySelector('.min-h-100')).not.toBeNull()
   })
 
   it('prefers the loading caption over a stale error', () => {
