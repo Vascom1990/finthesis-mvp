@@ -167,11 +167,13 @@ T26 → T27 → T28 → T29 → T30
 **Requirement**: CORE-01, CORE-02
 **Tools**: MCP: `context7`. Skill: NONE
 **Done when**:
-- [ ] Concurrent writes to same key → one row, last-write-wins
-- [ ] Miss → absent sentinel; hit → full row with UTC `as_of`
-- [ ] Test count: ≥5 tests pass (ports `test_store` cases)
+- [x] Concurrent writes to same key → one row, last-write-wins
+- [x] Miss → absent sentinel; hit → full row with UTC `as_of`
+- [x] Test count: ≥5 tests pass (ports `test_store` cases)
 
 **Tests**: unit · **Gate**: quick
+
+**Status**: ✅ Complete — 6 tests pass
 
 ---
 
