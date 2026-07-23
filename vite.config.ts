@@ -39,6 +39,9 @@ export default defineConfig({
     },
     // Vitest's default glob would also match the Playwright specs in e2e/, which need a
     // real browser. Keep the unit suite to src; `npm run test:e2e` runs the rest.
+    // (Nitro's serverDir scans server/ recursively for plugin files, so tests for
+    // server/plugins/*.ts live under src/server/ instead and import the plugin by
+    // relative path — keeping server/ import-free of anything but real plugins.)
     include: ['src/**/*.{test,spec}.{ts,tsx}'],
   },
 })
