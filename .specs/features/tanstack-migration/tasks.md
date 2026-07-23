@@ -493,10 +493,12 @@ T26 → T27 → T28 → T29 → T30
 **Requirement**: FE-05
 **Tools**: Skill: NONE
 **Done when**:
-- [ ] `npm test` green across frontend + server suites (no silent deletions)
-- [ ] Test count: ≥ current frontend suite total
+- [x] `npm test` green across frontend + server suites (no silent deletions)
+- [x] Test count: ≥ current frontend suite total
 
 **Tests**: unit · **Gate**: quick
+
+**Status**: ✅ Complete — 287 tests pass (48 files). Vitest config + `src/test/setup.ts` were already ported in T21 of necessity; T24's remaining gap was `frontend/src/App.test.tsx`'s dashboard smoke test, which hadn't moved with `App.tsx` → `src/routes/index.tsx` (T22). Ported it as `src/routes/index.test.tsx` (exporting `Home` from the route file so it can render without the router). Frontend-origin test count: 140 ported == 140 original (`grep -c` over `frontend/src/**/*.test.{ts,tsx}` vs the moved+ported set) — no silent deletions.
 
 ---
 

@@ -27,7 +27,9 @@ export const Route = createFileRoute('/')({
 
 // Composes the page: owns the selected ticker and hands it to each feature. Every
 // section renders its own loading and error states, so there is none of that here.
-function Home() {
+// Exported (not just the default `Route.component`) so it can be rendered directly in
+// tests without going through the router.
+export function Home() {
   const { ticker, period, history, loading, error, load, selectPeriod } = useStockHistory(
     DEFAULT_PERIOD,
     DEFAULT_TICKER,
