@@ -24,9 +24,11 @@ export default defineConfig({
     },
   },
   test: {
-    // Phase 0 suites are server-side (config/store/sentiment); jsdom + Testing Library
-    // setup is reintroduced when the frontend moves into src/ (see tasks.md T24).
-    environment: 'node',
+    // jsdom + Testing Library so the moved frontend component/hook suites (tasks.md
+    // T21/T24) run alongside the server-side suites (config/store/sentiment/routes),
+    // which don't touch the DOM and are unaffected by the environment choice.
+    environment: 'jsdom',
+    setupFiles: './src/test/setup.ts',
     css: false,
     env: {
       // A dummy DATABASE_URL so importing src/server/config.ts's `settings` singleton

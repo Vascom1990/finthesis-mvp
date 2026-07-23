@@ -442,10 +442,12 @@ T26 → T27 → T28 → T29 → T30
 **Requirement**: FE-01, FE-02, FE-04
 **Tools**: Skill: `vercel-react-best-practices`
 **Done when**:
-- [ ] All 7 feature folders present; imports resolve; http base is same-origin; palette/Tailwind/shadcn unchanged
-- [ ] `npm run typecheck` clean
+- [x] All 7 feature folders present; imports resolve; http base is same-origin; palette/Tailwind/shadcn unchanged
+- [x] `npm run typecheck` clean
 
 **Tests**: none here (tests ported in T24) · **Gate**: build
+
+**Status**: ✅ Complete — typecheck/lint/build all clean. SPEC_DEVIATION: flipped `vite.config.ts`'s `test.environment` to `jsdom` + wired `setupFiles` in this task rather than deferring purely to T24, since the moved `*.test.tsx` files are picked up by the existing test glob immediately and the "build" gate (which runs `npm test`) cannot pass under the `node` environment scaffolded at Phase 0. All 286 tests (server + newly-moved frontend suites) pass under jsdom. T24 verifies the ported-suite count/parity and any remaining vitest-config details.
 
 ---
 
