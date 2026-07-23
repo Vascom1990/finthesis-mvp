@@ -4,7 +4,7 @@
 // `test_fetch_price_history_maps_app_period_to_yfinance` case) since `yahoo-finance2`'s
 // `chart()` takes an explicit `period1` start date rather than a named period.
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { _internal, fetchLatestPrice, fetchPriceHistory } from './yahooFinance'
+import { _internal, fetchDividends, fetchLatestPrice, fetchOverview, fetchPriceHistory, searchSymbols } from './yahooFinance'
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -113,5 +113,126 @@ describe('fetchPriceHistory (ports test_yfinance_client.py)', () => {
     vi.spyOn(_internal.client, 'chart').mockResolvedValue({ quotes: [] } as never)
 
     await expect(fetchPriceHistory('AAPL', '1M')).resolves.toEqual([])
+  })
+})
+
+describe('searchSymbols (ports test_yfinance_client.py)', () => {
+  it('maps quotes and filters out entries with no symbol', async () => {
+    vi.spyOn(_internal.client, 'search').mockResolvedValue({
+      quotes: [
+        { symbol: 'GOOG', shortname: 'Alphabet Inc.', exchange: 'NMS', quoteType: 'EQUITY' },
+        { longname: 'No Symbol Co.' }, // dropped: no symbol
+        { symbol: 'GOOGL', longname: 'Alphabet Inc. Class A', exchange: 'NMS', quoteType: 'EQUITY' },
+      ],
+    } as never)
+
+    const matches = await searchSymbols('google')
+
+    expect(matches.map((m) => m.symbol)).toEqual(['GOOG', 'GOOGL']) // entry without a symbol dropped
+    expect(matches[0].name).toBe('Alphabet Inc.')
+    expect(matches[0].exchange).toBe('NMS')
+    expect(matches[0].type).toBe('EQUITY')
+    // Falls back to longname when shortname is absent.
+    expect(matches[1].name).toBe('Alphabet Inc. Class A')
+  })
+
+  it('skips the provider for a blank query', async () => {
+    const spy = vi.spyOn(_internal.client, 'search').mockResolvedValue({ quotes: [] } as never)
+
+    await expect(searchSymbols('   ')).resolves.toEqual([])
+    expect(spy).not.toHaveBeenCalled()
+  })
+
+  it('is best-effort: a provider error degrades to [], never throws', async () => {
+    vi.spyOn(_internal.client, 'search').mockRejectedValue(new Error('yahoo down'))
+
+    await expect(searchSymbols('google')).resolves.toEqual([])
+  })
+})
+
+describe('fetchOverview (ports test_yfinance_client.py)', () => {
+  it('maps the quote and asset-profile sector', async () => {
+    vi.spyOn(_internal.client, 'quote').mockResolvedValue({
+      longName: 'Apple Inc.',
+      fullExchangeName: 'NasdaqGS',
+      currency: 'USD',
+      regularMarketPrice: 150.0,
+      regularMarketPreviousClose: 148.0,
+      dayLow: 147.0,
+      dayHigh: 151.0,
+    } as never)
+    vi.spyOn(_internal.client, 'quoteSummary').mockResolvedValue({
+      assetProfile: { sector: 'Technology' },
+    } as never)
+
+    const overview = await fetchOverview('AAPL')
+
+    expect(overview).not.toBeNull()
+    expect(overview!.name).toBe('Apple Inc.')
+    expect(overview!.exchange).toBe('NasdaqGS')
+    expect(overview!.sector).toBe('Technology')
+    expect(overview!.currency).toBe('USD')
+    expect(overview!.price).toBe(150.0)
+    expect(overview!.change).toBe(2.0)
+    expect(overview!.changePercent).toBeCloseTo((2.0 / 148.0) * 100, 6)
+    expect(overview!.dayLow).toBe(147.0)
+    expect(overview!.dayHigh).toBe(151.0)
+  })
+
+  it('returns null for an unknown symbol (no usable price)', async () => {
+    vi.spyOn(_internal.client, 'quote').mockResolvedValue({} as never)
+
+    await expect(fetchOverview('NOPE')).resolves.toBeNull()
+  })
+
+  it('is best-effort: a provider error degrades to null, never throws', async () => {
+    vi.spyOn(_internal.client, 'quote').mockRejectedValue(new Error('yahoo down'))
+
+    await expect(fetchOverview('AAPL')).resolves.toBeNull()
+  })
+
+  it('still returns an overview (sector: null) when the sector lookup fails', async () => {
+    vi.spyOn(_internal.client, 'quote').mockResolvedValue({
+      longName: 'Apple Inc.',
+      regularMarketPrice: 150.0,
+    } as never)
+    vi.spyOn(_internal.client, 'quoteSummary').mockRejectedValue(new Error('yahoo down'))
+
+    const overview = await fetchOverview('AAPL')
+
+    expect(overview).not.toBeNull()
+    expect(overview!.sector).toBeNull()
+    expect(overview!.price).toBe(150.0)
+  })
+})
+
+describe('fetchDividends (ports test_yfinance_client.py)', () => {
+  it('maps dividend events oldest-first', async () => {
+    vi.spyOn(_internal.client, 'chart').mockResolvedValue({
+      quotes: [],
+      events: {
+        dividends: [
+          { date: new Date('2023-05-12T00:00:00.000Z'), amount: 0.24 },
+          { date: new Date('2023-02-10T00:00:00.000Z'), amount: 0.23 },
+        ],
+      },
+    } as never)
+
+    await expect(fetchDividends('AAPL')).resolves.toEqual([
+      { exDate: '2023-02-10', amount: 0.23 },
+      { exDate: '2023-05-12', amount: 0.24 },
+    ])
+  })
+
+  it('returns [] when there are no dividend events', async () => {
+    vi.spyOn(_internal.client, 'chart').mockResolvedValue({ quotes: [] } as never)
+
+    await expect(fetchDividends('GOOG')).resolves.toEqual([])
+  })
+
+  it('is best-effort: a provider error degrades to [], never throws', async () => {
+    vi.spyOn(_internal.client, 'chart').mockRejectedValue(new Error('yahoo down'))
+
+    await expect(fetchDividends('AAPL')).resolves.toEqual([])
   })
 })

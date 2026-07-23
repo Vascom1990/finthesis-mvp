@@ -25,6 +25,23 @@ export interface PricePoint {
   volume: number
 }
 
+export interface Overview {
+  name: string | null
+  exchange: string | null
+  sector: string | null
+  currency: string | null
+  price: number
+  change: number | null
+  changePercent: number | null
+  dayLow: number | null
+  dayHigh: number | null
+}
+
+export interface DividendEvent {
+  exDate: string // ISO date (YYYY-MM-DD)
+  amount: number
+}
+
 // The single client instance this module calls through, held on a mutable object so
 // tests can replace its methods (mirrors the secEdgar provider's `_internal` convention
 // — an ESM `export function` binding can't be reassigned by a spy from outside the
@@ -129,4 +146,115 @@ export async function fetchPriceHistory(ticker: string, period: string): Promise
     })
   }
   return candles
+}
+
+/**
+ * Return symbol suggestions for a free-text query (company name or partial ticker).
+ *
+ * Empty/blank queries return an empty list without calling the provider. Only quotes
+ * that carry a symbol (i.e. Yahoo Finance instruments, not Crunchbase entries) are kept.
+ */
+export async function searchSymbols(query: string, limit = 7): Promise<SymbolMatch[]> {
+  const trimmed = query.trim()
+  if (!trimmed) return []
+
+  let quotes: Array<Record<string, unknown>>
+  try {
+    const result = await _internal.client.search(trimmed, { quotesCount: limit })
+    quotes = result.quotes
+  } catch {
+    return []
+  }
+
+  const matches: SymbolMatch[] = []
+  for (const quote of quotes) {
+    const symbol = quote.symbol
+    if (typeof symbol !== 'string' || !symbol) continue
+    matches.push({
+      symbol,
+      name: (quote.shortname as string | undefined) || (quote.longname as string | undefined) || '',
+      exchange: (quote.exchange as string | undefined) || '',
+      type: (quote.quoteType as string | undefined) || '',
+    })
+  }
+  return matches
+}
+
+/**
+ * Return a normalized quote + profile for `ticker`, or `null` if unknown/unavailable.
+ *
+ * Best-effort: any provider failure returns `null` (the caller turns that into a clean
+ * 404 rather than a 500). The sector lookup (a separate `quoteSummary` call) is itself
+ * best-effort within a successful overview — a sector-fetch failure still yields an
+ * overview with `sector: null` rather than failing the whole call.
+ */
+export async function fetchOverview(ticker: string): Promise<Overview | null> {
+  let quote: Awaited<ReturnType<typeof _internal.client.quote>>
+  try {
+    quote = await _internal.client.quote(ticker)
+  } catch {
+    return null
+  }
+  if (!quote) return null
+
+  const price = maybeNumber(quote.regularMarketPrice) ?? maybeNumber(quote.regularMarketPreviousClose)
+  if (price === null) {
+    // No usable quote — treat as an unknown symbol.
+    return null
+  }
+
+  const previousClose = maybeNumber(quote.regularMarketPreviousClose)
+  let change: number | null = null
+  let changePercent: number | null = null
+  if (previousClose) {
+    change = price - previousClose
+    changePercent = (change / previousClose) * 100
+  }
+
+  let sector: string | null = null
+  try {
+    const summary = await _internal.client.quoteSummary(ticker, { modules: ['assetProfile'] })
+    sector = summary.assetProfile?.sector ?? null
+  } catch {
+    // Best-effort: sector is a nice-to-have; leave it null rather than failing the overview.
+  }
+
+  return {
+    name: quote.longName || quote.shortName || null,
+    exchange: quote.fullExchangeName || quote.exchange || null,
+    sector,
+    currency: quote.currency ?? null,
+    price,
+    change,
+    changePercent,
+    dayLow: maybeNumber(quote.dayLow) ?? maybeNumber(quote.regularMarketDayLow),
+    dayHigh: maybeNumber(quote.dayHigh) ?? maybeNumber(quote.regularMarketDayHigh),
+  }
+}
+
+/**
+ * Return ex-dividend events oldest-first, or `[]` if none/unavailable.
+ *
+ * An empty list is ambiguous on purpose: it covers both an unknown ticker and a valid
+ * company that simply pays no dividends. The caller treats "no dividends" as a normal
+ * (non-error) result rather than a 404. Best-effort like the rest of this module: any
+ * provider failure degrades to an empty list.
+ */
+export async function fetchDividends(ticker: string): Promise<DividendEvent[]> {
+  let dividends: Array<{ date: Date; amount: number }> | undefined
+  try {
+    const result = await _internal.client.chart(ticker, {
+      period1: new Date('1970-01-01T00:00:00.000Z'),
+      interval: '1d',
+      events: 'div',
+    })
+    dividends = result.events?.dividends
+  } catch {
+    return []
+  }
+  if (!dividends || dividends.length === 0) return []
+
+  return [...dividends]
+    .sort((a, b) => a.date.getTime() - b.date.getTime())
+    .map((d) => ({ exDate: d.date.toISOString().slice(0, 10), amount: d.amount }))
 }
