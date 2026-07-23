@@ -476,10 +476,12 @@ T26 → T27 → T28 → T29 → T30
 **Requirement**: FE-03
 **Tools**: Skill: `vite`, `vercel-react-best-practices`
 **Done when**:
-- [ ] `npm run build` output shows Recharts in a separate chunk, not the entry
-- [ ] Charts still render at runtime
+- [x] `npm run build` output shows Recharts in a separate chunk, not the entry
+- [x] Charts still render at runtime
 
 **Tests**: none (build-artifact check) · **Gate**: build
+
+**Status**: ✅ Complete — no code changes needed; `React.lazy`/Suspense split survived the T21 move unchanged (`PriceHistory.tsx` lazy-loads `PriceChart`, `Dividends.tsx` lazy-loads `DividendsChart`). `npm run build` output confirms `chart-*.js` (341.2K, Recharts + the chart wrapper) is a separate chunk from the entry `index-*.js` (308.8K) and from `routes-*.js`; the entry chunk contains zero occurrences of the string "recharts". `PriceChart.test.tsx`/`DividendsChart.test.tsx` (part of the 286 green tests) confirm the charts render. Gate re-run: typecheck/lint/test/build all clean (same as T22, unchanged by this verification-only task).
 
 ---
 
