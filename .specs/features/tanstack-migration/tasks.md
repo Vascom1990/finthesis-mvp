@@ -408,10 +408,12 @@ T26 → T27 → T28 → T29 → T30
 **Requirement**: API-09, NEWS-03
 **Tools**: Skill: `fastapi`
 **Done when**:
-- [ ] TTL/cap/empty/stale behaviors covered; sentinel doesn't overwrite cache
-- [ ] Test count: ports news-route cases
+- [x] TTL/cap/empty/stale behaviors covered; sentinel doesn't overwrite cache
+- [x] Test count: ports news-route cases
 
 **Tests**: integration · **Gate**: full
+
+**Status**: ✅ Complete — 6 route tests pass (127 total suite). Same e2e-gate SPEC_DEVIATION as T17/T18 — deferred to T25.
 
 ---
 
