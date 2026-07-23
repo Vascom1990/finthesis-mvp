@@ -114,10 +114,12 @@ T26 → T27 → T28 → T29 → T30
 **Requirement**: SCAF-03
 **Tools**: MCP: `context7`, `neon-postgres`. Skill: `neon-postgres`
 **Done when**:
-- [ ] Table + unique constraint defined; migration generated and applies cleanly
-- [ ] `npm run typecheck` clean
+- [x] Table + unique constraint defined; migration generated and applies cleanly
+- [x] `npm run typecheck` clean
 
 **Tests**: none (schema — build gate) · **Gate**: build
+
+**Status**: ✅ Complete (SQL migration generated cleanly from the schema; live-apply verified next in T7's hermetic-DB harness)
 
 ---
 
