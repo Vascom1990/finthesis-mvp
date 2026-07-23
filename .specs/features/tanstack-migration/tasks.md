@@ -391,10 +391,12 @@ T26 → T27 → T28 → T29 → T30
 **Requirement**: API-07, API-08, API-10, API-11
 **Tools**: Skill: `fastapi`, `api-design-principles`
 **Done when**:
-- [ ] Cache-aside + stale-on-failure preserved; forms filter + 50-cap; every sentiment status-code branch covered
-- [ ] Test count: ports EDGAR-route `test_api` cases
+- [x] Cache-aside + stale-on-failure preserved; forms filter + 50-cap; every sentiment status-code branch covered
+- [x] Test count: ports EDGAR-route `test_api` cases
 
 **Tests**: integration · **Gate**: full
+
+**Status**: ✅ Complete — 18 route tests pass (121 total suite). Shared `_edgar_cached`/`_resolve_filing` flow ported as `src/server/edgarCache.ts`. Same e2e-gate SPEC_DEVIATION as T17 (see T17 status note) — deferred to T25.
 
 ---
 
