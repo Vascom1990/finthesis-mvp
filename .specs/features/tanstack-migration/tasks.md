@@ -119,7 +119,7 @@ T26 → T27 → T28 → T29 → T30
 
 **Tests**: none (schema — build gate) · **Gate**: build
 
-**Status**: ✅ Complete (SQL migration generated cleanly from the schema; live-apply verified next in T7's hermetic-DB harness)
+**Status**: ✅ Complete (SQL migration generated cleanly; live-apply now confirmed via T7's pglite harness)
 
 ---
 
@@ -131,11 +131,13 @@ T26 → T27 → T28 → T29 → T30
 **Requirement**: EDGAR-01, CORE-03 (data), Assumptions "DB parity in tests"
 **Tools**: MCP: `context7`. Skill: NONE
 **Done when**:
-- [ ] LM lists + EDGAR fixtures present, byte-identical to Python source
-- [ ] A trivial Drizzle read/write test passes against the hermetic DB
-- [ ] Test-DB mechanism decision recorded in design.md §3.7 / STATE.md
+- [x] LM lists + EDGAR fixtures present, byte-identical to Python source
+- [x] A trivial Drizzle read/write test passes against the hermetic DB
+- [x] Test-DB mechanism decision recorded in design.md §3.7 / STATE.md
 
 **Tests**: unit (harness smoke) · **Gate**: quick
+
+**Status**: ✅ Complete — pglite chosen (AD-015); 3 harness tests pass
 
 ---
 

@@ -93,10 +93,17 @@ as the live parity reference. `backend/` is deleted last (Phase 4), after the pa
 6. **Charts stay lazy.** Keep `React.lazy` + Suspense exactly as today (CLAUDE.md convention) so Recharts
    stays out of the initial chunk; TanStack Router route-level splitting is available but not required.
 
-7. **Hermetic test DB [OPEN — resolve Phase 0].** Options: (a) `pglite` (in-process Postgres WASM, real
-   Drizzle-pg dialect, closest parity), (b) testcontainers-postgres (real PG, heavier/CI-dependent),
-   (c) sqlite dialect (lightest, but dialect drift risk on `onConflict`/jsonb). **Leaning `pglite`** —
-   real Postgres semantics without a container, matching how pytest stays hermetic today. Confirm at Phase 0.
+7. **Hermetic test DB — RESOLVED at Phase 0 (T7): `pglite`.** Chosen over testcontainers (heavier,
+   CI-dependent, slower per-test) and a sqlite dialect (real dialect-drift risk on `onConflict` +
+   `jsonb`, the two things this schema leans on hardest). `@electric-sql/pglite` + `drizzle-orm/pglite`
+   gives a fresh in-process Postgres-compatible database per test via `createTestDb()`
+   (`src/test/db.ts`), with the **real generated migration** (`drizzle/*.sql`, from T2) applied via
+   `drizzle-orm/pglite/migrator`'s `migrate()` — so the hermetic suite exercises the actual SQL
+   production runs, not a hand-rolled equivalent. Verified empirically: insert/select round-trips,
+   the named unique constraint (`uq_symbol_payload_type`) rejects a duplicate `(symbol,
+   payload_type)` insert, and two `createTestDb()` calls are fully isolated from each other — see
+   `src/test/db.test.ts`. No blocking issues; this also confirms T2's "migration applies cleanly"
+   criterion (deferred to T7 since T2 alone has nothing to apply it against).
 
 ## 4. Knowledge Verification Chain notes
 
