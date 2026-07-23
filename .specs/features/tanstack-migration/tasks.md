@@ -149,11 +149,13 @@ T26 → T27 → T28 → T29 → T30
 **Requirement**: CORE-04, SCAF-04
 **Tools**: Skill: NONE
 **Done when**:
-- [ ] All settings exposed with matching defaults (`TRACKED_TICKERS=AAPL`, interval 60, ingest off)
-- [ ] Missing `DATABASE_URL` throws; bad interval throws
-- [ ] Test count: ≥6 tests pass
+- [x] All settings exposed with matching defaults (`TRACKED_TICKERS=AAPL`, interval 60, ingest off)
+- [x] Missing `DATABASE_URL` throws; bad interval throws
+- [x] Test count: ≥6 tests pass
 
 **Tests**: unit · **Gate**: quick
+
+**Status**: ✅ Complete — 16 tests pass
 
 ---
 
