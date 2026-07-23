@@ -202,10 +202,12 @@ T26 → T27 → T28 → T29 → T30
 **Requirement**: SCAF-05
 **Tools**: Skill: NONE
 **Done when**:
-- [ ] CI runs typecheck + lint + `npm test` + build and fails on any red
-- [ ] Green on the scaffold
+- [x] CI runs typecheck + lint + `npm test` + build and fails on any red
+- [x] Green on the scaffold
 
 **Tests**: none (CI config) · **Gate**: build
+
+**Status**: ✅ Complete — Phase 0 wrap-up gate green (25 tests, typecheck/lint/build all pass)
 
 ---
 
