@@ -616,6 +616,39 @@ per its own wording — no spec edit needed either.
 
 **Tests**: full-suite · **Gate**: build
 
+**Status**: ⚠️ BLOCKED — this sandbox has no reachable `DATABASE_URL`/live Postgres and only intermittent
+live upstream access (Yahoo returned `HTTP 429` on a bare connectivity probe), the same environment gap
+already documented as a caveat under T27. Results this run:
+
+- `npm run typecheck` — **PASS** (clean).
+- `npm run lint` — **PASS** (no issues).
+- `npm test` (Vitest) — **PASS** — 287/287 tests, 48 files, same count as T24/T26 (no regression, no
+  silent deletions).
+- `node scripts/parity/diff.mjs` (T27 script) — **runs without crashing**, exit 0: `TS_BASE_URL` pointed
+  at a live-started `.output/server/index.mjs` process, `PY_BASE_URL` pointed at an intentionally
+  unreachable port → 10/10 endpoints correctly reported `SKIP` (not a false `PASS`) for the unreachable
+  Python side; no TS-side crash. Per this task's own escape hatch, this carries forward T27's documented
+  "no real Neon credentials reachable in this sandbox" limitation as a caveat, not a blocker.
+- `npm run test:e2e` (Playwright) — **FAIL, and this one IS a blocker for T29**: 9/25 passed, 16 failed.
+  Run with a syntactically-valid-but-unreachable `DATABASE_URL` (the only option available — no real
+  Postgres/Neon credentials are reachable in this sandbox: no root `.env`, `backend/.env` exists but
+  reading it is blocked by the harness's own secret-protection policy, and there is no local Postgres
+  binary or embedded-Postgres-over-TCP option available to stand up a real DB without introducing new
+  scope). Every route that touches the cache store (`readPayload`/`writePayload`) fails with
+  `ECONNREFUSED` against the placeholder DB, and live upstream calls (Yahoo/SEC/Finnhub) are also
+  unreliable from this network (a bare `curl` to Yahoo returned `429`). This differs from T25's prior
+  session, which reports running e2e "live... with a real `DATABASE_URL` and real Yahoo/SEC/Finnhub
+  network access" — that access is not available in *this* session/sandbox.
+
+**This is a genuine external-environment blocker, not a code defect** — `npm test`'s 287 mocked/hermetic
+tests (which don't depend on live DB/network) are fully green, and the failures above are 100%
+attributable to the missing live `DATABASE_URL`/network reachability, not to any change made in this
+batch (T26–T28 touched no route/component logic). Per the batch's hard constraint, **T30 (delete
+`frontend/`+`backend/`) is NOT started** — that step is irreversible-in-spirit (recoverable via git, but
+a real cutover step) and gated on a fully-green T29, which this run is not. Unblocking requires either:
+(a) a real `DATABASE_URL` (Neon/Postgres) supplied to this session's environment, or (b) running this
+gate in a session/environment with that access (e.g. as T25 previously did) before T30 proceeds.
+
 ---
 
 ### T30: Remove `frontend/`+`backend/`; retain tag; update docs
