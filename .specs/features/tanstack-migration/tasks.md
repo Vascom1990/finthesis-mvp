@@ -459,10 +459,12 @@ T26 → T27 → T28 → T29 → T30
 **Requirement**: FE-01
 **Tools**: MCP: `context7` (TanStack Router). Skill: NONE
 **Done when**:
-- [ ] Dashboard renders every panel via the router; `npm run dev` shows the full UI
-- [ ] `npm run typecheck` clean
+- [x] Dashboard renders every panel via the router; `npm run dev` shows the full UI
+- [x] `npm run typecheck` clean
 
 **Tests**: none here (covered by T24 + e2e) · **Gate**: build
+
+**Status**: ✅ Complete — typecheck/lint/test(286 passing)/build all green. `src/routes/index.tsx` wires all 7 feature panels (overview, prices, search, dividends, statements, filings, news) under `__root.tsx`, which now imports `../index.css` (moved from `main.tsx`, which TanStack Start's root route replaces).
 
 ---
 
