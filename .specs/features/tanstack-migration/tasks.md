@@ -357,10 +357,12 @@ T26 → T27 → T28 → T29 → T30
 **Requirement**: API-01..10 (shape), API-11 (error mapping)
 **Tools**: Skill: `api-design-principles`
 **Done when**:
-- [ ] Schemas + inferred types exported; `ApiError` → `{detail}` + status; datetime formatter matches
-- [ ] Test count: ≥4 tests (error mapping + datetime formatting)
+- [x] Schemas + inferred types exported; `ApiError` → `{detail}` + status; datetime formatter matches
+- [x] Test count: ≥4 tests (error mapping + datetime formatting)
 
 **Tests**: unit · **Gate**: quick
+
+**Status**: ✅ Complete — 8 tests pass (3 schema field-order + formatIsoUtcZ, 4 ApiError/withApiErrors)
 
 ---
 
@@ -372,10 +374,12 @@ T26 → T27 → T28 → T29 → T30
 **Requirement**: API-01..06, API-11
 **Tools**: Skill: `fastapi` (contract reference), `api-design-principles`
 **Done when**:
-- [ ] Each route: happy + unknown(404) + upstream-failure paths; history bad token → 422; search failure → 200 `[]`; dividends empty → 200
-- [ ] Test count: ports relevant `test_api` cases
+- [x] Each route: happy + unknown(404) + upstream-failure paths; history bad token → 422; search failure → 200 `[]`; dividends empty → 200
+- [x] Test count: ports relevant `test_api` cases
 
 **Tests**: integration · **Gate**: full
+
+**Status**: ✅ Complete — 14 route tests pass (103 total suite). SPEC_DEVIATION: the `test:e2e` half of the "full" gate cannot run meaningfully yet — no root `playwright.config.ts` exists until T25 repoints e2e at the consolidated app; running it now picks up the stale `frontend/e2e/*.spec.ts` through a duplicate Playwright install and errors on `test.describe()` outside any config, unrelated to route correctness. Gated on `npm test` for T17–T19; e2e verification deferred to T25 as designed by the task sequence.
 
 ---
 
