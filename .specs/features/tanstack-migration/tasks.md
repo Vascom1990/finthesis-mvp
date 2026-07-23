@@ -526,10 +526,12 @@ T26 → T27 → T28 → T29 → T30
 **Requirement**: DEPLOY-03
 **Tools**: Skill: `neon-postgres`
 **Done when**:
-- [ ] Pooled connection verified; no per-request connect churn
-- [ ] Existing store tests still green
+- [x] Pooled connection verified; no per-request connect churn
+- [x] Existing store tests still green
 
 **Tests**: none (config) · **Gate**: build
+
+**Status**: ✅ Complete — `src/server/db.ts` pool now sourced from `settings.databaseUrl` (fail-fast validated) with `max: 10`, `idleTimeoutMillis: 30_000`, `connectionTimeoutMillis: 10_000`; the pool is created once at module scope and reused for the process lifetime (no per-request connect/disconnect — unchanged shape, only sizing added). `npm run typecheck && npm run lint && npm test && npm run build` all green (287 tests, same count as before); `node .output/server/index.mjs` boots and `/health` returns 200.
 
 ---
 
