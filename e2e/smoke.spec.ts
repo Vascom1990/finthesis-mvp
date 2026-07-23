@@ -20,6 +20,10 @@ test.describe('page load', () => {
     await expect(page.getByRole('table', { name: /Income statement/ })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Dividends' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'SEC filings' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'News' })).toBeVisible();
+    // A quiet-news day is possible for any single symbol, but AAPL is never quiet — a real
+    // headline link (not just the panel frame) must resolve from the live Finnhub source.
+    await expect(page.getByRole('link', { name: /opens in a new tab/ }).first()).toBeVisible();
     await expect(page.getByText(/^Stock: AAPL —/)).toBeVisible();
   });
 
@@ -50,11 +54,15 @@ test.describe('charts', () => {
     // Bars only exist if Recharts resolved a real width and height.
     await expect(dividends.locator('.recharts-bar-rectangle').first()).toBeVisible();
 
-    const priceChart = page.locator('.recharts-area-area').first();
-    await expect(priceChart).toBeVisible();
+    // The price chart defaults to candles (PriceChart.tsx `defaultMode = 'candles'`), which
+    // renders one <g class="candle"> per point via a custom Bar shape — not the recharts
+    // Area classes an "area" mode would produce.
+    await expect(page.locator('.candle').first()).toBeVisible();
 
-    // A painted area has real geometry — this is what a 0x0 container cannot produce.
-    const box = await priceChart.boundingBox();
+    // A painted series spans real geometry — this is what a 0x0 container cannot produce.
+    // `.recharts-bar` is the group wrapping every candle, so its box spans the full series
+    // width rather than a single ~20px candle.
+    const box = await page.locator('.recharts-bar').first().boundingBox();
     expect(box?.width ?? 0).toBeGreaterThan(100);
     expect(box?.height ?? 0).toBeGreaterThan(20);
   });

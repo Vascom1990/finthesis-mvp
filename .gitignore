@@ -235,6 +235,10 @@ frontend/dist/
 .tanstack/
 src/routeTree.gen.ts
 
+# Playwright run artifacts (screenshots, traces, HTML report)
+test-results/
+playwright-report/
+
 # -----------------------------
 # Parity diff scratch space (scripts/parity/setup-python-backend.sh)
 # -----------------------------
