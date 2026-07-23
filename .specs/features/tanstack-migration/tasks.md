@@ -672,10 +672,23 @@ non-migration bug). T29 is **fully green** per the batch's acceptance bar. T30 m
 **Requirement**: DEPLOY-05, Goals
 **Tools**: Skill: NONE
 **Done when**:
-- [ ] Old dirs gone; one app at root; docs describe the single-app setup; `pre-migration` tag intact
-- [ ] Full build/test/e2e green post-removal
+- [x] Old dirs gone; one app at root; docs describe the single-app setup; `pre-migration` tag intact
+- [x] Full build/test/e2e green post-removal
 
 **Tests**: full-suite · **Gate**: build
+
+**Status**: ✅ Complete — `git rm -r frontend backend` (122 files, 19,738 deletions), staged alongside
+updated `CLAUDE.md`, `README.md`, `CONTRIBUTING.md`, and a new root `.env.example` (backend/frontend
+never had a combined one). `pre-migration` tag confirmed intact and unmoved (`5e8698c...`) before and
+after. Post-removal gate re-run, all green: `npm run typecheck` clean, `npm run lint` clean, `npm test`
+287/287 (48 files), `npm run test:e2e` 24/25 (the one failure is the same documented pre-existing
+`PriceChart` default-mode bug from T25/T29 — not a regression from removal), `npm run build` succeeds
+and the built `.output/server/index.mjs` answers `/health` 200 when started directly. SPEC_DEVIATION:
+`setup.ps1`/`setup.sh` (referenced by the old README) were not rewritten — they automate the removed
+two-part install and are now stale; out of this task's explicitly-scoped file list
+(`CLAUDE.md`/`README.md`/`CONTRIBUTING.md`/`.env.example`). README's setup section was rewritten to the
+plain `npm install` + `.env` + `npm run dev` flow and no longer references the scripts; the scripts
+themselves are a follow-up (surfaced here, not fixed, per the scope guardrail).
 
 ---
 
