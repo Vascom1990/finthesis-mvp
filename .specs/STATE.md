@@ -56,7 +56,7 @@ Migrate React+FastAPI → a **single TanStack Start** app (Vite + Nitro + TanSta
 **Nitro Node preset**, long-lived process. **Root-replace** layout: new app at repo root; a
 **`pre-migration` git tag** is the live parity reference; old `frontend/`+`backend/` removed
 progressively (backend last, after Phase 4 sign-off). **Why:** only option hitting all goals —
-full-TS, one deploy, keep Vite, working scheduler (migration-estimate.md §0). TanStack Start chosen
+full-TS, one deploy, keep Vite, working scheduler (docs/migration-estimate.md §0). TanStack Start chosen
 over the React Router v7 / NestJS fallbacks (user-confirmed); RC status accepted, reversible late
 since the ~14-day backend core is framework-agnostic.
 

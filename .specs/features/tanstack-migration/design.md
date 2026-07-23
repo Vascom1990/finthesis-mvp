@@ -1,6 +1,6 @@
 # TanStack Start Migration — Design
 
-> Architecture and component mapping for the spec. Grounded in `migration-estimate.md` §2/§4 and the
+> Architecture and component mapping for the spec. Grounded in `docs/migration-estimate.md` §2/§4 and the
 > live codebase. Where a TanStack Start API detail is version-specific, it is flagged **[verify at
 > Phase 0]** — resolve against the installed TanStack Start docs (Context7 / official docs) before coding.
 

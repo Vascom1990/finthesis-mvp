@@ -13,7 +13,7 @@ sensor). **If the skill cannot be activated, STOP and tell the user.**
 
 > **Scope note:** This session produced planning artifacts only (spec + design + tasks). No code was
 > written. Execution is deliberately deferred; the estimate is ~26–31 ideal days across Phases 0–4.
-> Phases map 1:1 to `migration-estimate.md` §6.
+> Phases map 1:1 to `docs/migration-estimate.md` §6.
 
 ---
 
