@@ -425,10 +425,12 @@ T26 → T27 → T28 → T29 → T30
 **Requirement**: INGEST-01..04
 **Tools**: MCP: `context7` (node-cron). Skill: NONE
 **Done when**:
-- [ ] Disabled by default → no scheduler; enabled → job runs per interval over tickers, writes via store; stops on shutdown
-- [ ] Test count: ports `test_ingestion` cases (gate + per-source writes)
+- [x] Disabled by default → no scheduler; enabled → job runs per interval over tickers, writes via store; stops on shutdown
+- [x] Test count: ports `test_ingestion` cases (gate + per-source writes)
 
 **Tests**: unit · **Gate**: quick
+
+**Status**: ✅ Complete — 8 tests pass (134 total suite). SPEC_DEVIATION: node-cron has no native "every N minutes" trigger (unlike APScheduler's `trigger="interval"`), so `intervalToCronExpression` maps minutes to the closest cron pattern (a minutes-field step under an hour; an hours-field step on an exact multiple of an hour — the default 60-min interval becomes "every hour on the hour"). `noOverlap: true` stands in for APScheduler's `max_instances=1` single-instance guarantee. Clean shutdown wired via the Nitro `close` hook calling `task.stop()`.
 
 ---
 
