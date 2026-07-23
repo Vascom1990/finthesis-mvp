@@ -219,10 +219,12 @@ T26 → T27 → T28 → T29 → T30
 **Requirement**: EDGAR-03
 **Tools**: Skill: NONE
 **Done when**:
-- [ ] Known → CIK; unknown → sentinel (route can 404); cache hit avoids refetch
-- [ ] Test count: matches ported `test_sec_edgar` CIK cases
+- [x] Known → CIK; unknown → sentinel (route can 404); cache hit avoids refetch
+- [x] Test count: matches ported `test_sec_edgar` CIK cases
 
 **Tests**: unit · **Gate**: quick
+
+**Status**: ✅ Complete — 4 tests pass (adds a cache-hit-avoids-refetch case beyond the 3 ported Python cases)
 
 ---
 
@@ -234,11 +236,13 @@ T26 → T27 → T28 → T29 → T30
 **Requirement**: EDGAR-04, EDGAR-05
 **Tools**: MCP: `context7` (cheerio). Skill: NONE
 **Done when**:
-- [ ] Filings list matches fixture expectations; cheerio strip equals BeautifulSoup output on fixtures
-- [ ] Unreachable → None; trailing-slash URL flagged
-- [ ] Test count: matches ported filings/text cases
+- [x] Filings list matches fixture expectations; cheerio strip equals BeautifulSoup output on fixtures
+- [x] Unreachable → None; trailing-slash URL flagged
+- [x] Test count: matches ported filings/text cases
 
 **Tests**: unit · **Gate**: quick
+
+**Status**: ✅ Complete — 9 tests pass (7 filings + 2 filing-text, matching the ported Python count). Trailing-slash-URL *refusal* is confirmed to be a route-level concern (`_resolve_filing` in `backend/main.py`, ported at T18) — `fetch_filings` already produces the index-folder (trailing-slash) URL when a document is absent, covered by this task's tests.
 
 ---
 
@@ -250,11 +254,13 @@ T26 → T27 → T28 → T29 → T30
 **Requirement**: EDGAR-01, EDGAR-02
 **Tools**: MCP: `context7`. Skill: NONE
 **Done when**:
-- [ ] Income/balance/cash-flow tables split annual/quarterly, periods most-recent-first, values keyed by period-end
-- [ ] Every ported `test_sec_edgar` statement assertion passes with equal values
-- [ ] Test count: full ported statement-normalization set
+- [x] Income/balance/cash-flow tables split annual/quarterly, periods most-recent-first, values keyed by period-end
+- [x] Every ported `test_sec_edgar` statement assertion passes with equal values
+- [x] Test count: full ported statement-normalization set
 
 **Tests**: unit · **Gate**: quick
+
+**Status**: ✅ Complete — 4 tests pass, matching the ported Python statement-normalization set (annual/quarterly income incl. restatement, balance-sheet form split, no-us-gaap, transport failure)
 
 ---
 
@@ -266,10 +272,12 @@ T26 → T27 → T28 → T29 → T30
 **Requirement**: CORE-03
 **Tools**: Skill: NONE
 **Done when**:
-- [ ] Scores equal Python for the same fixture texts; net polarity in [-1,1]
-- [ ] Test count: ports `test_sentiment` cases
+- [x] Scores equal Python for the same fixture texts; net polarity in [-1,1]
+- [x] Test count: ports `test_sentiment` cases
 
 **Tests**: unit · **Gate**: quick
+
+**Status**: ✅ Complete — 4 tests pass, matching `test_sentiment.py` 1:1
 
 ---
 
@@ -281,10 +289,12 @@ T26 → T27 → T28 → T29 → T30
 **Requirement**: (supports API-*, YF-*, NEWS-*)
 **Tools**: Skill: NONE
 **Done when**:
-- [ ] Normalization matches Python for the same inputs
-- [ ] Test count: ≥4 tests
+- [x] Normalization matches Python for the same inputs
+- [x] Test count: ≥4 tests
 
 **Tests**: unit · **Gate**: quick
+
+**Status**: ✅ Complete — 4 tests pass
 
 ---
 
@@ -296,10 +306,12 @@ T26 → T27 → T28 → T29 → T30
 **Requirement**: YF-01, YF-02, YF-06
 **Tools**: MCP: `context7` (yahoo-finance2). Skill: NONE
 **Done when**:
-- [ ] Price/history mapped per fixtures with `yahoo-finance2` mocked; no data → empty; no pandas-equiv
-- [ ] Test count: ports price/history cases
+- [x] Price/history mapped per fixtures with `yahoo-finance2` mocked; no data → empty; no pandas-equiv
+- [x] Test count: ports price/history cases
 
 **Tests**: unit · **Gate**: quick
+
+**Status**: ✅ Complete — 9 tests pass. SPEC_DEVIATION: `chart()` (v4 `yahoo-finance2`) takes an explicit `period1` start date rather than yfinance's named periods, so the ported `test_fetch_price_history_maps_app_period_to_yfinance` case became a 7-period-token → lookback-window mapping test (all 7 tokens covered) instead of asserting a single yfinance period string. `fetchLatestPrice` uses `quote()` (`regularMarketPrice`) rather than a 1-day `chart()` lookup — an equivalent "current price" source with no `history(period="1d")` analogue in v4.
 
 ---
 
@@ -311,10 +323,12 @@ T26 → T27 → T28 → T29 → T30
 **Requirement**: YF-03, YF-04, YF-05
 **Tools**: MCP: `context7`. Skill: NONE
 **Done when**:
-- [ ] Search/overview/dividends shapes match fixtures; empty dividends normal; overview null fields preserved
-- [ ] Test count: ports search/overview/dividends cases
+- [x] Search/overview/dividends shapes match fixtures; empty dividends normal; overview null fields preserved
+- [x] Test count: ports search/overview/dividends cases
 
 **Tests**: unit · **Gate**: quick
+
+**Status**: ✅ Complete — 10 tests pass. SPEC_DEVIATION: `fetchOverview`'s sector comes from a second, best-effort `quoteSummary(ticker, {modules:['assetProfile']})` call (v4 `quote()` has no `sector` field) — a sector-fetch failure degrades to `sector: null` without failing the rest of the overview.
 
 ---
 
@@ -326,10 +340,12 @@ T26 → T27 → T28 → T29 → T30
 **Requirement**: NEWS-01, NEWS-02
 **Tools**: Skill: NONE
 **Done when**:
-- [ ] Articles mapped newest-first with key configured; keyless/failure → None
-- [ ] Test count: ports finnhub cases incl. keyless path
+- [x] Articles mapped newest-first with key configured; keyless/failure → None
+- [x] Test count: ports finnhub cases incl. keyless path
 
 **Tests**: unit · **Gate**: quick
+
+**Status**: ✅ Complete — 11 tests pass, matching `test_finnhub_client.py` 1:1 incl. the keyless path
 
 ---
 
