@@ -553,18 +553,54 @@ SPEC_DEVIATION: a live "zero diffs" run against a really-running Python API coul
 
 ---
 
-### T28: Nitro Node build/container + health + single-instance scheduler verify
-**What**: Produce the deployable Node build (containerized if applicable); verify `/health` and that the scheduler runs in exactly one process with `INGEST_ENABLED=true`.
-**Where**: `Dockerfile`/deploy config, nitro config
+### T28: Nitro Node build + health + single-instance scheduler verify
+**What**: Verify the deployable Node build via plain build+start (no container); verify `/health` and that
+the scheduler runs in exactly one process with `INGEST_ENABLED=true`.
+**Where**: nitro config, `server/plugins/ingestion.ts` (inspection only, no code change)
 **Depends on**: T5, T20, T26
 **Reuses**: design §1 deploy notes
 **Requirement**: DEPLOY-04
 **Tools**: MCP: `context7`. Skill: `vite`
 **Done when**:
-- [ ] Build starts as a long-lived process; health 200; scheduler verified single-instance
-- [ ] Documented run/deploy steps (actual infra deploy is out of scope)
+- [x] Build starts as a long-lived process; health 200; scheduler verified single-instance
+- [x] Documented run/deploy steps (actual infra deploy is out of scope)
 
 **Tests**: none (ops verification) · **Gate**: build
+
+**Status**: ✅ Complete — **no Docker/container config used, by explicit user direction** (overrides the
+task's original "containerized if applicable" wording). Deploy path is plain build + start as a Node
+process:
+
+1. `npm run build` — `tsc -b && vite build`, producing the Nitro Node-preset standalone bundle at
+   `.output/server/` (entrypoint `.output/server/index.mjs`, ~6.7MB self-contained incl. its own
+   `node_modules`).
+2. `npm run start` (already defined in `package.json` as `node .output/server/index.mjs`) — or run the
+   entrypoint directly. No container runtime, no Dockerfile.
+3. Required env vars are set in the process environment before starting (same surface as dev — see
+   `.env.example`): `DATABASE_URL` (required, fail-fast per T3/config.ts), plus optional
+   `CORS_ORIGINS`/`FINNHUB_API_KEY`/`SEC_EDGAR_USER_AGENT`/`TRACKED_TICKERS`/`INGEST_ENABLED`/
+   `INGEST_INTERVAL_MINUTES`.
+
+Verified live: built the app, then started `.output/server/index.mjs` directly as a standalone Node
+process (`DATABASE_URL` set to a syntactically-valid-but-unreachable connection string — sufficient
+because `src/server/db.ts`'s `pg` `Pool` connects lazily on first query, not at construction) —
+`curl http://localhost:<port>/health` returned `HTTP 200 {"status":"ok"}` in ~2s after boot, twice: once
+with `INGEST_ENABLED` unset (default false — no scheduler log line) and once with `INGEST_ENABLED=true
+INGEST_INTERVAL_MINUTES=60 TRACKED_TICKERS=AAPL` (logged `Ingestion scheduler started: 1 ticker(s) every
+60 min` exactly once). Single-instance is structural, not just observed-once: `server/plugins/ingestion.ts`
+is a Nitro startup plugin (`definePlugin`) that Nitro's runtime invokes exactly once per process at boot;
+it calls `scheduleIngestion()` exactly once with no reload/retry/restart path in this file or in
+`src/server/ingestion.ts` that could re-invoke it, and `scheduleIngestion` itself passes `{ noOverlap:
+true }` to `node-cron` so even a single process can't run two overlapping firings of the same job. Running
+more than one process (e.g. horizontally-scaled instances) would each start their own scheduler, exactly
+as `INGEST_ENABLED`'s doc comment in `config.ts`/`.env.example` already warns — operationally this means
+`INGEST_ENABLED=true` may only be set on exactly one running instance, unchanged from the original
+Python/APScheduler in-process design.
+
+design.md was checked for container-oriented wording — none found (`docker`/`container` only appears in
+an unrelated hermetic-test-DB comparison to *testcontainers*, T7); no edit needed there. spec.md's
+DEPLOY-04 AC text ("containerized/**deployed**") already accommodates this deployed-as-a-process reading
+per its own wording — no spec edit needed either.
 
 ---
 
