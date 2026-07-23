@@ -6,7 +6,7 @@
 // `sec_edgar.requests.get` patches) and resets the in-process CIK-map cache so tests
 // don't leak state.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { SUBMISSIONS, TICKERS } from './__fixtures__/secEdgar.fixtures'
+import { FACTS, SUBMISSIONS, TICKERS } from './__fixtures__/secEdgar.fixtures'
 import * as secEdgar from './secEdgar'
 
 beforeEach(() => {
@@ -55,6 +55,59 @@ describe('lookupCik (ports test_sec_edgar.py CIK cases)', () => {
     await secEdgar.lookupCik('MSFT')
 
     expect(fake).toHaveBeenCalledTimes(1)
+  })
+})
+
+function mockFacts(payload: unknown = FACTS) {
+  return vi.spyOn(secEdgar._internal, 'httpGetJson').mockImplementation(async () => payload)
+}
+
+describe('fetchStatements (ports test_sec_edgar.py statement-normalization cases)', () => {
+  it('normalizes annual and quarterly income, applying the later-filed restatement', async () => {
+    mockFacts()
+
+    const statements = await secEdgar.fetchStatements('0000320193')
+
+    expect(statements).not.toBeNull()
+    const incomeAnnual = statements!.income.annual
+    // Columns are period ends, most recent first (union across line items).
+    expect(incomeAnnual.periods).toEqual(['2023-12-31', '2022-12-31'])
+
+    const byLabel = Object.fromEntries(incomeAnnual.lineItems.map((item) => [item.label, item]))
+    expect(byLabel['Revenue'].values).toEqual({ '2023-12-31': 120, '2022-12-31': 100 })
+    expect(byLabel['Revenue'].concept).toBe('RevenueFromContractWithCustomerExcludingAssessedTax')
+    expect(byLabel['Net Income'].values).toEqual({ '2023-12-31': 40 })
+    // EPS carries its own unit.
+    expect(byLabel['EPS (Diluted)'].unit).toBe('USD/shares')
+
+    // Quarterly income: the later-filed restatement (30) wins over the earlier (28).
+    const incomeQuarterly = statements!.income.quarterly
+    const qRevenue = incomeQuarterly.lineItems.find((item) => item.label === 'Revenue')
+    expect(qRevenue!.values).toEqual({ '2023-03-31': 30 })
+  })
+
+  it('splits the balance sheet by filing form (10-K annual snapshot, 10-Q quarterly snapshot)', async () => {
+    mockFacts()
+
+    const statements = await secEdgar.fetchStatements('0000320193')
+
+    const balance = statements!.balance
+    const annualAssets = balance.annual.lineItems.find((item) => item.label === 'Total Assets')
+    const quarterlyAssets = balance.quarterly.lineItems.find((item) => item.label === 'Total Assets')
+    expect(annualAssets!.values).toEqual({ '2023-12-31': 500 }) // 10-K snapshot
+    expect(quarterlyAssets!.values).toEqual({ '2023-03-31': 480 }) // 10-Q snapshot
+  })
+
+  it('returns null when there is no us-gaap data', async () => {
+    mockFacts({ cik: 1, facts: {} })
+
+    await expect(secEdgar.fetchStatements('0000000001')).resolves.toBeNull()
+  })
+
+  it('returns null on a transport failure (best-effort, never throws)', async () => {
+    vi.spyOn(secEdgar._internal, 'httpGetJson').mockResolvedValue(null)
+
+    await expect(secEdgar.fetchStatements('0000320193')).resolves.toBeNull()
   })
 })
 

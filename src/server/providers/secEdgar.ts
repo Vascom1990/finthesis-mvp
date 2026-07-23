@@ -22,8 +22,13 @@ import { settings } from '../config'
 // SEC endpoints. The ticker→CIK map lives on www.sec.gov; XBRL facts + submissions on
 // data.sec.gov; filing documents are served from the www.sec.gov Archives.
 export const TICKERS_URL = 'https://www.sec.gov/files/company_tickers.json'
+const COMPANYFACTS_URL = 'https://data.sec.gov/api/xbrl/companyfacts/CIK{cik}.json'
 const SUBMISSIONS_URL = 'https://data.sec.gov/submissions/CIK{cik}.json'
 const ARCHIVES_URL = 'https://www.sec.gov/Archives/edgar/data/{cik}/{accession}/{document}'
+
+// How many periods (columns) to keep per statement section, most-recent first.
+const MAX_ANNUAL = 6
+const MAX_QUARTERLY = 6
 
 // Cap on filing-document bytes downloaded before parsing. A 10-K primary document can be
 // many MB; sentiment converges long before then, so per-request memory/latency is bounded.
@@ -40,6 +45,230 @@ export interface Filing {
   filedDate: string // ISO date (YYYY-MM-DD) the filing was submitted to EDGAR
   url: string // direct link to the primary document (or the filing index if absent)
   accession: string // EDGAR accession number, e.g. "0000320193-24-000081" (stable filing id)
+}
+
+// --- Statement normalization -----------------------------------------------------
+//
+// Normalized statements for one company: three tables, each `{annual, quarterly}`,
+// where a *section* is `{periods: [isoDate, ...], lineItems: [lineItem, ...]}` and a
+// *line item* is `{label, concept, unit, values: {isoDate: number}}`. Plain
+// JSON-serializable objects that drop straight into the cache store and API response.
+
+export interface LineItem {
+  label: string
+  concept: string
+  unit: string
+  values: Record<string, number>
+}
+
+export interface StatementSection {
+  periods: string[]
+  lineItems: LineItem[]
+}
+
+export interface StatementTable {
+  annual: StatementSection
+  quarterly: StatementSection
+}
+
+export interface Statements {
+  income: StatementTable
+  balance: StatementTable
+  cashFlow: StatementTable
+}
+
+// Each spec is (label, [candidate us-gaap concepts], unit). Companies tag the same
+// economic line with different concepts over time, so candidates are tried in order and
+// the first that yields data wins. `duration` items (income / cash-flow) span a period
+// (start→end); `instant` items (balance sheet) are a point-in-time snapshot (end only).
+
+const INCOME_ITEMS: ReadonlyArray<readonly [string, readonly string[], string]> = [
+  ['Revenue', ['RevenueFromContractWithCustomerExcludingAssessedTax', 'Revenues', 'SalesRevenueNet'], 'USD'],
+  ['Cost of Revenue', ['CostOfRevenue', 'CostOfGoodsAndServicesSold'], 'USD'],
+  ['Gross Profit', ['GrossProfit'], 'USD'],
+  ['R&D Expense', ['ResearchAndDevelopmentExpense'], 'USD'],
+  ['Operating Income', ['OperatingIncomeLoss'], 'USD'],
+  ['Income Tax', ['IncomeTaxExpenseBenefit'], 'USD'],
+  ['Net Income', ['NetIncomeLoss'], 'USD'],
+  ['EPS (Diluted)', ['EarningsPerShareDiluted'], 'USD/shares'],
+]
+
+const BALANCE_ITEMS: ReadonlyArray<readonly [string, readonly string[], string]> = [
+  ['Total Assets', ['Assets'], 'USD'],
+  ['Current Assets', ['AssetsCurrent'], 'USD'],
+  ['Cash & Equivalents', ['CashAndCashEquivalentsAtCarryingValue'], 'USD'],
+  ['Total Liabilities', ['Liabilities'], 'USD'],
+  ['Current Liabilities', ['LiabilitiesCurrent'], 'USD'],
+  ["Stockholders' Equity", ['StockholdersEquity'], 'USD'],
+  ['Retained Earnings', ['RetainedEarningsAccumulatedDeficit'], 'USD'],
+]
+
+const CASH_FLOW_ITEMS: ReadonlyArray<readonly [string, readonly string[], string]> = [
+  ['Operating Cash Flow', ['NetCashProvidedByUsedInOperatingActivities'], 'USD'],
+  ['Investing Cash Flow', ['NetCashProvidedByUsedInInvestingActivities'], 'USD'],
+  ['Financing Cash Flow', ['NetCashProvidedByUsedInFinancingActivities'], 'USD'],
+  ['Capital Expenditure', ['PaymentsToAcquirePropertyPlantAndEquipment'], 'USD'],
+  ['Dividends Paid', ['PaymentsOfDividendsCommonStock', 'PaymentsOfDividends'], 'USD'],
+]
+
+interface XbrlFactEntry {
+  start?: unknown
+  end?: unknown
+  val?: unknown
+  form?: unknown
+  filed?: unknown
+}
+
+type UsGaapFacts = Record<string, { units?: Record<string, XbrlFactEntry[]> }>
+
+/**
+ * Split raw XBRL fact entries into annual and quarterly period→value maps.
+ *
+ * Entries are consumed in `filed` order so that a later (possibly restated) filing
+ * overwrites an earlier value for the same period end. Classification:
+ *
+ * - duration facts (income / cash-flow): annual if the start→end span is ~a year and
+ *   filed on a 10-K; quarterly if ~a quarter and filed on a 10-Q.
+ * - instant facts (balance sheet): 10-K → annual snapshot, 10-Q → quarterly snapshot.
+ *
+ * Q4 has no standalone 10-Q, so quarterly duration series show Q1–Q3 (a known EDGAR
+ * limitation, acceptable for the MVP). Only domestic forms (10-K / 10-Q) are recognized;
+ * foreign private issuers that report on 20-F / 40-F resolve to no periods here.
+ */
+function periodsFromEntries(
+  entries: XbrlFactEntry[],
+  duration: boolean,
+): [Record<string, number>, Record<string, number>] {
+  const annual: Record<string, number> = {}
+  const quarterly: Record<string, number> = {}
+
+  const sorted = [...entries].sort((a, b) => {
+    const fa = typeof a.filed === 'string' ? a.filed : ''
+    const fb = typeof b.filed === 'string' ? b.filed : ''
+    return fa < fb ? -1 : fa > fb ? 1 : 0
+  })
+
+  for (const entry of sorted) {
+    const end = entry.end
+    const val = entry.val
+    const form = typeof entry.form === 'string' ? entry.form : ''
+    if (end === undefined || end === null || val === undefined || val === null) continue
+    if (typeof end !== 'string' || typeof val !== 'number') continue
+
+    if (duration) {
+      const start = entry.start
+      if (!start || typeof start !== 'string') continue
+      const startDate = new Date(`${start}T00:00:00.000Z`)
+      const endDate = new Date(`${end}T00:00:00.000Z`)
+      if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) continue
+      const spanDays = (endDate.getTime() - startDate.getTime()) / 86_400_000
+      if (spanDays > 300 && form.startsWith('10-K')) {
+        annual[end] = val
+      } else if (spanDays > 60 && spanDays < 130 && form.startsWith('10-Q')) {
+        quarterly[end] = val
+      }
+    } else {
+      if (form.startsWith('10-K')) {
+        annual[end] = val
+      } else if (form.startsWith('10-Q')) {
+        quarterly[end] = val
+      }
+    }
+  }
+
+  return [annual, quarterly]
+}
+
+/** Return [annual, quarterly, unit] period→value maps for the first concept with data. */
+function resolveLineItem(
+  usGaap: UsGaapFacts,
+  concepts: readonly string[],
+  unit: string,
+  duration: boolean,
+): [Record<string, number>, Record<string, number>, string] {
+  for (const concept of concepts) {
+    const entries = usGaap[concept]?.units?.[unit]
+    if (!entries || entries.length === 0) continue
+    const [annual, quarterly] = periodsFromEntries(entries, duration)
+    if (Object.keys(annual).length > 0 || Object.keys(quarterly).length > 0) {
+      return [annual, quarterly, unit]
+    }
+  }
+  return [{}, {}, unit]
+}
+
+function lineItem(label: string, concepts: readonly string[], unit: string, values: Record<string, number>): LineItem {
+  // `concept` records which candidate resolved, for traceability/debugging.
+  return { label, concept: concepts[0], unit, values }
+}
+
+/**
+ * Trim every line item to the union's most-recent `maxPeriods` columns.
+ *
+ * The column set is the union of all line items' period dates (line items don't all
+ * cover the same periods), sorted most-recent first and capped at `maxPeriods`.
+ */
+function section(lineItems: LineItem[], maxPeriods: number): StatementSection {
+  const allPeriods = [...new Set(lineItems.flatMap((item) => Object.keys(item.values)))]
+    .sort((a, b) => (a < b ? 1 : a > b ? -1 : 0))
+    .slice(0, maxPeriods)
+  const kept = new Set(allPeriods)
+  const trimmed = lineItems
+    .map((item) => ({
+      ...item,
+      values: Object.fromEntries(Object.entries(item.values).filter(([period]) => kept.has(period))),
+    }))
+    // Drop line items left with no value inside the kept window.
+    .filter((item) => Object.keys(item.values).length > 0)
+  return { periods: allPeriods, lineItems: trimmed }
+}
+
+/** Build a `{annual, quarterly}` table from `specs` against the us-gaap facts. */
+function buildTable(
+  usGaap: UsGaapFacts,
+  specs: ReadonlyArray<readonly [string, readonly string[], string]>,
+  duration: boolean,
+): StatementTable {
+  const annualItems: LineItem[] = []
+  const quarterlyItems: LineItem[] = []
+  for (const [label, concepts, unit] of specs) {
+    const [annual, quarterly, resolvedUnit] = resolveLineItem(usGaap, concepts, unit, duration)
+    if (Object.keys(annual).length > 0) annualItems.push(lineItem(label, concepts, resolvedUnit, annual))
+    if (Object.keys(quarterly).length > 0) quarterlyItems.push(lineItem(label, concepts, resolvedUnit, quarterly))
+  }
+  return { annual: section(annualItems, MAX_ANNUAL), quarterly: section(quarterlyItems, MAX_QUARTERLY) }
+}
+
+/** True if a table has at least one line item in either the annual or quarterly section. */
+function hasAnyData(table: StatementTable): boolean {
+  return table.annual.lineItems.length > 0 || table.quarterly.lineItems.length > 0
+}
+
+/**
+ * Fetch and normalize `companyfacts` for `cik`, or `null` if unavailable.
+ *
+ * Best-effort: a transport/parse failure returns `null`. An empty result (no
+ * recognizable us-gaap facts) also returns `null` so the caller can report "no
+ * statement data" rather than an empty table.
+ */
+export async function fetchStatements(cik: string): Promise<Statements | null> {
+  const facts = (await _internal.httpGetJson(COMPANYFACTS_URL.replace('{cik}', cik))) as {
+    facts?: { 'us-gaap'?: UsGaapFacts }
+  } | null
+  if (!facts) return null
+
+  const usGaap = facts.facts?.['us-gaap']
+  if (!usGaap || Object.keys(usGaap).length === 0) return null
+
+  const income = buildTable(usGaap, INCOME_ITEMS, true)
+  const balance = buildTable(usGaap, BALANCE_ITEMS, false)
+  const cashFlow = buildTable(usGaap, CASH_FLOW_ITEMS, true)
+
+  // If nothing at all resolved (annual or quarterly, across every table), treat as no
+  // data — e.g. a foreign filer that reports on 20-F/40-F rather than 10-K/10-Q.
+  if (![income, balance, cashFlow].some(hasAnyData)) return null
+
+  return { income, balance, cashFlow }
 }
 
 // SEC blocks requests without a descriptive User-Agent. Prefer the configured one; fall
