@@ -1,7 +1,7 @@
 // Ports frontend/src/App.test.tsx's smoke test for the moved dashboard (tasks.md T24).
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
-import { Home } from './index'
+import { Home } from './-Home'
 
 // Mock only the network calls so mounting the dashboard doesn't hit the wire. Each
 // feature owns its api module, so they're stubbed one by one; importActual keeps

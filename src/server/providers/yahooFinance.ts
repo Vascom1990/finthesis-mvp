@@ -46,7 +46,9 @@ export interface DividendEvent {
 // tests can replace its methods (mirrors the secEdgar provider's `_internal` convention
 // — an ESM `export function` binding can't be reassigned by a spy from outside the
 // module, but an object's methods can).
-export const _internal = { client: new YahooFinance() }
+// suppressNotices silences the library's one-time console notice (a feedback-survey
+// plug); it isn't an error or deprecation and would otherwise print on every cold start.
+export const _internal = { client: new YahooFinance({ suppressNotices: ['yahooSurvey'] }) }
 
 function maybeNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null
