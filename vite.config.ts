@@ -10,7 +10,12 @@ import tailwindcss from '@tailwindcss/vite'
 export default defineConfig({
   plugins: [
     tailwindcss(),
-    tanstackStart(),
+    tanstackStart({
+      // Route/API modules are co-located with their tests (route.ts + route.test.ts) rather
+      // than split into a __tests__ dir, so the file-based route generator needs to skip
+      // *.test.ts(x) explicitly — otherwise it warns on every one as an unrecognised route.
+      router: { routeFileIgnorePattern: '\\.test\\.tsx?$' },
+    }),
     // `serverDir` defaults to `false` (TanStack Start owns request routing under
     // src/routes/); enable it only for `server/plugins/` — the Nitro-level startup
     // plugin (node-cron ingestion, tasks.md T20) lives outside src/, per design.md §1.
