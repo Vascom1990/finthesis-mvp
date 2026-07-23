@@ -185,10 +185,12 @@ T26 → T27 → T28 → T29 → T30
 **Requirement**: SCAF-02
 **Tools**: MCP: `context7`. Skill: `vite`
 **Done when**:
-- [ ] `npm run build` → Node server bundle; starting it answers `/health` 200
-- [ ] Startup plugin loads without error (no-op)
+- [x] `npm run build` → Node server bundle; starting it answers `/health` 200
+- [x] Startup plugin loads without error (no-op)
 
 **Tests**: none (config — build gate) · **Gate**: build
+
+**Status**: ✅ Complete
 
 ---
 

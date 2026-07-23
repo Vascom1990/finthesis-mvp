@@ -8,7 +8,15 @@ import tailwindcss from '@tailwindcss/vite'
 
 // https://tanstack.com/start — Vite + Nitro (Node preset, the default production output).
 export default defineConfig({
-  plugins: [tailwindcss(), tanstackStart(), nitro(), viteReact()],
+  plugins: [
+    tailwindcss(),
+    tanstackStart(),
+    // `serverDir` defaults to `false` (TanStack Start owns request routing under
+    // src/routes/); enable it only for `server/plugins/` — the Nitro-level startup
+    // plugin (node-cron ingestion, tasks.md T20) lives outside src/, per design.md §1.
+    nitro({ serverDir: './server' }),
+    viteReact(),
+  ],
   resolve: {
     // Keep in sync with the `paths` entry in tsconfig.json.
     alias: {
