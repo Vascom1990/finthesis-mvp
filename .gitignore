@@ -229,6 +229,12 @@ dist/
 frontend/dist/
 .DS_Store
 
+# TanStack Start / Nitro build output + generated route tree
+.output/
+.nitro/
+.tanstack/
+src/routeTree.gen.ts
+
 # -----------------------------
 # Claude Code
 # -----------------------------
