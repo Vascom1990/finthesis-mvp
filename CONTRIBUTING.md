@@ -108,46 +108,34 @@ See `docs/BACKLOG.md` for the current starter backlog.
 
 ## 5. Running the project
 
-Full instructions are in the [README](README.md). TL;DR:
+Full instructions are in the [README](README.md). TL;DR — one process, one terminal:
 
 ```bash
-# Backend  (terminal 1)
-cd backend && venv\Scripts\activate   # macOS/Linux: source venv/bin/activate
-uvicorn main:app --reload
-
-# Frontend (terminal 2)
-cd frontend && npm run dev
+npm install
+cp .env.example .env   # set DATABASE_URL
+npm run dev
 ```
-
-First time on a machine? Run `.\setup.ps1` (Windows) or `bash setup.sh` (macOS/Linux).
 
 ---
 
 ## 6. Secrets & config
 
 - **Never commit secrets.** `.env` files are git-ignored.
-- The backend needs `backend/.env` with `DATABASE_URL` — see `backend/.env.example`.
-- When you add a new required env var, **also add it to the matching `.env.example`** so the other dev knows it exists.
+- The app needs a root `.env` with `DATABASE_URL` — see `.env.example`.
+- When you add a new required env var, **also add it to `.env.example`** so the other dev knows it exists.
 
 ---
 
 ## 7. Code style
 
-- **Backend (Python):** follow PEP 8. Keep functions small and typed where practical.
-- **Frontend (JS/React):** run `npm run lint` before pushing; fix warnings.
+- Run `npm run lint` and `npm run typecheck` before pushing; fix warnings.
 - Match the style of the surrounding code.
 
 ## 8. Tests
 
 Run the tests before opening a PR; add or update tests for the behaviour you change.
 
-- **Backend** (from `backend/`, venv activated):
-  ```bash
-  pip install -r requirements-dev.txt   # one-time: pytest + httpx
-  pytest
-  ```
-  Tests mock `yfinance` and don't touch the database — no `DATABASE_URL` or network needed.
-- **Frontend** (from `frontend/`):
-  ```bash
-  npm test            # Vitest (npm run test:watch during development)
-  ```
+```bash
+npm test            # Vitest (npm run test:watch during development)
+npm run test:e2e    # Playwright (needs the app's DATABASE_URL; see e2e/README.md)
+```

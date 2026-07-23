@@ -1,6 +1,0 @@
-[tool.pytest.ini_options]
-# Run pytest from backend/ regardless of the caller's working directory.
-# pythonpath = ["."] lets tests `import main` / `import config` / `from providers import ...`;
-# testpaths keeps discovery scoped to the tests/ directory.
-pythonpath = ["."]
-testpaths = ["tests"]

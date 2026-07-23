@@ -5,64 +5,74 @@ up to date as the project evolves — it is the shared context both developers r
 
 ## Project overview
 
-**finthesis-mvp** is an MVP financial app with two parts:
+**finthesis-mvp** is an MVP financial app, a single [TanStack Start](https://tanstack.com/start)
+app (Vite + Nitro Node preset + TanStack Router) written end-to-end in TypeScript, deployed as
+one long-lived Node process. It fetches stock prices/history/dividends/search/overview via
+`yahoo-finance2`, SEC EDGAR filings/statements/filing-sentiment via `fetch` + `cheerio`, and
+Finnhub company news via `fetch`, and persists cached data to a Postgres database (Neon) using
+Drizzle ORM. The React 19 SPA (TanStack Router file-based routes) is built from vendored
+[shadcn/ui](https://ui.shadcn.com) components styled with Tailwind CSS v4; charts use
+`recharts`, `React.lazy`-loaded to stay out of the initial bundle. The SPA calls `/api/...`
+same-origin — no CORS, no axios base-URL plumbing.
 
-- **`backend/`** — a [FastAPI](https://fastapi.tiangolo.com/) API (Python). Fetches stock
-  prices via `yfinance` and persists them to a Postgres database (Neon) using SQLAlchemy.
-  Entry point: `backend/main.py`.
-- **`frontend/`** — a [React](https://react.dev/) 19 + [Vite](https://vite.dev/) SPA.
-  Written in TypeScript. UI is built from vendored [shadcn/ui](https://ui.shadcn.com)
-  components styled with Tailwind CSS v4; charts use `recharts` via shadcn's chart
-  wrapper. Calls the backend with `axios`.
-  Entry point: `frontend/src/App.tsx`.
+- Server domain logic (providers, store, sentiment, config, ingestion): `src/server/`
+- API routes (`/api/...`): `src/routes/api/`
+- Frontend feature panels: `src/features/<feature>/`
+- Nitro startup plugin (node-cron ingestion): `server/plugins/`
+- Entry points: `src/routes/__root.tsx` (SPA shell), `src/routes/index.tsx` (dashboard)
+
+A historical two-part Python/FastAPI + React/Vite version of this app existed before the
+TanStack Start migration; it's preserved at the `pre-migration` git tag for reference (not
+in the working tree).
 
 ## Tech stack
 
-- Python 3.11+ (developed on 3.14), FastAPI, Uvicorn, SQLAlchemy, psycopg2, yfinance, python-dotenv
-- Node 20.19+/22.12+, TypeScript, React 19, Vite 8, Tailwind CSS v4, shadcn/ui
-  (Radix primitives), recharts, axios, ESLint
+- Node 22.12+, TypeScript, TanStack Start (Vite + Nitro Node preset), TanStack Router
+- React 19, Tailwind CSS v4, shadcn/ui (Radix primitives), recharts
+- Drizzle ORM over `pg` (pooled connection), zod (env validation + response schemas)
+- `yahoo-finance2`, `cheerio` (SEC EDGAR HTML→text), `node-cron` (scheduled ingestion)
+- Vitest (unit/integration, jsdom for frontend), Playwright (e2e), ESLint
 - Database: Postgres (Neon), configured via `DATABASE_URL`
 
 ## Commands
 
 ```bash
-# Backend (from backend/, venv activated)
-uvicorn main:app --reload          # run API at http://127.0.0.1:8000  (docs at /docs)
+npm install                        # install dependencies
 
-# Backend tests (from backend/, venv activated)
-pip install -r requirements-dev.txt   # one-time: pytest + httpx
-pytest                                # mocks yfinance; no DB/network needed
-
-# Frontend (from frontend/)
-npm run dev                        # dev server, usually http://localhost:5173
-npm run build                      # production build
+npm run dev                        # dev server, usually http://localhost:3000
+npm run build                      # tsc -b && vite build → Nitro Node bundle at .output/server/
+npm run start                      # run the production build: node .output/server/index.mjs
+npm run preview                    # preview the production build via Vite
 npm run lint                       # ESLint
 npm run typecheck                  # tsc --build (also runs as part of npm run build)
-npm run preview                    # preview production build
 npm test                           # Vitest suite (npm run test:watch to watch)
-npm run test:e2e                   # Playwright E2E (needs the backend running)
+npm run test:e2e                   # Playwright e2e (spins up the dev server itself; needs a real DATABASE_URL)
 
 # First-time setup on a fresh clone
-.\setup.ps1        # Windows (PowerShell)
-bash setup.sh      # macOS / Linux
+cp .env.example .env               # macOS/Linux; Windows: copy .env.example .env
+# then edit .env and set DATABASE_URL
+npm install && npm run dev
 ```
 
 ## Configuration
 
-- Config is centralized in `backend/config.py` (reads all env vars, incl. optional
-  provider API keys) — import `from config import settings`; never read env vars ad hoc.
-- Data sources live in `backend/providers/` — one module per source, isolated so a
-  broken source degrades one feature, not the app. `yfinance_client` is best-effort
-  (failures logged, never raised). Add a new provider module as its feature ticket lands.
-- Fetched data is cached in one normalized table via `backend/store.py`
-  (`symbol, source, as_of, payload_type, data{}`), upserted by `(symbol, payload_type)`,
-  so no vendor JSON shape leaks to the frontend. DB setup lives in `backend/db.py`.
-- Background ingestion lives in `backend/ingestion.py` (one job per source; APScheduler).
-  It's off unless `INGEST_ENABLED=true`, so dev/tests never hit providers on a timer.
-  The scheduler runs **in-process**, so enable it in exactly one process (a single
-  API worker or a dedicated instance) — multiple workers would each start the batch
-  and multiply provider calls, defeating the rate-limit goal.
-- Backend reads `DATABASE_URL` (and provider keys) from `backend/.env` (see `backend/.env.example`).
+- Config is centralized in `src/server/config.ts` (zod-validated, reads all env vars, incl.
+  optional provider API keys) — import `import { settings } from '@/server/config'`; never
+  read env vars ad hoc. Fails fast at boot on a missing `DATABASE_URL`.
+- Data sources live in `src/server/providers/` — one module per source (`yahooFinance.ts`,
+  `secEdgar.ts`, `finnhub.ts`), isolated so a broken source degrades one feature, not the app.
+  Providers are best-effort (failures degrade to the absent sentinel, never throw). Add a new
+  provider module as its feature ticket lands.
+- Fetched data is cached in one normalized table via `src/server/store.ts`
+  (`symbol, source, as_of, payload_type, data{}`), race-safe upserted by `(symbol, payload_type)`
+  via Drizzle's `insert().onConflictDoUpdate()`, so no vendor JSON shape leaks to the frontend.
+  Schema + pooled `pg` client: `src/server/db.ts`.
+- Background ingestion lives in `src/server/ingestion.ts`, scheduled by a Nitro startup plugin
+  (`server/plugins/ingestion.ts`) using `node-cron`. It's off unless `INGEST_ENABLED=true`, so
+  dev/tests never hit providers on a timer. The scheduler runs **in-process** with
+  `noOverlap: true`, so enable it in exactly one running instance — multiple instances would
+  each start the batch and multiply provider calls, defeating the rate-limit goal.
+- The app reads `DATABASE_URL` (and provider keys) from a root `.env` (see `.env.example`).
 - `.env` files are git-ignored — never commit secrets.
 
 ## Conventions
@@ -70,43 +80,49 @@ bash setup.sh      # macOS / Linux
 - **Read `CONTRIBUTING.md` before proposing git operations.** This project uses **Git Flow**:
   never commit to `prod` or `develop` directly; create `feature/*` branches off `develop` and
   open PRs. Commit messages follow Conventional Commits (`feat:`, `fix:`, `docs:`, ...).
-- When adding a required env var, update the corresponding `.env.example`.
-- Frontend: keep lint clean (`npm run lint`), types clean (`npm run typecheck`) and tests
-  green (`npm test`). Backend: follow PEP 8 and keep `pytest` green.
-- Two frontend test layers, and they are not interchangeable: Vitest (jsdom) for hook
-  logic and component contracts, Playwright (`frontend/e2e/`) for anything that needs a
-  real browser — layout, paint, code-splitting, and the live backend. jsdom reports every
-  element as 0×0, so a chart can pass a unit test while rendering nothing. E2E runs
-  against the real API by design; assert on structure and behaviour, never on market
-  values. See `frontend/e2e/README.md`.
+- When adding a required env var, update `.env.example`.
+- Keep lint clean (`npm run lint`), types clean (`npm run typecheck`) and tests green
+  (`npm test`, `npm run test:e2e`).
+- Two test layers, and they are not interchangeable: Vitest (jsdom) for hook logic, component
+  contracts, and server-side unit/integration suites (providers, store, routes — providers +
+  DB mocked); Playwright (`e2e/`) for anything that needs a real browser and the live
+  API/upstream providers — layout, paint, code-splitting. jsdom reports every element as
+  0×0, so a chart can pass a unit test while rendering nothing. E2E runs against the real API
+  by design; assert on structure and behaviour, never on market values. See `e2e/README.md`.
 - Frontend is organised **by feature**: `src/features/<feature>/` holds that panel's
   component, its `use<Feature>` hook, its `api.ts` (that endpoint **and** its response
   types) and their tests. Shared pieces live in `src/components/` (presentational),
-  `src/hooks/`, and `src/lib/` (`http.ts` for base URL + error mapping, `utils.ts`).
-  Add a new panel as a new feature folder, not as more files in `src/`.
+  `src/hooks/`, and `src/lib/` (`http.ts` for the same-origin `/api/...` base + error mapping,
+  `utils.ts`). Add a new panel as a new feature folder, not as more files in `src/`.
 - Charts are `React.lazy`-loaded behind `Suspense` so Recharts stays out of the initial
   bundle. Keep new chart code in its own module or it lands back in the main chunk.
-- Import across folders with the `@/` alias (`@/lib/http`); keep imports *within* a
-  feature relative (`./useOverview`).
-- **Don't hand-edit `frontend/src/components/ui/`** — those are vendored shadcn/ui
-  components, re-synced with `npx shadcn@latest add <name> --overwrite`. Wrap them
-  (see `src/components/Panel.tsx`) rather than modifying them in place.
-- Colour lives only in `frontend/src/index.css` as CSS variables; components reference
-  it through Tailwind tokens (`bg-card`, `text-muted-foreground`) and charts through
-  their `ChartConfig`. Don't reintroduce a parallel JS palette.
+- Import across folders with the `@/` alias (`@/lib/http`, `@/server/config`); keep imports
+  *within* a feature relative (`./useOverview`).
+- **Don't hand-edit `src/components/ui/`** — those are vendored shadcn/ui components,
+  re-synced with `npx shadcn@latest add <name> --overwrite`. Wrap them (see
+  `src/components/Panel.tsx`) rather than modifying them in place.
+- Colour lives only in `src/index.css` as CSS variables; components reference it through
+  Tailwind tokens (`bg-card`, `text-muted-foreground`) and charts through their `ChartConfig`.
+  Don't reintroduce a parallel JS palette.
+- API response shapes are defined once as zod schemas in `src/server/schemas.ts`, mirroring
+  the historical Python API's field order/key names for parity; `ApiError`/`withApiErrors` in
+  `src/server/http-errors.ts` map failures to the right status code (404/422/502/200-empty per
+  route — see `scripts/parity/README.md` for the parity contract).
 - **Follow the installed best-practices skills when writing or refactoring code**, so the
   codebase keeps a consistent, sound architecture. Consult the skill(s) matching the stack
   you're touching before writing non-trivial code, and run a `best-practices-review` pass on
   substantive changes:
-  - Backend (FastAPI): `fastapi`; API design: `api-design-principles`; DB (Neon/Postgres): `neon-postgres`
+  - API design: `api-design-principles`; DB (Neon/Postgres): `neon-postgres`
   - Frontend (React): `vercel-react-best-practices`; build tooling (Vite): `vite`
 
 ## Known rough edges / TODO
 
-- Test coverage is intentionally thin (one backend suite + one frontend smoke test);
-  expand it as features grow.
-- Symbol search uses Yahoo (via `yfinance`), which omits long-tail/new cryptos;
+- Test coverage is intentionally thin outside the ported suites; expand it as features grow.
+- Symbol search uses Yahoo (via `yahoo-finance2`), which omits long-tail/new cryptos;
   CoinGecko support is planned (issue #43).
+- `node-cron` has no native "every N minutes" trigger (unlike APScheduler's `interval`
+  trigger); `src/server/ingestion.ts`'s `intervalToCronExpression` maps minutes to the closest
+  cron pattern.
 
 ## Notes for the assistant
 
