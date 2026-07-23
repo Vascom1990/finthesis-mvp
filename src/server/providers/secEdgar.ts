@@ -16,11 +16,31 @@
 // Like the other providers, network calls are **best-effort**: a transport/parse
 // failure logs and returns a safe absent sentinel (`null`) rather than throwing, so one
 // flaky SEC call degrades this feature instead of 500-ing the app.
+import * as cheerio from 'cheerio'
 import { settings } from '../config'
 
 // SEC endpoints. The ticker→CIK map lives on www.sec.gov; XBRL facts + submissions on
 // data.sec.gov; filing documents are served from the www.sec.gov Archives.
 export const TICKERS_URL = 'https://www.sec.gov/files/company_tickers.json'
+const SUBMISSIONS_URL = 'https://data.sec.gov/submissions/CIK{cik}.json'
+const ARCHIVES_URL = 'https://www.sec.gov/Archives/edgar/data/{cik}/{accession}/{document}'
+
+// Cap on filing-document bytes downloaded before parsing. A 10-K primary document can be
+// many MB; sentiment converges long before then, so per-request memory/latency is bounded.
+const FILING_TEXT_MAX_BYTES = 5_000_000
+
+// How many recent filings to keep, most-recent first. We keep EDGAR's whole "recent"
+// block (roughly the last year / ~1000 filings) so the endpoint can filter it
+// server-side and still reliably surface the sparse report forms (10-K/10-Q/8-K) amid
+// Form 4 noise; the API applies its own display cap.
+export const MAX_FILINGS = 1000
+
+export interface Filing {
+  form: string // form type, e.g. "10-K", "10-Q", "8-K"
+  filedDate: string // ISO date (YYYY-MM-DD) the filing was submitted to EDGAR
+  url: string // direct link to the primary document (or the filing index if absent)
+  accession: string // EDGAR accession number, e.g. "0000320193-24-000081" (stable filing id)
+}
 
 // SEC blocks requests without a descriptive User-Agent. Prefer the configured one; fall
 // back to a generic identifier so the feature still works in dev without config.
@@ -51,11 +71,45 @@ async function httpGetJson(url: string): Promise<unknown | null> {
   }
 }
 
-// The single network choke point this module calls through, held on a mutable object so
-// tests can replace it (mirrors the Python suite's `monkeypatch.setattr(sec_edgar,
-// "_http_get_json", ...)` convention — an ESM `export function` binding can't be
-// reassigned by a spy from outside the module the way Python's attribute patching can).
-export const _internal = { httpGetJson }
+/**
+ * GET `url` and return its decoded body text (capped at `FILING_TEXT_MAX_BYTES`), or
+ * `null` on any transport failure. SEC filing documents are always UTF-8 in practice.
+ */
+async function httpGetText(url: string): Promise<string | null> {
+  try {
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), HTTP_TIMEOUT_MS)
+    try {
+      const response = await fetch(url, { headers: headers('text/html'), signal: controller.signal })
+      if (!response.ok || !response.body) return null
+      const reader = response.body.getReader()
+      const chunks: Uint8Array[] = []
+      let total = 0
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        chunks.push(value)
+        total += value.length
+        if (total >= FILING_TEXT_MAX_BYTES) {
+          await reader.cancel()
+          break
+        }
+      }
+      return Buffer.concat(chunks.map((chunk) => Buffer.from(chunk))).toString('utf-8')
+    } finally {
+      clearTimeout(timeout)
+    }
+  } catch {
+    return null
+  }
+}
+
+// The single network choke point(s) this module calls through, held on a mutable object
+// so tests can replace them (mirrors the Python suite's `monkeypatch.setattr(sec_edgar,
+// "_http_get_json", ...)` / `monkeypatch.setattr(sec_edgar.requests, "get", ...)`
+// convention — an ESM `export function` binding can't be reassigned by a spy from
+// outside the module the way Python's attribute patching can).
+export const _internal = { httpGetJson, httpGetText }
 
 // Internal: signals the CIK map couldn't be loaded so the module-scope cache never
 // memoizes an empty map — a later call retries the fetch.
@@ -113,4 +167,116 @@ export async function lookupCik(symbol: string): Promise<string | null> {
  */
 export function resetCikCacheForTests(): void {
   cikMapPromise = null
+}
+
+/** True if `value` is a well-formed, real `YYYY-MM-DD` calendar date. */
+function isValidIsoDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const date = new Date(`${value}T00:00:00.000Z`)
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value
+}
+
+/**
+ * Build the public Archives URL for a filing's primary document.
+ *
+ * The Archives path uses the CIK without leading zeros and the accession number with
+ * its dashes stripped. When the primary document is unknown, this links to the filing's
+ * index folder (a trailing slash) so the user still lands on the filing.
+ */
+function filingUrl(cik: string, accession: string, document: string): string {
+  const cikInt = Number(cik) // cik is zero-padded 10-digit; the Archives path drops the padding
+  const folder = accession.replace(/-/g, '')
+  return ARCHIVES_URL.replace('{cik}', String(cikInt))
+    .replace('{accession}', folder)
+    .replace('{document}', document)
+}
+
+/**
+ * Fetch and normalize `cik`'s recent SEC filings, most-recent first, or `null`.
+ *
+ * Reads EDGAR's `submissions` payload, whose `filings.recent` block stores each field as
+ * a parallel array (form[i] pairs with filingDate[i], accessionNumber[i], ...). Those are
+ * zipped into `Filing` records with a direct document URL per filing.
+ *
+ * Best-effort: a transport/parse failure returns `null`. An empty or malformed `recent`
+ * block also returns `null` so the caller reports "no filings" rather than an empty list.
+ */
+export async function fetchFilings(cik: string): Promise<Filing[] | null> {
+  const data = (await _internal.httpGetJson(SUBMISSIONS_URL.replace('{cik}', cik))) as {
+    filings?: {
+      recent?: {
+        form?: unknown[]
+        filingDate?: unknown[]
+        accessionNumber?: unknown[]
+        primaryDocument?: unknown[]
+      }
+    }
+  } | null
+  if (!data) return null
+
+  const recent = data.filings?.recent ?? {}
+  const forms = recent.form
+  const dates = recent.filingDate
+  const accessions = recent.accessionNumber
+  // `primaryDocument` should be parallel to the rest, but tolerate it being short/missing
+  // rather than raising — a filing with no primary doc still links to its index folder.
+  const documents = recent.primaryDocument ?? []
+  if (!forms || !dates || !accessions) return null
+
+  const filings: Filing[] = []
+  for (let i = 0; i < forms.length; i++) {
+    // The arrays are meant to be parallel, but a short array, an unparseable date, or a
+    // null/non-string value in any required field must skip that row rather than raise —
+    // best-effort per this module's contract (the endpoint must never 500 on bad data).
+    const form = forms[i]
+    const rawDate = dates[i]
+    const accession = accessions[i]
+    if (typeof form !== 'string' || typeof accession !== 'string') continue
+    if (typeof rawDate !== 'string' || !isValidIsoDate(rawDate)) continue
+
+    const documentRaw = i < documents.length ? documents[i] : ''
+    // A missing/null primary document links to the filing's index folder instead.
+    const document = typeof documentRaw === 'string' ? documentRaw : ''
+    filings.push({ form, filedDate: rawDate, url: filingUrl(cik, accession, document), accession })
+    if (filings.length >= MAX_FILINGS) break
+  }
+
+  return filings.length > 0 ? filings : null
+}
+
+/**
+ * Fetch a filing document at `url` and return its visible text, or `null` if unavailable.
+ *
+ * Downloads at most `FILING_TEXT_MAX_BYTES` (10-K documents can be many MB) and strips
+ * HTML tags via cheerio so callers get plain narrative text to score — equivalent to the
+ * Python module's BeautifulSoup `get_text(separator=" ")`. Best-effort like the rest of
+ * this module: any transport/parse failure returns `null` rather than throwing.
+ */
+export async function fetchFilingText(url: string): Promise<string | null> {
+  const html = await _internal.httpGetText(url)
+  if (!html) return null
+
+  try {
+    const $ = cheerio.load(html)
+    // Drop script/style so their contents don't leak into the scored word counts.
+    $('script, style').remove()
+
+    // Join every text node with a space, mirroring BeautifulSoup's
+    // `get_text(separator=" ")` (cheerio's own `.text()` concatenates with no
+    // separator, which would glue adjacent elements' words together).
+    const parts: string[] = []
+    $('*').each((_, el) => {
+      $(el)
+        .contents()
+        .each((_, node) => {
+          if (node.type === 'text' && 'data' in node && node.data) {
+            parts.push(node.data)
+          }
+        })
+    })
+    const text = parts.join(' ')
+    return text || null
+  } catch {
+    return null
+  }
 }
