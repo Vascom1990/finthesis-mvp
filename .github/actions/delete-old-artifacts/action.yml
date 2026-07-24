@@ -1,0 +1,49 @@
+name: Delete old artifacts for this branch
+description: >-
+  Deletes every prior artifact of the given name for the current branch/PR, keeping only
+  the most recent (this run's own upload, if any). Needs `actions: write` on the calling
+  job's permissions.
+
+inputs:
+  artifact-name:
+    description: Name of the artifact to prune (as passed to actions/upload-artifact).
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # actions/github-script rather than `gh api` — this is called from a job that may run
+    # inside a container without the `gh` CLI (e.g. Playwright's image), and this avoids
+    # installing it just for one step.
+    #
+    # Considered geekyeggo/delete-artifact (and step-security's hardened fork) instead of
+    # hand-rolling this: both are scoped to deleting artifacts uploaded earlier in the
+    # *same* workflow run (they call the artifact toolkit's listWorkflowRunArtifacts
+    # against the current run ID) — a different use case (e.g. temp artifacts passed
+    # between jobs in one run) from pruning artifacts left behind by *previous* runs on
+    # this branch, which needs the repo-wide listArtifactsForRepo call below. Neither
+    # action fits.
+    - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      with:
+        script: |
+          const branch = context.payload.pull_request?.head.ref
+            ?? context.ref.replace('refs/heads/', '');
+          // `name` filters server-side (see the REST API docs for "List artifacts for
+          // a repository") — without it this paginates through every artifact in the
+          // whole repo, from every workflow, just to throw most of them away in JS.
+          const artifacts = await github.paginate(
+            github.rest.actions.listArtifactsForRepo,
+            { owner: context.repo.owner, repo: context.repo.repo, name: '${{ inputs.artifact-name }}' },
+          );
+          for (const artifact of artifacts) {
+            if (
+              artifact.workflow_run.head_branch === branch &&
+              artifact.workflow_run.id !== context.runId
+            ) {
+              await github.rest.actions.deleteArtifact({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                artifact_id: artifact.id,
+              });
+            }
+          }

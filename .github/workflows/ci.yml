@@ -166,41 +166,11 @@ jobs:
         # Every completed e2e run on a branch/PR uploads its own playwright-report
         # artifact, and they don't replace each other — a PR pushed to 10 times ends up
         # with 10 sitting in the Actions UI until retention-days expires. Only the most
-        # recent is ever useful, so delete every prior one for this branch up front.
-        # actions/github-script rather than `gh api` — the `gh` CLI isn't in Playwright's
-        # image, and this avoids installing it just for one step.
-        #
-        # Considered geekyeggo/delete-artifact (and step-security's hardened fork) instead
-        # of hand-rolling this: both are scoped to deleting artifacts uploaded earlier in
-        # the *same* workflow run (they call the artifact toolkit's listWorkflowRunArtifacts
-        # against the current run ID) — a different use case (e.g. temp artifacts passed
-        # between jobs in one run) from pruning artifacts left behind by *previous* runs on
-        # this branch, which needs the repo-wide listArtifactsForRepo call below. Neither
-        # action fits.
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        # recent is ever useful, so delete every prior one for this branch up front. See
+        # .github/actions/delete-old-artifacts for the implementation/rationale.
+        uses: ./.github/actions/delete-old-artifacts
         with:
-          script: |
-            const branch = context.payload.pull_request?.head.ref
-              ?? context.ref.replace('refs/heads/', '');
-            // `name` filters server-side (see the REST API docs for "List artifacts for
-            // a repository") — without it this paginates through every artifact in the
-            // whole repo, from every workflow, just to throw most of them away in JS.
-            const artifacts = await github.paginate(
-              github.rest.actions.listArtifactsForRepo,
-              { owner: context.repo.owner, repo: context.repo.repo, name: 'playwright-report' },
-            );
-            for (const artifact of artifacts) {
-              if (
-                artifact.workflow_run.head_branch === branch &&
-                artifact.workflow_run.id !== context.runId
-              ) {
-                await github.rest.actions.deleteArtifact({
-                  owner: context.repo.owner,
-                  repo: context.repo.repo,
-                  artifact_id: artifact.id,
-                });
-              }
-            }
+          artifact-name: playwright-report
 
       - uses: *setup_node_action
         with:
