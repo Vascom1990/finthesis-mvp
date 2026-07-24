@@ -98,13 +98,25 @@ jobs:
     # cache-store layer (src/server/store.ts), hence the service container below — just no
     # live network access.
     #
+    # Runs inside Playwright's own image (chromium/firefox/webkit + every OS dependency
+    # already installed) rather than `npx playwright install` on a bare runner — per
+    # https://playwright.dev/docs/ci#caching-browsers, caching the browser binary with
+    # actions/cache isn't worth it (restoring the cache costs about as much as just
+    # downloading it), so this is the actual install-time win, not a cache. Keep the image
+    # tag in sync with package.json's @playwright/test version — a mismatch breaks browser
+    # discovery. Only `chromium` is configured as a project (playwright.config.ts);
+    # firefox/webkit come pre-installed in this image too if cross-browser coverage is
+    # ever wanted, but adding them multiplies actual test run time, not just install time.
+    #
     # No inline `env:` block here. MOCK_PROVIDERS is set by playwright.config.ts itself
     # (same as a local `npm run test:e2e` run). DATABASE_URL isn't in the committed
     # .env (placeholders only) — CI has no developer .env.local, so it writes its own
-    # below, matching this service container's credentials. See e2e/README.md.
+    # below, matching this service container's credentials.
     needs: [checks]
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    container:
+      image: mcr.microsoft.com/playwright:v1.61.1-noble
     # Overrides the workflow-level `contents: read` (see top of file) with the one extra
     # scope this job needs: `actions: write` lets the "Delete old playwright-report
     # artifacts" step below call the artifact-deletion API. No other job gets this.
@@ -118,8 +130,10 @@ jobs:
           POSTGRES_USER: finthesis
           POSTGRES_PASSWORD: finthesis
           POSTGRES_DB: finthesis
-        ports:
-          - 5432:5432
+        # No port mapping/`localhost` here: this job itself runs in a container (above),
+        # so steps reach the service by its label as a hostname on the shared Docker
+        # network instead — see the DATABASE_URL below and
+        # https://docs.github.com/en/actions/using-containerized-services/about-service-containers
         options: >-
           --health-cmd "pg_isready -U finthesis"
           --health-interval 10s
@@ -135,12 +149,30 @@ jobs:
         # expires. Only the most recent one is ever useful, so delete every prior
         # playwright-report artifact for this same branch before this run's build even
         # starts (cheap, and correct even if this run never reaches its own upload step).
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api "repos/${{ github.repository }}/actions/artifacts" --paginate \
-            --jq '.artifacts[] | select(.name == "playwright-report" and .workflow_run.head_branch == "${{ github.head_ref || github.ref_name }}" and .workflow_run.id != ${{ github.run_id }}) | .id' \
-            | xargs -r -n1 -I{} gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/{}"
+        # actions/github-script rather than `gh api` — the `gh` CLI isn't part of
+        # Playwright's image, and this avoids installing it just for one step.
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const branch = context.payload.pull_request?.head.ref
+              ?? context.ref.replace('refs/heads/', '');
+            const artifacts = await github.paginate(
+              github.rest.actions.listArtifactsForRepo,
+              { owner: context.repo.owner, repo: context.repo.repo },
+            );
+            for (const artifact of artifacts) {
+              if (
+                artifact.name === 'playwright-report' &&
+                artifact.workflow_run.head_branch === branch &&
+                artifact.workflow_run.id !== context.runId
+              ) {
+                await github.rest.actions.deleteArtifact({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  artifact_id: artifact.id,
+                });
+              }
+            }
 
       - uses: actions/setup-node@v7
         with:
@@ -156,23 +188,10 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Cache Playwright browsers
-        id: playwright-cache
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-
       - name: Set up CI environment
-        run: echo "DATABASE_URL=postgresql://finthesis:finthesis@localhost:5432/finthesis" > .env.local
-
-      - name: Install Playwright's Chromium
-        # Playwright's installer skips downloading a browser it finds already present
-        # at the expected revision under ~/.cache/ms-playwright, so caching that path
-        # is enough on its own — no extra flag needed. `--with-deps` still has to run
-        # every time regardless of the cache: the OS-level shared libraries it installs
-        # live outside that cached path and aren't preserved across runner VMs.
-        run: npx playwright install --with-deps chromium
+        # Hostname is the postgres service's label, not localhost — see the `services`
+        # block above.
+        run: echo "DATABASE_URL=postgresql://finthesis:finthesis@postgres:5432/finthesis" > .env.local
 
       - name: Apply migrations
         run: npm run db:migrate
