@@ -6,10 +6,7 @@ import tseslint from 'typescript-eslint'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  // `frontend/` and `backend/` are the pre-migration two-part app, kept in-tree as
-  // reference/reuse sources until Phase 4 (tasks.md T30) — not linted as part of the
-  // consolidated TanStack Start app.
-  globalIgnores(['dist', '.output', 'frontend', 'backend']),
+  globalIgnores(['dist', '.output']),
   {
     files: ['**/*.{ts,tsx}'],
     extends: [

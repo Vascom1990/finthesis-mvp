@@ -1,7 +1,7 @@
 # Installing Playwright on WSL
 
-Getting `npm run test:e2e` (see [`frontend/e2e/README.md`](../frontend/e2e/README.md))
-running on Windows Subsystem for Linux.
+Getting `npm run test:e2e` (see [`e2e/README.md`](../e2e/README.md)) running on Windows
+Subsystem for Linux.
 
 Playwright ships its own browser binaries, but those binaries are dynamically linked
 against system libraries that a WSL image does not carry — WSL distros are minimal and

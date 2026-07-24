@@ -102,8 +102,6 @@ All work starts as a GitHub Issue. A good issue is one the other person could pi
 - Context / why
 - **Acceptance criteria** ("Done when…")
 
-See `docs/BACKLOG.md` for the current starter backlog.
-
 ---
 
 ## 5. Running the project
