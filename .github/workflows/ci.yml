@@ -146,8 +146,8 @@ jobs:
           report-path: ./ctrf/mock.json
           github-report: true
 
-      - name: Upload Playwright report on failure
-        if: failure()
+      - name: Upload Playwright report
+        if: always()
         uses: actions/upload-artifact@v7
         with:
           name: playwright-report-mock
