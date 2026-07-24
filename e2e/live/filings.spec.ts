@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { waitForPanelsLoaded } from './helpers';
+import { waitForPanelsLoaded } from '../helpers';
 
 // Sentiment scoring is the one panel feature that keeps fetching *after* the page has
 // settled: the filings arrive first, then each narrative filing is scored in its own
@@ -51,5 +51,49 @@ test.describe('filings sentiment', () => {
     const scoreAll = page.getByRole('button', { name: /Score all \(\d+\)/ });
     await expect(scoreAll).toBeVisible({ timeout: 30_000 });
     await expect(scoreAll).toBeEnabled();
+  });
+
+  test('the form filter narrows filings to the selected report type', async ({ page }) => {
+    // Filings.tsx's `forms` filter is server-side (a refetch, not a client-side slice — see
+    // FORM_FILTERS), so it's the one control on this panel that a component test genuinely
+    // cannot prove: jsdom can assert the prop changed, not that the backend actually
+    // returned a narrower set for it.
+    await page.goto('/');
+    await waitForPanelsLoaded(page);
+
+    const formFilter = page.getByRole('combobox', { name: 'Filter by form type' });
+
+    await expect(formFilter).toHaveValue('');
+
+    await formFilter.selectOption('10-K');
+    await waitForPanelsLoaded(page);
+    await expect(formFilter).toHaveValue('10-K');
+
+    const rows = await filingsTable(page).getByRole('row').all();
+    if (rows.length > 1) {
+      const forms = await filingsTable(page)
+        .getByRole('row')
+        .locator('td:first-child')
+        .allInnerTexts();
+      for (const form of forms) expect(form).toBe('10-K');
+    } else {
+      // AAPL always has 10-Ks in its recent window, but guard the alternative rather than
+      // asserting blind: an empty result must say so, not silently pass.
+      await expect(page.getByText('No filings of this type in the recent window.')).toBeVisible();
+    }
+
+    await formFilter.selectOption('8-K');
+    await waitForPanelsLoaded(page);
+    await expect(formFilter).toHaveValue('8-K');
+
+    const eightKForms = await filingsTable(page)
+      .getByRole('row')
+      .locator('td:first-child')
+      .allInnerTexts();
+    for (const form of eightKForms) expect(form).toBe('8-K');
+
+    await formFilter.selectOption('');
+    await waitForPanelsLoaded(page);
+    await expect(formFilter).toHaveValue('');
   });
 });

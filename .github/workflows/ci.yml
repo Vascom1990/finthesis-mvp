@@ -24,8 +24,9 @@ jobs:
     # the old two-part `backend`/`frontend` app and its separate CI jobs are gone).
     # Vitest here covers unit + integration (routes, providers, store) with providers/DB
     # mocked or run against the hermetic pglite harness — no live DB or network needed.
-    # Playwright e2e is intentionally NOT run in this pipeline: it needs a real DATABASE_URL
-    # and live upstream (Yahoo/SEC EDGAR/Finnhub) access that CI doesn't have configured.
+    # Playwright's e2e/live/ suite is intentionally NOT run in this pipeline: it needs live
+    # upstream (Yahoo/SEC EDGAR/Finnhub) access CI doesn't have. e2e/mock/ (E2E_MOCK_DATA=true
+    # — see e2e/README.md) runs in its own job below instead, against a disposable Postgres.
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -51,3 +52,57 @@ jobs:
 
       - name: Build
         run: npm run build
+
+  e2e-mock:
+    name: E2E (mock data)
+    # e2e/mock/ drives a real Chromium browser against the app with every provider
+    # (Yahoo/SEC EDGAR/Finnhub) swapped for deterministic fixtures (E2E_MOCK_DATA=true —
+    # see e2e/README.md and src/server/mock-data/). It still needs a real Postgres for the
+    # cache-store layer (src/server/store.ts), hence the service container below — just no
+    # live network access.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: finthesis
+          POSTGRES_PASSWORD: finthesis
+          POSTGRES_DB: finthesis
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U finthesis"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://finthesis:finthesis@localhost:5432/finthesis
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright's Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Apply migrations
+        run: npm run db:migrate
+
+      - name: Run mock e2e suite
+        run: npm run test:e2e:mock
+
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-mock
+          path: playwright-report/mock/
+          retention-days: 7

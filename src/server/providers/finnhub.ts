@@ -13,6 +13,7 @@
 // duplicates (same url) are collapsed keeping the newest, and the result is sorted
 // newest-first.
 import { settings } from '../config'
+import { installFinnhubMocks } from '../mock-data/finnhub'
 
 const COMPANY_NEWS_URL = 'https://finnhub.io/api/v1/company-news'
 
@@ -47,6 +48,10 @@ async function httpGetJson(url: string): Promise<unknown | null> {
 // The single network choke point this module calls through, held on a mutable object so
 // tests can replace it (mirrors the other providers' `_internal` convention).
 export const _internal = { httpGetJson }
+
+if (settings.e2eMockData) {
+  installFinnhubMocks(_internal)
+}
 
 function isoDate(date: Date): string {
   return date.toISOString().slice(0, 10)

@@ -18,6 +18,7 @@
 // flaky SEC call degrades this feature instead of 500-ing the app.
 import * as cheerio from 'cheerio'
 import { settings } from '../config'
+import { installSecEdgarMocks } from '../mock-data/secEdgar'
 
 // SEC endpoints. The ticker→CIK map lives on www.sec.gov; XBRL facts + submissions on
 // data.sec.gov; filing documents are served from the www.sec.gov Archives.
@@ -339,6 +340,10 @@ async function httpGetText(url: string): Promise<string | null> {
 // convention — an ESM `export function` binding can't be reassigned by a spy from
 // outside the module the way Python's attribute patching can).
 export const _internal = { httpGetJson, httpGetText }
+
+if (settings.e2eMockData) {
+  installSecEdgarMocks(_internal)
+}
 
 // Internal: signals the CIK map couldn't be loaded so the module-scope cache never
 // memoizes an empty map — a later call retries the fetch.

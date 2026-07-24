@@ -46,7 +46,9 @@ npm run preview                    # preview the production build via Vite
 npm run lint                       # ESLint
 npm run typecheck                  # tsc --build (also runs as part of npm run build)
 npm test                           # Vitest suite (npm run test:watch to watch)
-npm run test:e2e                   # Playwright e2e (spins up the dev server itself; needs a real DATABASE_URL)
+npm run test:e2e                   # Playwright e2e: mock suite then live suite (spins up the dev server itself; needs a real DATABASE_URL)
+npm run test:e2e:mock              # e2e/mock/ only — providers mocked (E2E_MOCK_DATA=true), runs in CI
+npm run test:e2e:live              # e2e/live/ only — real providers, not run in CI
 
 # First-time setup on a fresh clone
 cp .env.example .env               # macOS/Linux; Windows: copy .env.example .env
@@ -85,10 +87,15 @@ npm install && npm run dev
   (`npm test`, `npm run test:e2e`).
 - Two test layers, and they are not interchangeable: Vitest (jsdom) for hook logic, component
   contracts, and server-side unit/integration suites (providers, store, routes — providers +
-  DB mocked); Playwright (`e2e/`) for anything that needs a real browser and the live
-  API/upstream providers — layout, paint, code-splitting. jsdom reports every element as
-  0×0, so a chart can pass a unit test while rendering nothing. E2E runs against the real API
-  by design; assert on structure and behaviour, never on market values. See `e2e/README.md`.
+  DB mocked); Playwright (`e2e/`) for anything that needs a real browser — layout, paint,
+  code-splitting, UI/data interaction. jsdom reports every element as 0×0, so a chart can
+  pass a unit test while rendering nothing.
+  - Playwright itself splits in two: `e2e/mock/` (providers swapped for deterministic
+    fixtures via `E2E_MOCK_DATA=true` — `src/server/mock-data/`; no live network needed, so
+    it runs in CI on every PR) and `e2e/live/` (the real API/upstream providers; not run in
+    CI). `e2e/mock/` can assert exact values since its data is fixed; `e2e/live/` must
+    assert only on structure and behaviour (never a specific price or figure), since real
+    data moves. See `e2e/README.md`.
 - Frontend is organised **by feature**: `src/features/<feature>/` holds that panel's
   component, its `use<Feature>` hook, its `api.ts` (that endpoint **and** its response
   types) and their tests. Shared pieces live in `src/components/` (presentational),

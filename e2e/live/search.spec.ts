@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { escapeRegExp, loadTicker, tickerInput, waitForPanelsLoaded } from './helpers';
+import { escapeRegExp, loadTicker, tickerInput, waitForPanelsLoaded } from '../helpers';
 
 // The autocomplete is hand-rolled rather than a Radix/cmdk combobox, so its keyboard and
 // focus behaviour is ours to get right — and it is debounced against a live endpoint,

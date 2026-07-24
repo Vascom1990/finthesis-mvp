@@ -8,25 +8,57 @@ The Vitest tests run in jsdom, which has no layout engine and never paints. They
 components mount with the right props; they cannot prove the app *works* in a browser.
 
 The gap is not theoretical. Setting the price chart's container to `h-0` — so it renders
-nothing a user could see — leaves all 60 unit tests green, and fails
-`smoke.spec.ts › both lazy-loaded charts paint a non-empty SVG`. Recharts measures its
-container to decide what to draw, and jsdom reports every element as 0×0.
+nothing a user could see — leaves all unit tests green, and fails
+`e2e/live/smoke.spec.ts › both lazy-loaded charts paint a non-empty SVG`. Recharts measures
+its container to decide what to draw, and jsdom reports every element as 0×0.
 
 So the split is:
 
 - **Vitest** — hook logic, state transitions, error mapping, component contracts.
-- **Playwright** — that it renders, paints, lays out, and talks to the real backend.
+- **Playwright** — that it renders, paints, lays out, and talks to the backend.
+
+## Two suites: `e2e/mock/` and `e2e/live/`
+
+Playwright itself is split again, by what's behind the API:
+
+- **`e2e/mock/`** — every provider (Yahoo/SEC EDGAR/Finnhub) is swapped for deterministic
+  fixtures (`E2E_MOCK_DATA=true`, see below). No live network access, no provider rate
+  limits, so it's the suite that runs in CI on every PR. Because the data is fixed,
+  assertions here can pin **exact values** (a specific price, a specific sentiment score,
+  an exact set of statement periods) — the whole point of mocking.
+- **`e2e/live/`** — hits the real API and real upstream providers. Not run in CI (no live
+  network there); run it locally against a real `DATABASE_URL`. See "Real backend, not
+  fixtures" below for why it exists alongside the mock suite rather than replacing it.
 
 ## Running them
 
 The consolidated app serves the SPA and `/api/...` from one process, so only one server
 is needed — Playwright starts it for you (`npm run dev`) if it isn't already running.
-`DATABASE_URL` (see `.env.example`) must still be set for the API routes to work.
 
 ```bash
-npm run test:e2e          # headless
-npm run test:e2e:ui       # interactive runner
-npx playwright test e2e/statements.spec.ts   # one file
+npm run test:e2e:mock     # e2e/mock/, E2E_MOCK_DATA=true, no live network needed
+npm run test:e2e:live     # e2e/live/, needs a real DATABASE_URL and live providers
+npm run test:e2e          # both, in that order
+npm run test:e2e:ui       # interactive runner (whichever spec you point it at)
+npx playwright test e2e/live/statements.spec.ts   # one file
+```
+
+`DATABASE_URL` (see `.env.example`) must be set either way — both suites exercise the real
+cache-store layer (`src/server/store.ts`), just with the provider layer mocked or not.
+
+Extra Playwright flags pass straight through, e.g. a headed or debug run:
+
+```bash
+npm run test:e2e:mock -- --headed
+npm run test:e2e:live -- --debug
+```
+
+`test:e2e:report`/`test:e2e:trace` are thin aliases for `playwright show-report`/
+`show-trace`; since each suite writes its own report dir, point them at one explicitly:
+
+```bash
+npm run test:e2e:report -- playwright-report/mock
+npm run test:e2e:report -- playwright-report/live
 ```
 
 First run on a machine needs the browser and its system libraries:
@@ -39,11 +71,39 @@ On WSL that is usually not enough on its own — WSL images ship without the lib
 browser links against. See [Installing Playwright on WSL](../docs/playwright-wsl-setup.md),
 which covers both the sudo path and a no-root workaround.
 
-## Real backend, not fixtures
+### Local gotcha: stale cache shadows mock data
 
-These tests hit the live API. That is deliberate: the annual/quarterly toggle was once
+`e2e/mock/`'s assertions are pinned to `src/server/mock-data/`'s fixed values for `AAPL`
+and `MSFT`. Statements and filings are cached (`src/server/store.ts`, TTL'd in
+`edgarCache.ts`), so if your local `DATABASE_URL` already has *real* cached rows for those
+symbols from earlier live use, a fresh-within-TTL cache read wins and the mock suite will
+see stale real data instead of the fixtures — even with `E2E_MOCK_DATA=true`. CI doesn't
+hit this (its Postgres service container starts empty every run). Locally, either point
+`E2E_MOCK_DATA=true` runs at a disposable database, or clear `cached_payloads` rows for
+`AAPL`/`MSFT` first.
+
+## Mock data (`E2E_MOCK_DATA=true`)
+
+Setting `E2E_MOCK_DATA=true` swaps each provider's network-calling seam (the same
+`_internal` object each provider's own Vitest suite already spies on — `yahooFinance.ts`'s
+`_internal.client`, `secEdgar.ts`/`finnhub.ts`'s `_internal.httpGetJson`/`httpGetText`) for
+fixtures in `src/server/mock-data/`. The real mapping/normalization code in each provider
+still runs against those fixtures — only the transport is fake — so a broken mapper still
+fails the mock suite, not just a broken fixture.
+
+Two symbols are fixtured: `AAPL` (the app's default ticker, so the dashboard "just works"
+on load) and `MSFT` (for search/switch-ticker tests). Company names match reality so the
+UI reads naturally, but every number is invented — these are not live financials. Any
+other symbol (e.g. `ZZZZ`) is absent from every mock provider on purpose, so the
+not-found/empty-state UI has something to test against without special-casing.
+
+## Real backend, not fixtures (`e2e/live/`)
+
+`e2e/live/` hits the live API. That is deliberate: the annual/quarterly toggle was once
 reported as broken when it was not — a stub was returning identical data for both periods,
-so a working toggle looked like a broken one. Only real data distinguishes them.
+so a working toggle looked like a broken one. Only real data distinguishes them, and real
+upstream behavior (Yahoo's search ranking, SEC's actual filing text) can only be observed
+against the real thing.
 
 The cost is that assertions must not depend on values that move. They assert on
 **structure and behaviour** (a row named `Revenue` exists, the columns changed, an SVG has
@@ -66,6 +126,7 @@ would otherwise never be exercised.
   `statementsTable()` from `helpers.ts` rather than an unscoped `getByRole('table')`.
 - **Filing sentiment keeps loading after the panels settle** — `waitForPanelsLoaded()`
   only waits for the panels' own requests, and scoring fires one SEC request per filing
-  after that. `filings.spec.ts` waits for a cell to leave `…` (with a longer timeout) and
-  accepts a badge *or* `n/a`: whether a given filing's text can be scored depends on SEC,
-  so pinning an outcome would be flaky.
+  after that. `e2e/live/filings.spec.ts` waits for a cell to leave `…` (with a longer
+  timeout) and accepts a badge *or* `n/a`, since whether a *live* filing's text can be
+  scored depends on SEC; `e2e/mock/filings.spec.ts` pins the exact badge instead, since its
+  filing text is fixed.

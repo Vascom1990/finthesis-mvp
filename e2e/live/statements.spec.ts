@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { periodColumns, statementsTable, waitForPanelsLoaded } from './helpers';
+import { periodColumns, statementsTable, waitForPanelsLoaded } from '../helpers';
 
 // The annual/quarterly toggle was once reported as broken. It was not — a stubbed
 // backend was returning identical data for both periods, so the toggle had nothing

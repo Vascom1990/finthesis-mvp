@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { waitForPanelsLoaded } from './helpers';
+import { waitForPanelsLoaded } from '../helpers';
 
 // What this suite is for: the Vitest/jsdom tests prove the components *mount* and hold
 // the right props. They cannot prove the app renders in a browser — jsdom has no layout,
@@ -65,6 +65,85 @@ test.describe('charts', () => {
     const box = await page.locator('.recharts-bar').first().boundingBox();
     expect(box?.width ?? 0).toBeGreaterThan(100);
     expect(box?.height ?? 0).toBeGreaterThan(20);
+  });
+
+  test('the chart type selector switches rendering across all four modes', async ({ page }) => {
+    // ChartModeSelector.tsx toggles between four renderings of the same OHLC data
+    // (candles / area / overlay / stacked). Each mode draws a different combination of
+    // `.candle` (custom Bar shape) and `.recharts-area` (Recharts' own Area group), so the
+    // DOM shape is the only reliable signal that a click actually changed what's drawn —
+    // Vitest/jsdom can assert the mode prop flipped, but not that Recharts repainted.
+    await page.goto('/');
+    await waitForPanelsLoaded(page);
+
+    // Scoped to PriceHistory's own root div (`flex w-full max-w-panel flex-col
+    // items-center`), which wraps both ChartModeSelector and the chart itself — the page
+    // also has a dividends chart, so unscoped `.recharts-surface`/`.candle` queries would
+    // count both charts' elements together.
+    const priceChart = page.locator('div.flex.w-full.max-w-panel.flex-col.items-center');
+    const selector = priceChart.getByRole('group', { name: 'Chart type' });
+    const candleButton = selector.getByRole('button', { name: 'Candles' });
+    const areaButton = selector.getByRole('button', { name: 'Area', exact: true });
+    const overlayButton = selector.getByRole('button', { name: 'Overlay' });
+    const stackedButton = selector.getByRole('button', { name: 'Stacked' });
+
+    // Default mode: candles only (PriceChart.tsx `defaultMode = 'candles'`).
+    await expect(candleButton).toHaveAttribute('aria-pressed', 'true');
+    await expect(priceChart.locator('.candle').first()).toBeVisible();
+    await expect(priceChart.locator('.recharts-area')).toHaveCount(0);
+    await expect(priceChart.locator('.recharts-surface')).toHaveCount(1);
+
+    await areaButton.click();
+    await expect(areaButton).toHaveAttribute('aria-pressed', 'true');
+    await expect(candleButton).toHaveAttribute('aria-pressed', 'false');
+    await expect(priceChart.locator('.recharts-area').first()).toBeVisible();
+    await expect(priceChart.locator('.candle')).toHaveCount(0);
+    await expect(priceChart.locator('.recharts-surface')).toHaveCount(1);
+
+    await overlayButton.click();
+    await expect(overlayButton).toHaveAttribute('aria-pressed', 'true');
+    await expect(priceChart.locator('.candle').first()).toBeVisible();
+    await expect(priceChart.locator('.recharts-area').first()).toBeVisible();
+    await expect(priceChart.locator('.recharts-surface')).toHaveCount(1);
+
+    await stackedButton.click();
+    await expect(stackedButton).toHaveAttribute('aria-pressed', 'true');
+    // Stacked mode is the only one that draws two panes (an area-only pane above a
+    // candles-only pane), each in its own ChartContainer/svg.
+    await expect(priceChart.locator('.recharts-surface')).toHaveCount(2);
+    await expect(priceChart.locator('.candle').first()).toBeVisible();
+    await expect(priceChart.locator('.recharts-area').first()).toBeVisible();
+  });
+
+  test('switching chart range loads a different day count', async ({ page }) => {
+    // The 'switching chart range does not move the page under the user' test (below) only
+    // proves the loading state doesn't collapse the layout, never that a new range actually
+    // round-trips to different data. PriceHistory.tsx's caption is the only place the
+    // fetched count surfaces as text, so read it before and after switching from the
+    // default (1M, `-Home.tsx` DEFAULT_PERIOD) to 1Y.
+    await page.goto('/');
+    await waitForPanelsLoaded(page);
+
+    const caption = () => page.getByText(/^Stock: AAPL /);
+    const readDays = async () => {
+      const text = await caption().innerText();
+      return Number(text.match(/(\d+) days/)?.[1]);
+    };
+
+    const oneMonthButton = page.getByRole('button', { name: '1M', exact: true });
+    const oneYearButton = page.getByRole('button', { name: '1Y', exact: true });
+
+    await expect(oneMonthButton).toHaveAttribute('aria-pressed', 'true');
+    const oneMonthDays = await readDays();
+    expect(oneMonthDays).toBeGreaterThan(0);
+
+    await oneYearButton.click();
+    await expect(oneYearButton).toHaveAttribute('aria-pressed', 'true');
+    await expect(oneMonthButton).toHaveAttribute('aria-pressed', 'false');
+    await expect(caption()).toHaveText(/\(1Y\)$/);
+
+    const oneYearDays = await readDays();
+    expect(oneYearDays).toBeGreaterThan(oneMonthDays!);
   });
 
   test('Recharts is code-split out of the initial page load', async ({ page }) => {

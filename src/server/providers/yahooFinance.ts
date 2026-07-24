@@ -7,6 +7,8 @@
 // (`null` / `[]`), never thrown. Callers stay simple and the app never 500s because
 // Yahoo hiccupped.
 import YahooFinance from 'yahoo-finance2'
+import { settings } from '../config'
+import { installYahooFinanceMocks } from '../mock-data/yahooFinance'
 
 export interface SymbolMatch {
   symbol: string
@@ -49,6 +51,10 @@ export interface DividendEvent {
 // suppressNotices silences the library's one-time console notice (a feedback-survey
 // plug); it isn't an error or deprecation and would otherwise print on every cold start.
 export const _internal = { client: new YahooFinance({ suppressNotices: ['yahooSurvey'] }) }
+
+if (settings.e2eMockData) {
+  installYahooFinanceMocks(_internal.client)
+}
 
 function maybeNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null

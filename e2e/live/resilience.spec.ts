@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { waitForPanelsLoaded } from './helpers';
+import { waitForPanelsLoaded } from '../helpers';
 
 // These tests inject *failures*, not data: the backend cannot be asked to go down or
 // return a 500 on cue, and a healthy backend never exercises these paths. The success
