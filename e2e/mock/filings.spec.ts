@@ -24,7 +24,11 @@ test('both mock filings (10-K and 10-Q) score to the fixed Positive 0.43 badge',
   await expect(firstSentiment).toHaveText('Positive 0.43', { timeout: 15_000 });
   await expect(secondSentiment).toHaveText('Positive 0.43');
 
-  await expect(firstSentiment).toHaveAttribute('title', /positive: 5, negative: 2, uncertainty: 2/);
+  // The `title` lives on Filings.tsx's inner <span> (SentimentCell), not the <td> itself.
+  await expect(firstSentiment.locator('span')).toHaveAttribute(
+    'title',
+    /positive: 5, negative: 2, uncertainty: 2/,
+  );
 });
 
 test('the form filter narrows to the fixed 10-Q filing and back', async ({ page }) => {

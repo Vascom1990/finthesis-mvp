@@ -22,7 +22,8 @@ test.describe('dashboard (mock data)', () => {
     // Statements: mock-data/secEdgar.ts's Revenue line item.
     const incomeTable = page.getByRole('table', { name: /Income statement/ });
     await expect(incomeTable).toBeVisible();
-    await expect(incomeTable.getByRole('cell', { name: 'Revenue' })).toBeVisible();
+    // exact: true — an unscoped match on 'Revenue' also matches 'Cost of Revenue'.
+    await expect(incomeTable.getByRole('cell', { name: 'Revenue', exact: true })).toBeVisible();
 
     // Dividends: 4 fixed quarterly ex-dates at $0.24.
     await expect(page.getByRole('heading', { name: 'Dividends' })).toBeVisible();
