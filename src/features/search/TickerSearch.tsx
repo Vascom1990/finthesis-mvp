@@ -24,8 +24,15 @@ function TickerSearch({ defaultTicker, loading, onSubmit }: TickerSearchProps) {
   const [validationError, setValidationError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
+  // Tracks whether the user has typed since the field last held a committed value, so the
+  // debounced search only ever runs for what the user is actively typing — never for the
+  // currently-loaded ticker just sitting in the field. Without this, useSymbolSearch fires
+  // a real background search for `defaultTicker` on mount, and a stale suggestion for it
+  // can flash in the dropdown the instant the field is focused, before the user's own
+  // query has resolved.
+  const [dirty, setDirty] = useState(false);
 
-  const { suggestions, loading: searching } = useSymbolSearch(inputValue);
+  const { suggestions, loading: searching } = useSymbolSearch(dirty ? inputValue : '');
   const showDropdown =
     open && inputValue.trim().length > 0 && (searching || suggestions.length > 0);
   const activeIndex = highlightedIndex < suggestions.length ? highlightedIndex : -1;
@@ -42,6 +49,7 @@ function TickerSearch({ defaultTicker, loading, onSubmit }: TickerSearchProps) {
 
   function selectSuggestion(match: SymbolSuggestion) {
     setInputValue(match.symbol);
+    setDirty(false);
     setOpen(false);
     setHighlightedIndex(-1);
     submit(match.symbol);
@@ -56,6 +64,7 @@ function TickerSearch({ defaultTicker, loading, onSubmit }: TickerSearchProps) {
 
   function handleChange(event: ChangeEvent<HTMLInputElement>) {
     setInputValue(event.target.value);
+    setDirty(true);
     setOpen(true);
     setHighlightedIndex(-1);
   }
