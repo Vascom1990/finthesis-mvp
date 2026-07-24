@@ -18,40 +18,71 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  app:
-    name: App (typecheck, lint, test, build)
-    # The single consolidated TanStack Start app at the repo root (post tasks.md T30 —
-    # the old two-part `backend`/`frontend` app and its separate CI jobs are gone).
+  # The single consolidated TanStack Start app at the repo root (post tasks.md T30 — the
+  # old two-part `backend`/`frontend` app and its separate CI jobs are gone). Typecheck,
+  # lint, test and build run as separate jobs (rather than steps in one job) so each shows
+  # as its own block in GitHub's PR checks UI and a failure names itself immediately; they
+  # have no dependencies on each other, so they also run in parallel.
+  typecheck:
+    name: Typecheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - run: npm run lint
+
+  test:
+    name: Test
     # Vitest here covers unit + integration (routes, providers, store) with providers/DB
     # mocked or run against the hermetic pglite harness — no live DB or network needed.
     # Playwright's e2e/live/ suite is intentionally NOT run in this pipeline: it needs live
     # upstream (Yahoo/SEC EDGAR/Finnhub) access CI doesn't have. e2e/mock/ (E2E_MOCK_DATA=true
     # — see e2e/README.md) runs in its own job below instead, against a disposable Postgres.
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
           cache-dependency-path: package-lock.json
+      - run: npm ci
+      - run: npm test
 
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Typecheck
-        run: npm run typecheck
-
-      - name: Lint
-        run: npm run lint
-
-      - name: Test
-        run: npm test
-
-      - name: Build
-        run: npm run build
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - run: npm run build
 
   e2e-mock:
     name: E2E (mock data)
