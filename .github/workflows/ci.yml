@@ -114,15 +114,29 @@ jobs:
     # (missing host libs, no root available there) but ships with every OS dependency in
     # this image, same as the other two engines.
     #
-    # No inline `env:` block here. MOCK_PROVIDERS is set by playwright.config.ts itself
-    # (same as a local `npm run test:e2e` run). DATABASE_URL isn't in the committed
-    # .env (placeholders only) — CI has no developer .env.local, so it writes its own
-    # below, matching this service container's credentials.
+    # MOCK_PROVIDERS is set by playwright.config.ts itself (same as a local
+    # `npm run test:e2e` run), not here. DATABASE_URL isn't in the committed .env
+    # (placeholders only) — CI has no developer .env.local, so it writes its own below,
+    # matching this service container's credentials.
     needs: [checks]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     container:
       image: mcr.microsoft.com/playwright:v1.61.1-noble
+      # Per https://playwright.dev/docs/docker: --ipc=host avoids Chromium running out of
+      # shared memory and crashing under load (the default Docker IPC namespace is tight);
+      # --init avoids zombie processes accumulating from repeated browser launches across
+      # 3 engines x 28 tests in one long-lived job container. Both are upstream-recommended
+      # regardless of GitHub Actions — passed through job.container.options, GitHub's
+      # extra-docker-create-args hook for a job-level container.
+      options: --init --ipc=host
+    env:
+      # Firefox refuses to launch if $HOME isn't owned by the current process's user —
+      # same root cause as the git safe.directory fix above (the container's default
+      # $HOME doesn't line up with how the Actions runner mounts the workspace), and this
+      # is literally the workaround Firefox's own error message suggests. The image runs
+      # as root by default, hence /root rather than some other path.
+      HOME: /root
     # Overrides the workflow-level `contents: read` (see top of file) with the one extra
     # scope this job needs: `actions: write` lets the "Delete old playwright-report
     # artifacts" step below call the artifact-deletion API. No other job gets this.
