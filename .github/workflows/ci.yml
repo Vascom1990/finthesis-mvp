@@ -34,7 +34,9 @@ jobs:
   #
   # Every job restores/saves the same `node_modules` cache (keyed on package-lock.json's
   # hash) on top of setup-node's npm-download cache, so `npm ci` only re-links packages
-  # instead of re-downloading + re-extracting them on a cache hit.
+  # instead of re-downloading + re-extracting them on a cache hit. Pinned to actions/cache@v6
+  # (not v4): v4 still targets the Node 20 runtime, which GitHub has deprecated on Actions
+  # runners (a run using it prints a forced-to-Node-24 warning); v5+ targets Node 24 natively.
   checks:
     name: Typecheck, Lint, Format
     runs-on: ubuntu-latest
@@ -46,7 +48,7 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: package-lock.json
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: node_modules
           key: node-modules-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
@@ -72,7 +74,7 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: package-lock.json
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: node_modules
           key: node-modules-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
@@ -141,6 +143,11 @@ jobs:
           --health-retries 5
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Full history (not just this ref) is needed so the fail-fast step below can
+          # diff against origin/<base-branch> — actions/checkout only fetches that with
+          # fetch-depth: 0.
+          fetch-depth: 0
 
       - name: Delete old playwright-report artifacts for this branch
         # Every completed e2e run on a branch/PR uploads its own playwright-report
@@ -151,7 +158,7 @@ jobs:
         # starts (cheap, and correct even if this run never reaches its own upload step).
         # actions/github-script rather than `gh api` — the `gh` CLI isn't part of
         # Playwright's image, and this avoids installing it just for one step.
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             const branch = context.payload.pull_request?.head.ref
@@ -180,7 +187,7 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
 
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: node_modules
           key: node-modules-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
@@ -195,6 +202,17 @@ jobs:
 
       - name: Apply migrations
         run: npm run db:migrate
+
+      - name: Fail fast on tests affected by this PR's changes
+        # https://playwright.dev/docs/ci#pull-requests: on a PR, run only the tests whose
+        # dependency graph touches a changed file first, so a real regression surfaces in
+        # well under the full suite's runtime instead of waiting for all ~28 tests. The
+        # full suite (below) still always runs — this is an early-exit, not a replacement;
+        # it doesn't produce a CTRF report or artifact, only a fast failure signal.
+        # $GITHUB_BASE_REF is only set for pull_request events, hence the `if:` guard —
+        # a push to develop/prod has no meaningful base ref to diff against.
+        if: github.event_name == 'pull_request'
+        run: npx playwright test --only-changed=origin/$GITHUB_BASE_REF
 
       - name: Run e2e suite
         run: npm run test:e2e
@@ -230,7 +248,7 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: package-lock.json
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: node_modules
           key: node-modules-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
