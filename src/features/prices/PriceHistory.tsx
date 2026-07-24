@@ -1,6 +1,8 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import ChartModeSelector from './ChartModeSelector';
 import PeriodSelector from './PeriodSelector';
+import type { ChartMode } from './chartMode';
 import type { HistoryPoint, Period } from './api';
 
 // Recharts is by far the heaviest dependency in the bundle, and the chart sits below the
@@ -26,6 +28,11 @@ function PriceHistory({
   error,
   onSelectPeriod,
 }: PriceHistoryProps) {
+  // Owned here rather than inside PriceChart: PriceChart unmounts during a range reload
+  // (below), and if it owned this state, its ChartModeSelector would unmount with it —
+  // shrinking the page by the selector's own height on every reload, not just the chart's.
+  const [mode, setMode] = useState<ChartMode>('candles');
+
   return (
     <>
       <PeriodSelector period={period} onSelect={onSelectPeriod} disabled={loading} />
@@ -50,12 +57,13 @@ function PriceHistory({
               <span className="text-muted-foreground text-sm">Loading {ticker} history…</span>
             )}
           </p>
+          <ChartModeSelector mode={mode} onSelect={setMode} />
           {/* Reserves the chart's height but doesn't cap it: the stacked chart type is
               taller than a single pane, and a fixed height would clip it. */}
           <div className="min-h-100 w-full">
             {history && !loading && (
               <Suspense fallback={<div className="h-100 w-full" aria-hidden="true" />}>
-                <PriceChart history={history} />
+                <PriceChart history={history} mode={mode} />
               </Suspense>
             )}
           </div>

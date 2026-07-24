@@ -7,8 +7,10 @@ import { makeCandle } from './fixtures'
 // PriceChart is lazy-loaded (Recharts is code-split); stub it so these tests assert the
 // section's own structure rather than waiting on a dynamic import.
 vi.mock('./PriceChart', () => ({
-  default: ({ history }: { history: HistoryPoint[] }) => (
-    <div data-testid="price-chart">{history.length} points</div>
+  default: ({ history, mode }: { history: HistoryPoint[]; mode: string }) => (
+    <div data-testid="price-chart">
+      {history.length} points, {mode}
+    </div>
   ),
 }))
 
@@ -37,7 +39,7 @@ describe('PriceHistory', () => {
   it('captions the chart with the ticker, point count and range', async () => {
     renderSection()
 
-    expect(await screen.findByTestId('price-chart')).toHaveTextContent('2 points')
+    expect(await screen.findByTestId('price-chart')).toHaveTextContent('2 points, candles')
     expect(screen.getByText(/2 days \(1M\)/)).toBeInTheDocument()
     expect(screen.getByText('AAPL')).toBeInTheDocument()
   })
@@ -87,5 +89,24 @@ describe('PriceHistory', () => {
     fireEvent.click(screen.getByRole('button', { name: '1Y' }))
 
     expect(onSelectPeriod).toHaveBeenCalledWith('1Y')
+  })
+
+  it('passes the picked chart type down to PriceChart', async () => {
+    renderSection()
+
+    expect(await screen.findByTestId('price-chart')).toHaveTextContent('candles')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Area' }))
+
+    expect(await screen.findByTestId('price-chart')).toHaveTextContent('area')
+  })
+
+  it('keeps the chart type selector mounted while a new range loads', () => {
+    // Regression: ChartModeSelector used to live inside PriceChart, so it unmounted along
+    // with the chart during a reload — shrinking the page by the selector's own height on
+    // top of the chart's, which the reserved min-h-100 space didn't account for.
+    renderSection({ loading: true })
+
+    expect(screen.getByRole('group', { name: 'Chart type' })).toBeInTheDocument()
   })
 })

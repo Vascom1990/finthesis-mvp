@@ -17,7 +17,6 @@ import {
   type ChartConfig,
 } from '@/components/ui/chart';
 import { Button } from '@/components/ui/button';
-import ChartModeSelector from './ChartModeSelector';
 import { candleGeometry } from './candle';
 import { showsArea, showsCandles, type ChartMode } from './chartMode';
 import type { HistoryPoint } from './api';
@@ -89,14 +88,14 @@ function CandleTooltip({ active, payload }: CandleTooltipProps) {
 
 interface PriceChartProps {
   history: HistoryPoint[];
-  /** Initial chart type; the selector takes over from there. */
-  defaultMode?: ChartMode;
+  /** Chart type; owned by the caller (PriceHistory) so its selector can stay mounted —
+   * and hold its layout space — while this component unmounts during a range reload. */
+  mode?: ChartMode;
 }
 
 // Price history chart. Four types (candles, area, both overlaid, both stacked) share one
 // zoom window: drag across a plot to zoom in, or use the brush to narrow the range.
-function PriceChart({ history, defaultMode = 'candles' }: PriceChartProps) {
-  const [mode, setMode] = useState<ChartMode>(defaultMode);
+function PriceChart({ history, mode = 'candles' }: PriceChartProps) {
   // Index window into `history`; null means "everything".
   const [range, setRange] = useState<{ start: number; end: number } | null>(null);
   const [selection, setSelection] = useState<{ from: string; to: string | null } | null>(null);
@@ -275,8 +274,6 @@ function PriceChart({ history, defaultMode = 'candles' }: PriceChartProps) {
 
   return (
     <div className="max-w-panel relative w-full">
-      <ChartModeSelector mode={mode} onSelect={setMode} />
-
       {range && (
         <Button
           variant="secondary"

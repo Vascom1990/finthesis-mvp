@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render } from '@testing-library/react'
 import PriceChart from './PriceChart'
 import { candleGeometry } from './candle'
 import { makeCandle } from './fixtures'
@@ -92,8 +92,10 @@ describe('PriceChart', () => {
 })
 
 describe('PriceChart chart types', () => {
-  const selectMode = (label: string) =>
-    fireEvent.click(screen.getByRole('button', { name: label }))
+  // The mode selector itself now lives in PriceHistory (which owns the mode state so its
+  // layout survives PriceChart unmounting on a range reload — see PriceHistory.test.tsx
+  // for the click-through coverage). PriceChart only needs to prove it draws each `mode`
+  // correctly as a controlled prop.
 
   it('draws candles only by default', () => {
     const { container } = render(<PriceChart history={history} />)
@@ -103,18 +105,14 @@ describe('PriceChart chart types', () => {
   })
 
   it('draws the closing-price area only in area mode', () => {
-    const { container } = render(<PriceChart history={history} />)
-
-    selectMode('Area')
+    const { container } = render(<PriceChart history={history} mode="area" />)
 
     expect(container.querySelector('.recharts-area-area')).not.toBeNull()
     expect(container.querySelectorAll('g.candle')).toHaveLength(0)
   })
 
   it('draws area and candles on one chart in overlay mode', () => {
-    const { container } = render(<PriceChart history={history} />)
-
-    selectMode('Overlay')
+    const { container } = render(<PriceChart history={history} mode="overlay" />)
 
     expect(container.querySelector('.recharts-area-area')).not.toBeNull()
     expect(container.querySelectorAll('g.candle')).toHaveLength(history.length)
@@ -123,19 +121,10 @@ describe('PriceChart chart types', () => {
   })
 
   it('draws two synced panes in stacked mode', () => {
-    const { container } = render(<PriceChart history={history} />)
-
-    selectMode('Stacked')
+    const { container } = render(<PriceChart history={history} mode="stacked" />)
 
     expect(container.querySelectorAll('.recharts-surface')).toHaveLength(2)
     expect(container.querySelector('.recharts-area-area')).not.toBeNull()
     expect(container.querySelectorAll('g.candle')).toHaveLength(history.length)
-  })
-
-  it('honours the initial chart type', () => {
-    const { container } = render(<PriceChart history={history} defaultMode="area" />)
-
-    expect(container.querySelector('.recharts-area-area')).not.toBeNull()
-    expect(container.querySelectorAll('g.candle')).toHaveLength(0)
   })
 })
