@@ -44,3 +44,16 @@ test('switching statement type swaps the line items', async ({ page }) => {
   await expect(page.getByRole('table', { name: /Cash Flow/ })).toBeVisible();
   expect(await rowLabels()).toContain('Operating Cash Flow');
 });
+
+test('the selected period survives switching statement type', async ({ page }) => {
+  await page.getByRole('button', { name: 'Quarterly', exact: true }).click();
+  await expect(page.getByRole('table', { name: /Quarterly/ })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Balance', exact: true }).click();
+
+  await expect(page.getByRole('table', { name: 'Balance statement — Quarterly' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Quarterly', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+});

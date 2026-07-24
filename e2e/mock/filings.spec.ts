@@ -55,3 +55,15 @@ test('the panel never falls into an error state for the mock symbol', async ({ p
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'SEC filings' })).toBeVisible();
 });
+
+test('the table carries a sentiment column and explains the score', async ({ page }) => {
+  await expect(
+    filingsTable(page).getByRole('columnheader', { name: 'Sentiment' }),
+  ).toBeVisible();
+  await expect(page.getByText(/Loughran–McDonald score from −1/)).toBeVisible();
+});
+
+// Not portable from e2e/live/filings.spec.ts: "Score all offers the filings that are
+// still unscored" needs more unscored filings than useFilingSentiments.ts's AUTO_COUNT
+// (5) auto-scores — the mock fixture only has 2 filings (both auto-scored), by design,
+// to keep the other tests in this file able to pin an exact row count/badge.

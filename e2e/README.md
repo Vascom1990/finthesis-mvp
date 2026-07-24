@@ -24,12 +24,15 @@ Playwright itself is split again, by what's behind the API:
 - **`e2e/mock/`** — every provider (Yahoo/SEC EDGAR/Finnhub) is swapped for deterministic
   fixtures (`E2E_MOCK_DATA=true`, set by `playwright.config.ts`, see below). No live network
   access, no provider rate limits, so it's the suite that runs in CI on every PR. Because
-  the data is fixed,
-  assertions here can pin **exact values** (a specific price, a specific sentiment score,
-  an exact set of statement periods) — the whole point of mocking.
+  the data is fixed, assertions here can pin **exact values** (a specific price, a specific
+  sentiment score, an exact set of statement periods) — the whole point of mocking. It
+  mirrors nearly all of `e2e/live/`'s interaction coverage too (chart mode/range switching,
+  search keyboard navigation, resilience/fault-injection), just against fixed data instead
+  of real.
 - **`e2e/live/`** — hits the real API and real upstream providers. Not run in CI (no live
   network there); run it locally against a real `DATABASE_URL`. See "Real backend, not
-  fixtures" below for why it exists alongside the mock suite rather than replacing it.
+  fixtures" below for the handful of things only real data can prove, which is why it
+  exists alongside the mock suite rather than being replaced by it.
 
 ## Running them
 
@@ -116,9 +119,18 @@ non-zero geometry), never on a price or a specific figure. `search.spec.ts` read
 suggestion out of the DOM rather than assuming a symbol, because Yahoo's ranking shifts —
 a search for `MSF` leads with a futures contract, not `MSFT`.
 
-`resilience.spec.ts` is the one place `page.route` is used, and it injects **failures**,
-not data: a healthy backend cannot be asked to return a 503 on cue, and those error paths
-would otherwise never be exercised.
+`resilience.spec.ts` (in both suites) injects **failures** via `page.route`, not data: a
+backend — mock or live — cannot be asked to return a 503 on cue, and those error paths
+would otherwise never be exercised. The interception happens at the browser's network
+layer before a request reaches either backend, so the same fault-injection logic works
+unchanged in both suites — only the "every other panel still rendered" assertions read
+data, and mock's fixed AAPL fixture renders the same headings/tables as live AAPL does.
+
+One live-only test has no mock equivalent: `filings.spec.ts`'s "Score all offers the
+filings that are still unscored" needs more unscored filings than
+`useFilingSentiments.ts`'s `AUTO_COUNT` (5) auto-scores. The mock fixture deliberately
+stays at 2 filings (both auto-scored) so its other tests can pin an exact row count and
+badge — enlarging it to exercise this one scenario would come at that cost.
 
 ## Gotchas worth knowing
 
