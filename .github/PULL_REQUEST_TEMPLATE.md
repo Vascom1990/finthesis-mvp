@@ -22,5 +22,5 @@ Closes #
 - [ ] Follows Conventional Commits (`feat:`, `fix:`, ...)
 - [ ] Ran the app locally and it works
 - [ ] `npm run lint` passes (if frontend touched)
-- [ ] Updated `.env.example` if a new env var was added
+- [ ] Updated `.env` (placeholder value) if a new env var was added
 - [ ] Updated docs (README / CONTRIBUTING / CLAUDE.md) if needed

@@ -110,7 +110,7 @@ Full instructions are in the [README](README.md). TL;DR — one process, one ter
 
 ```bash
 npm install
-cp .env.example .env   # set DATABASE_URL
+cp .env .env.local   # set DATABASE_URL
 npm run dev
 ```
 
@@ -118,9 +118,11 @@ npm run dev
 
 ## 6. Secrets & config
 
-- **Never commit secrets.** `.env` files are git-ignored.
-- The app needs a root `.env` with `DATABASE_URL` — see `.env.example`.
-- When you add a new required env var, **also add it to `.env.example`** so the other dev knows it exists.
+- **Never commit secrets.** `.env.local` is git-ignored; `.env` is committed and holds
+  placeholders only.
+- The app needs `DATABASE_URL`, set in `.env.local` — see `.env` for the full list.
+- When you add a new required env var, **also add it (with a placeholder) to `.env`** so
+  the other dev knows it exists.
 
 ---
 

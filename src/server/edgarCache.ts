@@ -6,6 +6,7 @@
 // and returns it. If the fetch fails, a stale cache is served when available; otherwise a
 // 404 with `noDataDetail(sym)`.
 import type { ZodType } from 'zod'
+import { settings } from './config'
 import { ApiError } from './http-errors'
 import { lookupCik } from './providers/secEdgar'
 import { readPayload, writePayload, type StoreDb } from './store'
@@ -47,7 +48,10 @@ export async function edgarCached<TFetched, TResponse>(
     )
   }
 
-  const cached = await readPayload(opts.db, opts.symbol, opts.payloadType)
+  // In mock mode, a symbol may already have real cached rows from prior live use of the
+  // same dev database (e2e/README.md's "stale cache shadows mock data" gotcha) — bypass
+  // the cache entirely so mock mode always serves the provider's fixtures.
+  const cached = settings.e2eMockData ? null : await readPayload(opts.db, opts.symbol, opts.payloadType)
   const freshCache = cached !== null && cacheIsFresh(cached.asOf, opts.ttlMs)
   if (freshCache) {
     const rehydrated = rehydrate(opts.schema, cached.data)

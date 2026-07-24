@@ -7,6 +7,7 @@ import { scoreText } from '@/server/sentiment'
 import { ApiError, withApiErrors } from '@/server/http-errors'
 import { SentimentResponseSchema } from '@/server/schemas'
 import { db } from '@/server/db'
+import { settings } from '@/server/config'
 import { readPayload, writePayload, type StoreDb } from '@/server/store'
 
 // EDGAR accession numbers look like 0000320193-24-000081 (10-2-6 digits). Validating the
@@ -31,7 +32,9 @@ async function resolveFiling(
   cik: string,
   accession: string,
 ): Promise<ResolvedFiling | null> {
-  const cached = await readPayload(storeDb, sym, 'filings')
+  // In mock mode, bypass any pre-existing cached filings list so the fixture set always
+  // wins (see e2e/README.md's "stale cache shadows mock data" note).
+  const cached = settings.e2eMockData ? null : await readPayload(storeDb, sym, 'filings')
   if (cached !== null) {
     const data = cached.data as { filings?: unknown }
     const filings = Array.isArray(data.filings) ? data.filings : []
@@ -83,7 +86,9 @@ export async function getFilingSentiment(symbolParam: string, accession: string)
     }
 
     const payloadType = `sentiment:${accession}`
-    const cached = await readPayload(db, sym, payloadType)
+    // In mock mode, bypass any pre-existing cached score so the fixture's deterministic
+    // score always wins (see e2e/README.md's "stale cache shadows mock data" note).
+    const cached = settings.e2eMockData ? null : await readPayload(db, sym, payloadType)
     if (cached !== null) {
       const rehydrated = SentimentResponseSchema.safeParse(cached.data)
       if (rehydrated.success) return Response.json(rehydrated.data)

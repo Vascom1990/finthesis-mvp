@@ -22,8 +22,9 @@ So the split is:
 Playwright itself is split again, by what's behind the API:
 
 - **`e2e/mock/`** — every provider (Yahoo/SEC EDGAR/Finnhub) is swapped for deterministic
-  fixtures (`E2E_MOCK_DATA=true`, see below). No live network access, no provider rate
-  limits, so it's the suite that runs in CI on every PR. Because the data is fixed,
+  fixtures (`E2E_MOCK_DATA=true`, set by `playwright.config.ts`, see below). No live network
+  access, no provider rate limits, so it's the suite that runs in CI on every PR. Because
+  the data is fixed,
   assertions here can pin **exact values** (a specific price, a specific sentiment score,
   an exact set of statement periods) — the whole point of mocking.
 - **`e2e/live/`** — hits the real API and real upstream providers. Not run in CI (no live
@@ -36,15 +37,24 @@ The consolidated app serves the SPA and `/api/...` from one process, so only one
 is needed — Playwright starts it for you (`npm run dev`) if it isn't already running.
 
 ```bash
-npm run test:e2e:mock     # e2e/mock/, E2E_MOCK_DATA=true, no live network needed
+npm run test:e2e:mock     # e2e/mock/, no live network needed
 npm run test:e2e:live     # e2e/live/, needs a real DATABASE_URL and live providers
 npm run test:e2e          # both, in that order
 npm run test:e2e:ui       # interactive runner (whichever spec you point it at)
 npx playwright test e2e/live/statements.spec.ts   # one file
 ```
 
-`DATABASE_URL` (see `.env.example`) must be set either way — both suites exercise the real
-cache-store layer (`src/server/store.ts`), just with the provider layer mocked or not.
+`DATABASE_URL` (see `.env`/`.env.local`, §6 Configuration in the repo root README) must be
+set either way — both suites exercise the real cache-store layer (`src/server/store.ts`),
+just with the provider layer mocked or not.
+
+Neither npm script passes env vars inline. `playwright.config.ts` picks the suite from the
+`e2e/mock` or `e2e/live` path passed on the command line and sets `process.env.E2E_MOCK_DATA`
+itself accordingly; Playwright's `webServer` inherits this process's env, so the app it
+boots sees the same value. CI runs through these exact npm scripts too, and additionally
+has no developer `.env.local` of its own, so the `e2e-mock` CI job writes one itself as its
+first step (a fixed, non-secret `DATABASE_URL` matching its disposable Postgres service
+container).
 
 Extra Playwright flags pass straight through, e.g. a headed or debug run:
 
@@ -70,17 +80,6 @@ npx playwright install --with-deps chromium   # --with-deps needs root on Linux
 On WSL that is usually not enough on its own — WSL images ship without the libraries the
 browser links against. See [Installing Playwright on WSL](../docs/playwright-wsl-setup.md),
 which covers both the sudo path and a no-root workaround.
-
-### Local gotcha: stale cache shadows mock data
-
-`e2e/mock/`'s assertions are pinned to `src/server/mock-data/`'s fixed values for `AAPL`
-and `MSFT`. Statements and filings are cached (`src/server/store.ts`, TTL'd in
-`edgarCache.ts`), so if your local `DATABASE_URL` already has *real* cached rows for those
-symbols from earlier live use, a fresh-within-TTL cache read wins and the mock suite will
-see stale real data instead of the fixtures — even with `E2E_MOCK_DATA=true`. CI doesn't
-hit this (its Postgres service container starts empty every run). Locally, either point
-`E2E_MOCK_DATA=true` runs at a disposable database, or clear `cached_payloads` rows for
-`AAPL`/`MSFT` first.
 
 ## Mock data (`E2E_MOCK_DATA=true`)
 

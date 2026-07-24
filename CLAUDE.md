@@ -51,8 +51,8 @@ npm run test:e2e:mock              # e2e/mock/ only — providers mocked (E2E_MO
 npm run test:e2e:live              # e2e/live/ only — real providers, not run in CI
 
 # First-time setup on a fresh clone
-cp .env.example .env               # macOS/Linux; Windows: copy .env.example .env
-# then edit .env and set DATABASE_URL
+cp .env .env.local                 # macOS/Linux; Windows: copy .env .env.local
+# then edit .env.local and set DATABASE_URL
 npm install && npm run dev
 ```
 
@@ -74,15 +74,16 @@ npm install && npm run dev
   dev/tests never hit providers on a timer. The scheduler runs **in-process** with
   `noOverlap: true`, so enable it in exactly one running instance — multiple instances would
   each start the batch and multiply provider calls, defeating the rate-limit goal.
-- The app reads `DATABASE_URL` (and provider keys) from a root `.env` (see `.env.example`).
-- `.env` files are git-ignored — never commit secrets.
+- The app reads `DATABASE_URL` (and provider keys) from `.env` (committed, placeholder
+  values) and `.env.local` (git-ignored, real values — overrides `.env`; Nitro loads both).
+- Never commit secrets: real values only ever go in `.env.local`.
 
 ## Conventions
 
 - **Read `CONTRIBUTING.md` before proposing git operations.** This project uses **Git Flow**:
   never commit to `prod` or `develop` directly; create `feature/*` branches off `develop` and
   open PRs. Commit messages follow Conventional Commits (`feat:`, `fix:`, `docs:`, ...).
-- When adding a required env var, update `.env.example`.
+- When adding a required env var, add it (with a placeholder value) to `.env`.
 - Keep lint clean (`npm run lint`), types clean (`npm run typecheck`) and tests green
   (`npm test`, `npm run test:e2e`).
 - Two test layers, and they are not interchangeable: Vitest (jsdom) for hook logic, component

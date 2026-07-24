@@ -50,26 +50,27 @@ npm install
 
 ## 4. Configure environment variables
 
-Copy the example and fill in your value:
+`.env` at the repo root is committed and holds placeholder values only. Copy it to
+`.env.local` (git-ignored, overrides `.env`) and fill in your real values:
 
 **Windows (PowerShell):**
 ```powershell
-copy .env.example .env
+copy .env .env.local
 ```
 **macOS / Linux:**
 ```bash
-cp .env.example .env
+cp .env .env.local
 ```
 
-Then edit `.env` at the repo root and set at least your real Postgres/Neon connection string:
+Then edit `.env.local` and set at least your real Postgres/Neon connection string:
 
 ```
 DATABASE_URL=postgresql://<user>:<password>@<host>/<dbname>?sslmode=require
 ```
 > Get this from your Neon dashboard → **Connection Details → Connection string**.
-> `.env` is git-ignored, so your credentials are never committed.
+> `.env.local` is git-ignored, so your credentials are never committed.
 
-Everything else in `.env.example` is optional — see [Configuration](#6-configuration) below.
+Everything else in `.env` is optional — see [Configuration](#6-configuration) below.
 
 ---
 
@@ -96,7 +97,7 @@ npm run typecheck    # tsc -b (also runs as part of npm run build)
 
 `npm run build` produces a self-contained Nitro Node-preset bundle at
 `.output/server/index.mjs`. Deploy it as a long-lived Node process (Render/Railway/Fly/a VM)
-by setting the env vars from `.env.example` in the process environment and running:
+by setting the env vars from `.env` in the process environment and running:
 
 ```bash
 node .output/server/index.mjs
@@ -111,7 +112,7 @@ is in-process and single-instance by design (see [Configuration](#6-configuratio
 ## 6. Configuration
 
 All configuration is env vars, validated at boot by `src/server/config.ts` (fails fast on a
-missing `DATABASE_URL`). See `.env.example` for the full list and defaults:
+missing `DATABASE_URL`). See `.env` for the full list and defaults:
 
 - `DATABASE_URL` — required, Postgres/Neon connection string.
 - `CORS_ORIGINS` — optional, only relevant for cross-origin consumers (same-origin `/api/...`
@@ -137,8 +138,8 @@ npm run test:e2e   # Playwright e2e (spins up the dev server itself; needs a rea
 
 ## 8. Troubleshooting
 
-- **Errors about `DATABASE_URL` / boot failure:** the `.env` file is missing, in the wrong
-  folder (it must be at the repo root), or the connection string is invalid.
+- **Errors about `DATABASE_URL` / boot failure:** the `.env.local` file is missing, in the
+  wrong folder (it must be at the repo root), or the connection string is invalid.
 - **Vite refuses to start / engine warning:** your Node.js is too old. Upgrade to Node 22.12+.
 - **`npm run test:e2e` fails to reach live data:** it hits real Yahoo/SEC EDGAR/Finnhub — a
   transient upstream outage or rate limit can fail a run; retry. See `e2e/README.md`.

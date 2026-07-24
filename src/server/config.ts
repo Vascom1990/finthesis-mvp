@@ -67,7 +67,7 @@ export interface Settings {
 const envSchema = z.object({
   DATABASE_URL: z.string().min(1, {
     message:
-      'DATABASE_URL is not set. Copy .env.example to .env and set it (see CLAUDE.md).',
+      'DATABASE_URL is not set. Copy .env to .env.local and set it (see CLAUDE.md).',
   }),
 })
 
@@ -77,7 +77,7 @@ export function loadSettings(): Settings {
   const parsed = envSchema.safeParse(process.env)
   if (!parsed.success) {
     throw new Error(
-      'DATABASE_URL is not set. Copy .env.example to .env and set it (see CLAUDE.md).',
+      'DATABASE_URL is not set. Copy .env to .env.local and set it (see CLAUDE.md).',
     )
   }
 

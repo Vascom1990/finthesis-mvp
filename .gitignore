@@ -16,7 +16,8 @@ test-results/
 playwright-report/
 
 # Environments
-.env
+# .env is committed (placeholder/example values only); real values go in .env.local.
+.env.local
 .envrc
 
 # -----------------------------

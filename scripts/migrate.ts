@@ -6,6 +6,19 @@ import { Pool } from 'pg'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { migrate } from 'drizzle-orm/node-postgres/migrator'
 
+// Unlike `npm run dev`/`start` (Nitro auto-loads .env + .env.local for those, in that
+// order), this is a standalone script — load both explicitly. loadEnvFile never
+// overwrites an already-set var, so loading .env.local first makes its real values win
+// over .env's placeholders, matching Nitro's precedence. Missing files are fine — CI
+// writes its own .env.local before this runs (see .github/workflows/ci.yml).
+for (const file of ['.env.local', '.env']) {
+  try {
+    process.loadEnvFile(file)
+  } catch {
+    // File not present — move on.
+  }
+}
+
 async function main() {
   const databaseUrl = process.env.DATABASE_URL
   if (!databaseUrl) {

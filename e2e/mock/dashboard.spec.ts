@@ -32,8 +32,10 @@ test.describe('dashboard (mock data)', () => {
     // Filings: one 10-K and one 10-Q from mock-data/secEdgar.ts's MOCK_ACCESSIONS.
     const filingsTable = page.getByRole('table', { name: 'Recent SEC filings' });
     await expect(filingsTable).toBeVisible();
-    await expect(filingsTable.getByRole('cell', { name: '10-K' })).toBeVisible();
-    await expect(filingsTable.getByRole('cell', { name: '10-Q' })).toBeVisible();
+    // exact: true — an unscoped match on '10-K'/'10-Q' also matches the row's "View 10-K
+    // filed ..." link cell.
+    await expect(filingsTable.getByRole('cell', { name: '10-K', exact: true })).toBeVisible();
+    await expect(filingsTable.getByRole('cell', { name: '10-Q', exact: true })).toBeVisible();
 
     // News: mock-data/finnhub.ts's three fixed articles.
     await expect(page.getByRole('heading', { name: 'News' })).toBeVisible();
@@ -62,9 +64,14 @@ test.describe('dashboard (mock data)', () => {
     // Same blind spot as e2e/live/smoke.spec.ts: jsdom reports every element as 0x0, so
     // this can only be proven in a real browser.
     await expect(page.locator('.candle').first()).toBeVisible();
-    const box = await page.locator('.recharts-bar').first().boundingBox();
+    // Recharts animates bars growing in from 0 height, so poll rather than reading the
+    // bounding box once — a single read can land mid-animation and see a sliver.
+    const bar = page.locator('.recharts-bar').first();
+    await expect
+      .poll(async () => (await bar.boundingBox())?.height ?? 0)
+      .toBeGreaterThan(20);
+    const box = await bar.boundingBox();
     expect(box?.width ?? 0).toBeGreaterThan(100);
-    expect(box?.height ?? 0).toBeGreaterThan(20);
 
     const dividends = page.getByRole('img', { name: 'Recent dividend amounts' });
     await expect(dividends.locator('svg')).toBeVisible();

@@ -5,6 +5,7 @@ import { fetchCompanyNews } from '@/server/providers/finnhub'
 import { withApiErrors } from '@/server/http-errors'
 import { NewsResponseSchema } from '@/server/schemas'
 import { db } from '@/server/db'
+import { settings } from '@/server/config'
 import { readPayload, writePayload } from '@/server/store'
 import { cacheIsFresh } from '@/server/edgarCache'
 
@@ -28,7 +29,9 @@ export async function getNews(symbolParam: string): Promise<Response> {
   return withApiErrors(async () => {
     const sym = normalizeTicker(symbolParam)
 
-    const cached = await readPayload(db, sym, 'news')
+    // In mock mode, bypass any pre-existing cached rows so the fixture data always wins
+    // (see e2e/README.md's "stale cache shadows mock data" note).
+    const cached = settings.e2eMockData ? null : await readPayload(db, sym, 'news')
     if (cached !== null && cacheIsFresh(cached.asOf, NEWS_TTL_MS)) {
       const rehydrated = NewsResponseSchema.safeParse(cached.data)
       if (rehydrated.success) return Response.json(rehydrated.data)

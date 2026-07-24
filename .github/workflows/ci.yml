@@ -83,8 +83,10 @@ jobs:
     # cache-store layer (src/server/store.ts), hence the service container below — just no
     # live network access.
     #
-    # E2E_MOCK_DATA is set here explicitly (not left implicit in test:e2e:mock's cross-env
-    # prefix) so the job's own config visibly documents that it runs in mock mode.
+    # No inline `env:` block here. E2E_MOCK_DATA is set by playwright.config.ts itself
+    # (same as a local `npm run test:e2e:mock` run). DATABASE_URL isn't in the committed
+    # .env (placeholders only) — CI has no developer .env.local, so it writes its own
+    # below, matching this service container's credentials. See e2e/README.md.
     needs: [typecheck, lint]
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -102,9 +104,6 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
-    env:
-      DATABASE_URL: postgresql://finthesis:finthesis@localhost:5432/finthesis
-      E2E_MOCK_DATA: 'true'
     steps:
       - uses: actions/checkout@v7
 
@@ -116,6 +115,9 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Set up CI environment
+        run: echo "DATABASE_URL=postgresql://finthesis:finthesis@localhost:5432/finthesis" > .env.local
 
       - name: Install Playwright's Chromium
         run: npx playwright install --with-deps chromium
