@@ -14,10 +14,7 @@ vi.mock('./PriceChart', () => ({
   ),
 }))
 
-const history: HistoryPoint[] = [
-  makeCandle('2024-01-01', 180),
-  makeCandle('2024-01-02', 183.5),
-]
+const history: HistoryPoint[] = [makeCandle('2024-01-01', 180), makeCandle('2024-01-02', 183.5)]
 
 function renderSection(overrides: Partial<React.ComponentProps<typeof PriceHistory>> = {}) {
   const onSelectPeriod = vi.fn()

@@ -6,7 +6,7 @@ import TickerSearch from './TickerSearch'
 import { searchSymbols } from './api'
 import type { SymbolSuggestion } from './api'
 
-vi.mock('./api', async importActual => ({
+vi.mock('./api', async (importActual) => ({
   ...(await importActual()),
   searchSymbols: vi.fn(),
 }))

@@ -5,7 +5,7 @@ import { getOverview } from './api'
 import type { Overview } from './api'
 
 // Mock only the network call; keep the real toErrorMessage/NoDataError.
-vi.mock('./api', async importActual => ({
+vi.mock('./api', async (importActual) => ({
   ...(await importActual()),
   getOverview: vi.fn(),
 }))
@@ -34,7 +34,9 @@ describe('useOverview', () => {
   })
 
   it('re-enters loading and hides stale data when the symbol changes', async () => {
-    mockGetOverview.mockImplementation((symbol: string) => Promise.resolve({ symbol, name: symbol } as Overview))
+    mockGetOverview.mockImplementation((symbol: string) =>
+      Promise.resolve({ symbol, name: symbol } as Overview),
+    )
 
     const { result, rerender } = renderHook(({ symbol }) => useOverview(symbol), {
       initialProps: { symbol: 'AAPL' },
@@ -54,7 +56,9 @@ describe('useOverview', () => {
 
   it('reports a friendly error when the fetch rejects', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    mockGetOverview.mockRejectedValue({ response: { data: { detail: "No data found for 'NOPE'." } } })
+    mockGetOverview.mockRejectedValue({
+      response: { data: { detail: "No data found for 'NOPE'." } },
+    })
 
     const { result } = renderHook(() => useOverview('NOPE'))
 

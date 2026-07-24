@@ -41,7 +41,12 @@ export async function ingestYfinancePrices(
         skipped++
         continue
       }
-      await writePayload(database, { symbol, source: 'yfinance', payloadType: 'price', data: { price } })
+      await writePayload(database, {
+        symbol,
+        source: 'yfinance',
+        payloadType: 'price',
+        data: { price },
+      })
       written++
     } catch (err) {
       console.error(`ingest[yfinance]: failed for ${symbol}`, err)

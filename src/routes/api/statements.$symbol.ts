@@ -1,9 +1,18 @@
 // GET /api/statements/{symbol} — ports backend/main.py's get_statements (API-07).
 import { createFileRoute } from '@tanstack/react-router'
 import { normalizeTicker } from '@/server/providers'
-import { fetchStatements, type StatementSection, type Statements, type StatementTable } from '@/server/providers/secEdgar'
+import {
+  fetchStatements,
+  type StatementSection,
+  type Statements,
+  type StatementTable,
+} from '@/server/providers/secEdgar'
 import { withApiErrors } from '@/server/http-errors'
-import { StatementsResponseSchema, type StatementSectionResponse, type StatementTableResponse } from '@/server/schemas'
+import {
+  StatementsResponseSchema,
+  type StatementSectionResponse,
+  type StatementTableResponse,
+} from '@/server/schemas'
 import { db } from '@/server/db'
 import { edgarCached } from '@/server/edgarCache'
 

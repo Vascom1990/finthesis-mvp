@@ -51,7 +51,9 @@ export async function edgarCached<TFetched, TResponse>(
   // In mock mode, a symbol may already have real cached rows from prior live use of the
   // same dev database (e2e/README.md's "stale cache shadows mock data" gotcha) — bypass
   // the cache entirely so mock mode always serves the provider's fixtures.
-  const cached = settings.mockProviders ? null : await readPayload(opts.db, opts.symbol, opts.payloadType)
+  const cached = settings.mockProviders
+    ? null
+    : await readPayload(opts.db, opts.symbol, opts.payloadType)
   const freshCache = cached !== null && cacheIsFresh(cached.asOf, opts.ttlMs)
   if (freshCache) {
     const rehydrated = rehydrate(opts.schema, cached.data)

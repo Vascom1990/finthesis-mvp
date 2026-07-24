@@ -5,7 +5,7 @@ import { getStatements } from './api'
 import type { StatementsResponse } from './api'
 
 // Mock only the network call; keep the real toErrorMessage/NoDataError.
-vi.mock('./api', async importActual => ({
+vi.mock('./api', async (importActual) => ({
   ...(await importActual()),
   getStatements: vi.fn(),
 }))
@@ -33,7 +33,9 @@ describe('useStatements', () => {
   })
 
   it('re-enters loading and hides stale data when the symbol changes', async () => {
-    mockGetStatements.mockImplementation((symbol: string) => Promise.resolve({ symbol } as StatementsResponse))
+    mockGetStatements.mockImplementation((symbol: string) =>
+      Promise.resolve({ symbol } as StatementsResponse),
+    )
 
     const { result, rerender } = renderHook(({ symbol }) => useStatements(symbol), {
       initialProps: { symbol: 'AAPL' },
@@ -53,7 +55,12 @@ describe('useStatements', () => {
   it('reports the backend message when the symbol is unsupported', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     mockGetStatements.mockRejectedValue({
-      response: { data: { detail: "Financial statements are available for US-listed symbols only; 'NESN.SW' was not found in SEC EDGAR." } },
+      response: {
+        data: {
+          detail:
+            "Financial statements are available for US-listed symbols only; 'NESN.SW' was not found in SEC EDGAR.",
+        },
+      },
     })
 
     const { result } = renderHook(() => useStatements('NESN.SW'))

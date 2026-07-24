@@ -4,7 +4,7 @@ import { useFilingSentiments, isNarrative } from './useFilingSentiments'
 import { getFilingSentiment } from './api'
 import type { FilingSentiment, FilingsResponse } from './api'
 
-vi.mock('./api', async importActual => ({
+vi.mock('./api', async (importActual) => ({
   ...(await importActual<typeof import('./api')>()),
   getFilingSentiment: vi.fn(),
 }))
@@ -92,7 +92,7 @@ describe('useFilingSentiments', () => {
     const resolvers: Record<string, (value: FilingSentiment) => void> = {}
     mockGetFilingSentiment.mockImplementation(
       (sym, accession) =>
-        new Promise(resolve => {
+        new Promise((resolve) => {
           resolvers[`${sym}:${accession}`] = resolve
         }),
     )

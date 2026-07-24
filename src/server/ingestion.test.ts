@@ -20,9 +20,17 @@ vi.mock('node-cron', () => ({
 // In-memory fake so `writePayload`/`readPayload` behave like the real store, letting
 // these tests assert on written data the way test_ingestion.py does via `read_payload`.
 function fakeStore() {
-  const rows = new Map<string, { symbol: string; source: string; payloadType: string; data: unknown }>()
+  const rows = new Map<
+    string,
+    { symbol: string; source: string; payloadType: string; data: unknown }
+  >()
   vi.mocked(writePayload).mockImplementation(async (_db, input) => {
-    const row = { symbol: input.symbol, source: input.source, payloadType: input.payloadType, data: input.data }
+    const row = {
+      symbol: input.symbol,
+      source: input.source,
+      payloadType: input.payloadType,
+      data: input.data,
+    }
     rows.set(`${input.symbol}:${input.payloadType}`, row)
     return { id: rows.size, asOf: new Date(), ...row }
   })

@@ -60,7 +60,11 @@ describe('GET /api/filings/{symbol}/sentiment/{accession} (ports test_api.py sen
 
     expect(writePayload).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ symbol: 'AAPL', source: 'sec_edgar+lm', payloadType: `sentiment:${ACCESSION}` }),
+      expect.objectContaining({
+        symbol: 'AAPL',
+        source: 'sec_edgar+lm',
+        payloadType: `sentiment:${ACCESSION}`,
+      }),
     )
   })
 

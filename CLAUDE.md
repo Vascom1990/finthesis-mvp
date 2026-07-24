@@ -31,7 +31,7 @@ in the working tree).
 - React 19, Tailwind CSS v4, shadcn/ui (Radix primitives), recharts
 - Drizzle ORM over `pg` (pooled connection), zod (env validation + response schemas)
 - `yahoo-finance2`, `cheerio` (SEC EDGAR HTML→text), `node-cron` (scheduled ingestion)
-- Vitest (unit/integration, jsdom for frontend), Playwright (e2e), ESLint
+- Vitest (unit/integration, jsdom for frontend), Playwright (e2e), oxlint, oxfmt
 - Database: Postgres (Neon), configured via `DATABASE_URL`
 
 ## Commands
@@ -43,7 +43,9 @@ npm run dev                        # dev server, usually http://localhost:3000
 npm run build                      # tsc -b && vite build → Nitro Node bundle at .output/server/
 npm run start                      # run the production build: node .output/server/index.mjs
 npm run preview                    # preview the production build via Vite
-npm run lint                       # ESLint
+npm run lint                       # oxlint
+npm run format                     # oxfmt --write (src/, e2e/, root TS configs — see .oxfmtrc.json)
+npm run format:check               # oxfmt --check, run in CI
 npm run typecheck                  # tsc --build (also runs as part of npm run build)
 npm test                           # Vitest suite (npm run test:watch to watch)
 npm run test:e2e                   # Playwright e2e (providers mocked, MOCK_PROVIDERS=true), runs in CI (spins up the dev server itself; needs a real DATABASE_URL)

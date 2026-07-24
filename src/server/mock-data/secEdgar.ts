@@ -62,24 +62,55 @@ function companyFactsFor(company: MockCompany) {
         RetainedEarningsAccumulatedDeficit: { units: { USD: instantEntries(company, 400_000) } },
 
         // Cash flow.
-        NetCashProvidedByUsedInOperatingActivities: { units: { USD: durationEntries(company, 220_000) } },
-        NetCashProvidedByUsedInInvestingActivities: { units: { USD: durationEntries(company, -90_000, -0.1) } },
-        NetCashProvidedByUsedInFinancingActivities: { units: { USD: durationEntries(company, -60_000, -0.1) } },
-        PaymentsToAcquirePropertyPlantAndEquipment: { units: { USD: durationEntries(company, 70_000) } },
+        NetCashProvidedByUsedInOperatingActivities: {
+          units: { USD: durationEntries(company, 220_000) },
+        },
+        NetCashProvidedByUsedInInvestingActivities: {
+          units: { USD: durationEntries(company, -90_000, -0.1) },
+        },
+        NetCashProvidedByUsedInFinancingActivities: {
+          units: { USD: durationEntries(company, -60_000, -0.1) },
+        },
+        PaymentsToAcquirePropertyPlantAndEquipment: {
+          units: { USD: durationEntries(company, 70_000) },
+        },
         PaymentsOfDividendsCommonStock: { units: { USD: durationEntries(company, 30_000) } },
       },
     },
   }
 }
 
-const MOCK_ACCESSIONS: Record<string, { form: string; date: string; accession: string; document: string }[]> = {
+const MOCK_ACCESSIONS: Record<
+  string,
+  { form: string; date: string; accession: string; document: string }[]
+> = {
   AAPL: [
-    { form: '10-K', date: '2024-02-01', accession: '0000000001-24-000001', document: 'aapl-mock-10k.htm' },
-    { form: '10-Q', date: '2024-04-15', accession: '0000000001-24-000002', document: 'aapl-mock-10q.htm' },
+    {
+      form: '10-K',
+      date: '2024-02-01',
+      accession: '0000000001-24-000001',
+      document: 'aapl-mock-10k.htm',
+    },
+    {
+      form: '10-Q',
+      date: '2024-04-15',
+      accession: '0000000001-24-000002',
+      document: 'aapl-mock-10q.htm',
+    },
   ],
   MSFT: [
-    { form: '10-K', date: '2024-01-25', accession: '0000000002-24-000001', document: 'msft-mock-10k.htm' },
-    { form: '10-Q', date: '2024-04-24', accession: '0000000002-24-000002', document: 'msft-mock-10q.htm' },
+    {
+      form: '10-K',
+      date: '2024-01-25',
+      accession: '0000000002-24-000001',
+      document: 'msft-mock-10k.htm',
+    },
+    {
+      form: '10-Q',
+      date: '2024-04-24',
+      accession: '0000000002-24-000002',
+      document: 'msft-mock-10q.htm',
+    },
   ],
 }
 
@@ -141,7 +172,9 @@ async function mockHttpGetJson(url: string): Promise<unknown | null> {
 async function mockHttpGetText(url: string): Promise<string | null> {
   // Every mock filing document lives under /Archives/edgar/data/{cikInt}/...
   const cikMatch = url.match(/\/Archives\/edgar\/data\/(\d+)\//)
-  const company = cikMatch ? MOCK_COMPANIES.find((c) => String(c.cikInt) === cikMatch[1]) : undefined
+  const company = cikMatch
+    ? MOCK_COMPANIES.find((c) => String(c.cikInt) === cikMatch[1])
+    : undefined
   return company ? MOCK_FILING_HTML : null
 }
 

@@ -25,7 +25,10 @@ export async function getHistory(ticker: string, periodParam: string | null): Pr
   return withApiErrors(async () => {
     const periodRaw = periodParam ?? DEFAULT_PERIOD
     if (!isValidPeriod(periodRaw)) {
-      throw new ApiError(422, `Invalid period '${periodRaw}'. Expected one of ${VALID_PERIODS.join(', ')}.`)
+      throw new ApiError(
+        422,
+        `Invalid period '${periodRaw}'. Expected one of ${VALID_PERIODS.join(', ')}.`,
+      )
     }
     const period = periodRaw
     const symbol = normalizeTicker(ticker)

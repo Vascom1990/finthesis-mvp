@@ -1,16 +1,16 @@
-import type { ReactNode } from 'react';
-import { Card, CardContent } from '@/components/ui/card';
-import { Alert, AlertDescription } from '@/components/ui/alert';
-import { cn } from '@/lib/utils';
+import type { ReactNode } from 'react'
+import { Card, CardContent } from '@/components/ui/card'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { cn } from '@/lib/utils'
 
 interface PanelProps {
   /** Optional, so a panel in its loading or error state can omit content entirely. */
-  children?: ReactNode;
-  className?: string;
+  children?: ReactNode
+  className?: string
   /** Message shown instead of `children` while the panel's data is in flight. */
-  loading?: string | false;
+  loading?: string | false
   /** Backend/network error shown instead of `children`. Takes precedence over loading. */
-  error?: string | null;
+  error?: string | null
 }
 
 /**
@@ -28,14 +28,14 @@ export function Panel({ children, className, loading, error }: PanelProps) {
       <AlertDescription>{error}</AlertDescription>
     </Alert>
   ) : loading ? (
-    <p className="text-muted-foreground text-sm">{loading}</p>
+    <p className="text-sm text-muted-foreground">{loading}</p>
   ) : (
     children
-  );
+  )
 
   return (
     <Card className={cn('mb-4 w-full max-w-panel gap-4 py-4 text-left', className)}>
       <CardContent className="px-4">{body}</CardContent>
     </Card>
-  );
+  )
 }

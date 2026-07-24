@@ -4,16 +4,16 @@ export const CHART_MODES = [
   { value: 'area', label: 'Area' },
   { value: 'overlay', label: 'Overlay' },
   { value: 'stacked', label: 'Stacked' },
-] as const;
+] as const
 
-export type ChartMode = (typeof CHART_MODES)[number]['value'];
+export type ChartMode = (typeof CHART_MODES)[number]['value']
 
 /** Whether a mode draws the closing-price area. */
 export function showsArea(mode: ChartMode) {
-  return mode === 'area' || mode === 'overlay' || mode === 'stacked';
+  return mode === 'area' || mode === 'overlay' || mode === 'stacked'
 }
 
 /** Whether a mode draws OHLC candles. */
 export function showsCandles(mode: ChartMode) {
-  return mode === 'candles' || mode === 'overlay' || mode === 'stacked';
+  return mode === 'candles' || mode === 'overlay' || mode === 'stacked'
 }

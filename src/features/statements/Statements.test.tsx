@@ -11,14 +11,29 @@ const sample = {
     annual: {
       periods: ['2023-12-31', '2022-12-31'],
       line_items: [
-        { label: 'Revenue', concept: 'Revenues', unit: 'USD', values: { '2023-12-31': 383285000000, '2022-12-31': 365817000000 } },
-        { label: 'EPS (Diluted)', concept: 'EarningsPerShareDiluted', unit: 'USD/shares', values: { '2023-12-31': 6.13 } },
+        {
+          label: 'Revenue',
+          concept: 'Revenues',
+          unit: 'USD',
+          values: { '2023-12-31': 383285000000, '2022-12-31': 365817000000 },
+        },
+        {
+          label: 'EPS (Diluted)',
+          concept: 'EarningsPerShareDiluted',
+          unit: 'USD/shares',
+          values: { '2023-12-31': 6.13 },
+        },
       ],
     },
     quarterly: {
       periods: ['2024-03-31'],
       line_items: [
-        { label: 'Revenue', concept: 'Revenues', unit: 'USD', values: { '2024-03-31': 90753000000 } },
+        {
+          label: 'Revenue',
+          concept: 'Revenues',
+          unit: 'USD',
+          values: { '2024-03-31': 90753000000 },
+        },
       ],
     },
   },

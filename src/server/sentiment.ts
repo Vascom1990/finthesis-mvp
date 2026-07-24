@@ -57,7 +57,11 @@ function getWordLists(): WordLists {
  * is out of scope for the MVP.
  */
 export function scoreText(text: string): Sentiment {
-  const { positive: positiveWords, negative: negativeWords, uncertainty: uncertaintyWords } = getWordLists()
+  const {
+    positive: positiveWords,
+    negative: negativeWords,
+    uncertainty: uncertaintyWords,
+  } = getWordLists()
 
   let positive = 0
   let negative = 0

@@ -17,7 +17,9 @@ const SAMPLE_STATEMENTS = {
   income: {
     annual: {
       periods: ['2023-12-31'],
-      lineItems: [{ label: 'Revenue', concept: 'Revenues', unit: 'USD', values: { '2023-12-31': 120.0 } }],
+      lineItems: [
+        { label: 'Revenue', concept: 'Revenues', unit: 'USD', values: { '2023-12-31': 120.0 } },
+      ],
     },
     quarterly: { periods: [], lineItems: [] },
   },
@@ -69,7 +71,22 @@ describe('GET /api/statements/{symbol} (ports test_api.py statements cases)', ()
 
   it('serves a fresh cache without refetching', async () => {
     vi.mocked(lookupCik).mockResolvedValue('0000320193')
-    const cachedBody = { symbol: 'AAPL', cik: '0000320193', income: { annual: { periods: [], line_items: [] }, quarterly: { periods: [], line_items: [] } }, balance: { annual: { periods: [], line_items: [] }, quarterly: { periods: [], line_items: [] } }, cash_flow: { annual: { periods: [], line_items: [] }, quarterly: { periods: [], line_items: [] } } }
+    const cachedBody = {
+      symbol: 'AAPL',
+      cik: '0000320193',
+      income: {
+        annual: { periods: [], line_items: [] },
+        quarterly: { periods: [], line_items: [] },
+      },
+      balance: {
+        annual: { periods: [], line_items: [] },
+        quarterly: { periods: [], line_items: [] },
+      },
+      cash_flow: {
+        annual: { periods: [], line_items: [] },
+        quarterly: { periods: [], line_items: [] },
+      },
+    }
     vi.mocked(readPayload).mockResolvedValue({
       id: 1,
       symbol: 'AAPL',

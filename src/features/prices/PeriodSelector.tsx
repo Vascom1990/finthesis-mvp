@@ -1,14 +1,14 @@
-import SegmentedControl from '@/components/SegmentedControl';
-import { PERIODS, type Period } from './api';
+import SegmentedControl from '@/components/SegmentedControl'
+import { PERIODS, type Period } from './api'
 
 // Chart ranges. `PERIODS` mirrors the backend `main.Period` enum — a token not
 // accepted there would 422 at request time.
-const OPTIONS = PERIODS.map(value => ({ value, label: value }));
+const OPTIONS = PERIODS.map((value) => ({ value, label: value }))
 
 interface PeriodSelectorProps {
-  period: Period;
-  onSelect: (period: Period) => void;
-  disabled?: boolean;
+  period: Period
+  onSelect: (period: Period) => void
+  disabled?: boolean
 }
 
 // Period toggle. Calls onSelect(period) when a range is picked.
@@ -21,7 +21,7 @@ function PeriodSelector({ period, onSelect, disabled }: PeriodSelectorProps) {
       ariaLabel="Chart range"
       disabled={disabled}
     />
-  );
+  )
 }
 
-export default PeriodSelector;
+export default PeriodSelector

@@ -13,7 +13,15 @@ describe('GET /api/history/{ticker}?period= (ports test_api.py history cases)', 
 
   it('returns ticker/period/history with `value` mirroring `close`, ticker normalized', async () => {
     vi.mocked(fetchPriceHistory).mockResolvedValue([
-      { time: '2026-01-02', value: 150.0, open: 148.0, high: 152.5, low: 147.5, close: 150.0, volume: 1_000_000 },
+      {
+        time: '2026-01-02',
+        value: 150.0,
+        open: 148.0,
+        high: 152.5,
+        low: 147.5,
+        close: 150.0,
+        volume: 1_000_000,
+      },
     ])
 
     const response = await getHistory('aapl', '1M')
@@ -23,7 +31,15 @@ describe('GET /api/history/{ticker}?period= (ports test_api.py history cases)', 
       ticker: 'AAPL',
       period: '1M',
       history: [
-        { time: '2026-01-02', value: 150.0, open: 148.0, high: 152.5, low: 147.5, close: 150.0, volume: 1_000_000 },
+        {
+          time: '2026-01-02',
+          value: 150.0,
+          open: 148.0,
+          high: 152.5,
+          low: 147.5,
+          close: 150.0,
+          volume: 1_000_000,
+        },
       ],
     })
   })

@@ -23,7 +23,12 @@ describe('store — read/write (ports test_store.py)', () => {
   it('writes then reads a payload', async () => {
     const db = await setup()
 
-    await writePayload(db, { symbol: 'AAPL', source: 'yfinance', payloadType: 'price', data: { price: 150.0 } })
+    await writePayload(db, {
+      symbol: 'AAPL',
+      source: 'yfinance',
+      payloadType: 'price',
+      data: { price: 150.0 },
+    })
     const row = await readPayload(db, 'AAPL', 'price')
 
     expect(row).not.toBeNull()
@@ -41,13 +46,20 @@ describe('store — read/write (ports test_store.py)', () => {
   it('upserts by (symbol, payloadType) — one row survives, last write wins', async () => {
     const db = await setup()
 
-    await writePayload(db, { symbol: 'AAPL', source: 'yfinance', payloadType: 'price', data: { price: 150.0 } })
-    await writePayload(db, { symbol: 'AAPL', source: 'yfinance', payloadType: 'price', data: { price: 175.0 } })
+    await writePayload(db, {
+      symbol: 'AAPL',
+      source: 'yfinance',
+      payloadType: 'price',
+      data: { price: 150.0 },
+    })
+    await writePayload(db, {
+      symbol: 'AAPL',
+      source: 'yfinance',
+      payloadType: 'price',
+      data: { price: 175.0 },
+    })
 
-    const rows = await db
-      .select()
-      .from(cachedPayloads)
-      .where(eq(cachedPayloads.symbol, 'AAPL'))
+    const rows = await db.select().from(cachedPayloads).where(eq(cachedPayloads.symbol, 'AAPL'))
     expect(rows).toHaveLength(1)
     expect(rows[0].data).toEqual({ price: 175.0 })
   })
@@ -55,8 +67,18 @@ describe('store — read/write (ports test_store.py)', () => {
   it('lets distinct payload types coexist for the same symbol', async () => {
     const db = await setup()
 
-    await writePayload(db, { symbol: 'AAPL', source: 'yfinance', payloadType: 'price', data: { price: 1 } })
-    await writePayload(db, { symbol: 'AAPL', source: 'finnhub', payloadType: 'quote', data: { q: 2 } })
+    await writePayload(db, {
+      symbol: 'AAPL',
+      source: 'yfinance',
+      payloadType: 'price',
+      data: { price: 1 },
+    })
+    await writePayload(db, {
+      symbol: 'AAPL',
+      source: 'finnhub',
+      payloadType: 'quote',
+      data: { q: 2 },
+    })
 
     expect((await readPayload(db, 'AAPL', 'price'))!.data).toEqual({ price: 1 })
     expect((await readPayload(db, 'AAPL', 'quote'))!.data).toEqual({ q: 2 })
@@ -66,7 +88,12 @@ describe('store — read/write (ports test_store.py)', () => {
     const db = await setup()
     const before = Date.now()
 
-    await writePayload(db, { symbol: 'AAPL', source: 'yfinance', payloadType: 'price', data: { price: 1 } })
+    await writePayload(db, {
+      symbol: 'AAPL',
+      source: 'yfinance',
+      payloadType: 'price',
+      data: { price: 1 },
+    })
     const row = await readPayload(db, 'AAPL', 'price')
 
     expect(row!.asOf).toBeInstanceOf(Date)
@@ -83,11 +110,24 @@ describe('store — read/write (ports test_store.py)', () => {
     // actually commit must be the one left standing — but crucially there must be
     // exactly one row, never a duplicate or a lost update crashing the caller.
     await Promise.all([
-      writePayload(db, { symbol: 'AAPL', source: 'yfinance', payloadType: 'price', data: { price: 'first' } }),
-      writePayload(db, { symbol: 'AAPL', source: 'yfinance', payloadType: 'price', data: { price: 'second' } }),
+      writePayload(db, {
+        symbol: 'AAPL',
+        source: 'yfinance',
+        payloadType: 'price',
+        data: { price: 'first' },
+      }),
+      writePayload(db, {
+        symbol: 'AAPL',
+        source: 'yfinance',
+        payloadType: 'price',
+        data: { price: 'second' },
+      }),
     ])
 
-    const rows = await db.select({ n: count() }).from(cachedPayloads).where(eq(cachedPayloads.symbol, 'AAPL'))
+    const rows = await db
+      .select({ n: count() })
+      .from(cachedPayloads)
+      .where(eq(cachedPayloads.symbol, 'AAPL'))
     expect(rows[0].n).toBe(1)
 
     const row = await readPayload(db, 'AAPL', 'price')

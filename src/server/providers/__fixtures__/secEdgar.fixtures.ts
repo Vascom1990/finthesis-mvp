@@ -31,13 +31,21 @@ export const FACTS = {
       },
       NetIncomeLoss: {
         units: {
-          USD: [{ start: '2023-01-01', end: '2023-12-31', val: 40, form: '10-K', filed: '2024-02-01' }],
+          USD: [
+            { start: '2023-01-01', end: '2023-12-31', val: 40, form: '10-K', filed: '2024-02-01' },
+          ],
         },
       },
       EarningsPerShareDiluted: {
         units: {
           'USD/shares': [
-            { start: '2023-01-01', end: '2023-12-31', val: 6.13, form: '10-K', filed: '2024-02-01' },
+            {
+              start: '2023-01-01',
+              end: '2023-12-31',
+              val: 6.13,
+              form: '10-K',
+              filed: '2024-02-01',
+            },
           ],
         },
       },

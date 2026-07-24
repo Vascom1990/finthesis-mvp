@@ -32,11 +32,7 @@ export function Home() {
     DEFAULT_TICKER,
   )
   const { overview, loading: overviewLoading, error: overviewError } = useOverview(ticker)
-  const {
-    statements,
-    loading: statementsLoading,
-    error: statementsError,
-  } = useStatements(ticker)
+  const { statements, loading: statementsLoading, error: statementsError } = useStatements(ticker)
   const { dividends, loading: dividendsLoading, error: dividendsError } = useDividends(ticker)
   // Server-side filings filter (comma-separated form types; '' = all). Driven by the
   // Filings panel's form selector so it can reliably reach report forms across the whole
@@ -54,7 +50,7 @@ export function Home() {
   const { news, loading: newsLoading, error: newsError } = useNews(ticker)
 
   return (
-    <div className="bg-background text-foreground flex min-h-screen flex-col items-center px-4 py-8">
+    <div className="flex min-h-screen flex-col items-center bg-background px-4 py-8 text-foreground">
       <h1 className="mb-6 text-3xl font-bold">Finthesis MVP 📈</h1>
 
       <TickerSearch defaultTicker={DEFAULT_TICKER} loading={loading} onSubmit={load} />

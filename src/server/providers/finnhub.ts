@@ -102,7 +102,9 @@ function normalize(raw: unknown[]): NewsArticle[] {
       byUrl.set(article.url, article)
     }
   }
-  return [...byUrl.values()].sort((a, b) => (a.published < b.published ? 1 : a.published > b.published ? -1 : 0))
+  return [...byUrl.values()].sort((a, b) =>
+    a.published < b.published ? 1 : a.published > b.published ? -1 : 0,
+  )
 }
 
 /**
@@ -113,7 +115,10 @@ function normalize(raw: unknown[]): NewsArticle[] {
  * caller treats `null` as "unavailable" (distinct from an empty list, which is a
  * successful fetch that found no articles).
  */
-export async function fetchCompanyNews(symbol: string, days: number = DEFAULT_DAYS): Promise<NewsArticle[] | null> {
+export async function fetchCompanyNews(
+  symbol: string,
+  days: number = DEFAULT_DAYS,
+): Promise<NewsArticle[] | null> {
   if (!settings.finnhubApiKey) {
     return null
   }

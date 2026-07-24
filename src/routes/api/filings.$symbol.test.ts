@@ -83,7 +83,12 @@ describe('GET /api/filings/{symbol}?forms= (ports test_api.py filings cases)', (
         symbol: 'AAPL',
         cik: '0000320193',
         filings: [
-          { form: '10-Q', filed_date: '2024-08-02', url: SAMPLE_FILING.url, accession: SAMPLE_FILING.accession },
+          {
+            form: '10-Q',
+            filed_date: '2024-08-02',
+            url: SAMPLE_FILING.url,
+            accession: SAMPLE_FILING.accession,
+          },
         ],
       },
     })

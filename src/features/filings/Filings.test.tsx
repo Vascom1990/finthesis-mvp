@@ -10,9 +10,24 @@ const sample = {
   symbol: 'AAPL',
   cik: '0000320193',
   filings: [
-    { form: '10-Q', filed_date: '2024-08-02', url: 'https://sec.gov/a.htm', accession: '0000320193-24-000081' },
-    { form: '8-K', filed_date: '2024-07-15', url: 'https://sec.gov/b.htm', accession: '0000320193-24-000075' },
-    { form: '10-Q', filed_date: '2024-05-02', url: 'https://sec.gov/c.htm', accession: '0000320193-24-000060' },
+    {
+      form: '10-Q',
+      filed_date: '2024-08-02',
+      url: 'https://sec.gov/a.htm',
+      accession: '0000320193-24-000081',
+    },
+    {
+      form: '8-K',
+      filed_date: '2024-07-15',
+      url: 'https://sec.gov/b.htm',
+      accession: '0000320193-24-000075',
+    },
+    {
+      form: '10-Q',
+      filed_date: '2024-05-02',
+      url: 'https://sec.gov/c.htm',
+      accession: '0000320193-24-000060',
+    },
   ],
 }
 
@@ -46,16 +61,28 @@ describe('Filings', () => {
   it('offers the fixed server-side form filters', () => {
     render(<Filings filings={sample} loading={false} error={null} onFormFilterChange={() => {}} />)
 
-    const options = within(screen.getByRole('combobox', { name: /form type/i })).getAllByRole('option')
-    expect(options.map(o => o.textContent)).toEqual([
-      'All filings', 'Key reports', '10-K (annual)', '10-Q (quarterly)', '8-K (events)',
+    const options = within(screen.getByRole('combobox', { name: /form type/i })).getAllByRole(
+      'option',
+    )
+    expect(options.map((o) => o.textContent)).toEqual([
+      'All filings',
+      'Key reports',
+      '10-K (annual)',
+      '10-Q (quarterly)',
+      '8-K (events)',
     ])
   })
 
   it('reflects the controlled formFilter value and reports changes', () => {
     const onFormFilterChange = vi.fn()
     render(
-      <Filings filings={sample} loading={false} error={null} formFilter="10-K" onFormFilterChange={onFormFilterChange} />,
+      <Filings
+        filings={sample}
+        loading={false}
+        error={null}
+        formFilter="10-K"
+        onFormFilterChange={onFormFilterChange}
+      />,
     )
 
     const select = screen.getByRole('combobox', { name: /form type/i })
@@ -67,19 +94,40 @@ describe('Filings', () => {
 
   it('keeps the form selector visible while a filter change refetches', () => {
     // loading with no data yet (mid-refetch) must still show the controls, not just a spinner.
-    render(<Filings filings={null} loading error={null} onFormFilterChange={() => {}} formFilter="8-K" />)
+    render(
+      <Filings
+        filings={null}
+        loading
+        error={null}
+        onFormFilterChange={() => {}}
+        formFilter="8-K"
+      />,
+    )
     expect(screen.getByRole('combobox', { name: /form type/i })).toBeInTheDocument()
     expect(screen.getByText(/loading filings/i)).toBeInTheDocument()
   })
 
   it('shows an all-forms empty message when there are no filings', () => {
-    render(<Filings filings={{ symbol: 'AAPL', cik: '0', filings: [] }} loading={false} error={null} onFormFilterChange={() => {}} />)
+    render(
+      <Filings
+        filings={{ symbol: 'AAPL', cik: '0', filings: [] }}
+        loading={false}
+        error={null}
+        onFormFilterChange={() => {}}
+      />,
+    )
     expect(screen.getByText(/no recent filings for this symbol/i)).toBeInTheDocument()
   })
 
   it('shows a filter-specific empty message when a form filter matches nothing', () => {
     render(
-      <Filings filings={{ symbol: 'AAPL', cik: '0', filings: [] }} loading={false} error={null} formFilter="8-K" onFormFilterChange={() => {}} />,
+      <Filings
+        filings={{ symbol: 'AAPL', cik: '0', filings: [] }}
+        loading={false}
+        error={null}
+        formFilter="8-K"
+        onFormFilterChange={() => {}}
+      />,
     )
     expect(screen.getByText(/no filings of this type/i)).toBeInTheDocument()
   })
@@ -124,7 +172,12 @@ describe('Filings', () => {
     const sentiments: SentimentMap = {
       '0000320193-24-000081': {
         status: 'done',
-        data: { score: null, positive: 0, negative: 0, uncertainty: 0 } as unknown as FilingSentiment,
+        data: {
+          score: null,
+          positive: 0,
+          negative: 0,
+          uncertainty: 0,
+        } as unknown as FilingSentiment,
       },
     }
     render(<Filings filings={sample} loading={false} error={null} sentiments={sentiments} />)
@@ -150,7 +203,13 @@ describe('Filings', () => {
   it('shows a Score all button and invokes the callback', () => {
     const onScoreAll = vi.fn()
     render(
-      <Filings filings={sample} loading={false} error={null} onScoreAll={onScoreAll} remainingCount={2} />,
+      <Filings
+        filings={sample}
+        loading={false}
+        error={null}
+        onScoreAll={onScoreAll}
+        remainingCount={2}
+      />,
     )
 
     const button = screen.getByRole('button', { name: /score all \(2\)/i })
@@ -161,7 +220,14 @@ describe('Filings', () => {
   it('shows a scoring-in-progress state and disables the button', () => {
     const onScoreAll = vi.fn()
     render(
-      <Filings filings={sample} loading={false} error={null} onScoreAll={onScoreAll} scoringAll remainingCount={2} />,
+      <Filings
+        filings={sample}
+        loading={false}
+        error={null}
+        onScoreAll={onScoreAll}
+        scoringAll
+        remainingCount={2}
+      />,
     )
 
     const button = screen.getByRole('button', { name: /scoring/i })
@@ -172,7 +238,13 @@ describe('Filings', () => {
 
   it('hides the Score all button when nothing remains', () => {
     render(
-      <Filings filings={sample} loading={false} error={null} onScoreAll={() => {}} remainingCount={0} />,
+      <Filings
+        filings={sample}
+        loading={false}
+        error={null}
+        onScoreAll={() => {}}
+        remainingCount={0}
+      />,
     )
     expect(screen.queryByRole('button', { name: /score all/i })).not.toBeInTheDocument()
   })

@@ -18,7 +18,13 @@ afterEach(() => {
 
 // One Apple 10-Q-era article; unix timestamp is 2024-08-02T12:00:00Z.
 function item(overrides: Record<string, unknown> = {}) {
-  return { headline: 'A', source: 'Reuters', url: 'https://x/a', datetime: 1722600000, ...overrides }
+  return {
+    headline: 'A',
+    source: 'Reuters',
+    url: 'https://x/a',
+    datetime: 1722600000,
+    ...overrides,
+  }
 }
 
 function stubGet(payload: unknown) {

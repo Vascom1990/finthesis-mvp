@@ -1,21 +1,21 @@
-import { useEffect, useState } from 'react';
-import { getHistory, type HistoryPoint, type Period } from './api';
-import { NoDataError, toErrorMessage } from '@/lib/http';
+import { useEffect, useState } from 'react'
+import { getHistory, type HistoryPoint, type Period } from './api'
+import { NoDataError, toErrorMessage } from '@/lib/http'
 
 interface Request {
-  ticker: string;
-  period: Period;
+  ticker: string
+  period: Period
   /** Bumped by load() so re-requesting the same ticker (e.g. to retry) still refetches. */
-  nonce: number;
+  nonce: number
 }
 
 interface Result {
-  key: string | null;
-  history: HistoryPoint[] | null;
-  error: string | null;
+  key: string | null
+  history: HistoryPoint[] | null
+  error: string | null
 }
 
-const keyOf = ({ ticker, period, nonce }: Request) => `${ticker}|${period}|${nonce}`;
+const keyOf = ({ ticker, period, nonce }: Request) => `${ticker}|${period}|${nonce}`
 
 /**
  * Owns the price-history request lifecycle for a ticker + selected period.
@@ -34,40 +34,40 @@ export function useStockHistory(defaultPeriod: Period, defaultTicker: string) {
     ticker: defaultTicker,
     period: defaultPeriod,
     nonce: 0,
-  });
-  const [result, setResult] = useState<Result>({ key: null, history: null, error: null });
+  })
+  const [result, setResult] = useState<Result>({ key: null, history: null, error: null })
 
-  const { ticker, period } = request;
-  const key = keyOf(request);
+  const { ticker, period } = request
+  const key = keyOf(request)
 
   useEffect(() => {
-    let cancelled = false;
+    let cancelled = false
 
     getHistory(ticker, period)
-      .then(points => {
-        if (!cancelled) setResult({ key, history: points, error: null });
+      .then((points) => {
+        if (!cancelled) setResult({ key, history: points, error: null })
       })
       .catch((err: unknown) => {
-        if (cancelled) return;
-        if (!(err instanceof NoDataError)) console.error('Error fetching history:', err);
-        setResult({ key, history: null, error: toErrorMessage(err) });
-      });
+        if (cancelled) return
+        if (!(err instanceof NoDataError)) console.error('Error fetching history:', err)
+        setResult({ key, history: null, error: toErrorMessage(err) })
+      })
 
     return () => {
-      cancelled = true;
-    };
-  }, [ticker, period, key]);
+      cancelled = true
+    }
+  }, [ticker, period, key])
 
-  const loading = result.key !== key;
+  const loading = result.key !== key
 
   function load(nextTicker: string) {
-    setRequest(current => ({ ...current, ticker: nextTicker, nonce: current.nonce + 1 }));
+    setRequest((current) => ({ ...current, ticker: nextTicker, nonce: current.nonce + 1 }))
   }
 
   function selectPeriod(nextPeriod: Period) {
-    setRequest(current =>
+    setRequest((current) =>
       current.period === nextPeriod ? current : { ...current, period: nextPeriod },
-    );
+    )
   }
 
   return {
@@ -80,5 +80,5 @@ export function useStockHistory(defaultPeriod: Period, defaultTicker: string) {
     loading,
     load,
     selectPeriod,
-  };
+  }
 }

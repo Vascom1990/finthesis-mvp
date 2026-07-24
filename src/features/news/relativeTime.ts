@@ -3,21 +3,21 @@
 // date (YYYY-MM-DD). `now` is injectable so the buckets are testable without mocking the
 // clock. Unparseable input degrades to the raw string rather than rendering "NaN".
 
-const MINUTE = 60; // seconds
-const HOUR = 60 * MINUTE;
-const DAY = 24 * HOUR;
-const MONTH = 30 * DAY;
+const MINUTE = 60 // seconds
+const HOUR = 60 * MINUTE
+const DAY = 24 * HOUR
+const MONTH = 30 * DAY
 
 export function formatRelativeTime(iso: string, now: Date = new Date()): string {
-  const then = new Date(iso);
-  const ms = then.getTime();
-  if (Number.isNaN(ms)) return iso; // unparseable → show the raw value, never "NaN"
+  const then = new Date(iso)
+  const ms = then.getTime()
+  if (Number.isNaN(ms)) return iso // unparseable → show the raw value, never "NaN"
 
-  const diffSec = Math.floor((now.getTime() - ms) / 1000);
+  const diffSec = Math.floor((now.getTime() - ms) / 1000)
 
-  if (diffSec < MINUTE) return 'just now'; // includes small negative skew (future timestamps)
-  if (diffSec < HOUR) return `${Math.floor(diffSec / MINUTE)}m ago`;
-  if (diffSec < DAY) return `${Math.floor(diffSec / HOUR)}h ago`;
-  if (diffSec < MONTH) return `${Math.floor(diffSec / DAY)}d ago`;
-  return then.toISOString().slice(0, 10);
+  if (diffSec < MINUTE) return 'just now' // includes small negative skew (future timestamps)
+  if (diffSec < HOUR) return `${Math.floor(diffSec / MINUTE)}m ago`
+  if (diffSec < DAY) return `${Math.floor(diffSec / HOUR)}h ago`
+  if (diffSec < MONTH) return `${Math.floor(diffSec / DAY)}d ago`
+  return then.toISOString().slice(0, 10)
 }

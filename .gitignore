@@ -5,11 +5,13 @@ node_modules/
 dist/
 .DS_Store
 
-# TanStack Start / Nitro build output + generated route tree
+# TanStack Start / Nitro build output. src/routeTree.gen.ts is generated too, but is
+# committed on purpose (TanStack's own recommendation — see CLAUDE.md): it's what
+# `tsc -b` type-checks against, so committing it means typecheck never needs a `vite
+# build` first just to produce it.
 .output/
 .nitro/
 .tanstack/
-src/routeTree.gen.ts
 
 # Playwright run artifacts (screenshots, traces, HTML report)
 test-results/

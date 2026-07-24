@@ -205,7 +205,8 @@ export async function fetchOverview(ticker: string): Promise<Overview | null> {
   }
   if (!quote) return null
 
-  const price = maybeNumber(quote.regularMarketPrice) ?? maybeNumber(quote.regularMarketPreviousClose)
+  const price =
+    maybeNumber(quote.regularMarketPrice) ?? maybeNumber(quote.regularMarketPreviousClose)
   if (price === null) {
     // No usable quote — treat as an unknown symbol.
     return null

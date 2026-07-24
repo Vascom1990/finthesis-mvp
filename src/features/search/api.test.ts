@@ -28,13 +28,13 @@ describe('searchSymbols', () => {
     expect(mockGet.mock.calls[0][1]).toMatchObject({ params: { q: 'aapl' } })
   })
 
-  it.each([['an empty query', ''], ['a whitespace-only query', '   ']])(
-    'resolves to an empty list without a request for %s',
-    async (_label, query) => {
-      await expect(searchSymbols(query)).resolves.toEqual([])
-      expect(mockGet).not.toHaveBeenCalled()
-    },
-  )
+  it.each([
+    ['an empty query', ''],
+    ['a whitespace-only query', '   '],
+  ])('resolves to an empty list without a request for %s', async (_label, query) => {
+    await expect(searchSymbols(query)).resolves.toEqual([])
+    expect(mockGet).not.toHaveBeenCalled()
+  })
 
   it('forwards the abort signal so a stale keystroke can be cancelled', async () => {
     const controller = new AbortController()

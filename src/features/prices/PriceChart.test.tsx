@@ -67,13 +67,13 @@ describe('PriceChart', () => {
         '.recharts-yAxis-tick-labels .recharts-cartesian-axis-tick-value',
       ),
     ]
-      .map(node => node.textContent)
+      .map((node) => node.textContent)
       .filter((text): text is string => Boolean(text))
 
     expect(ticks.length).toBeGreaterThan(0)
     // Prices are formatted to two decimals, and the axis frames the actual range
     // rather than being anchored at zero.
-    expect(ticks.every(text => /^\d+\.\d{2}$/.test(text))).toBe(true)
+    expect(ticks.every((text) => /^\d+\.\d{2}$/.test(text))).toBe(true)
     expect(Math.min(...ticks.map(Number))).toBeGreaterThan(0)
   })
 

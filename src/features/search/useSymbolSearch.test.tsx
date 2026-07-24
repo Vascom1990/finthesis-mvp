@@ -3,7 +3,7 @@ import { renderHook, act } from '@testing-library/react'
 import { useSymbolSearch } from './useSymbolSearch'
 import { searchSymbols } from './api'
 
-vi.mock('./api', async importActual => ({
+vi.mock('./api', async (importActual) => ({
   ...(await importActual<typeof import('./api')>()),
   searchSymbols: vi.fn(),
 }))
@@ -62,23 +62,23 @@ describe('useSymbolSearch', () => {
     expect(mockSearchSymbols.mock.calls[0][0]).toBe('aapl')
   })
 
-  it.each([['an empty query', ''], ['a whitespace-only query', '  ']])(
-    'clears the suggestions without searching for %s',
-    async (_label, query) => {
-      const { result, rerender } = renderHook(({ q }) => useSymbolSearch(q), {
-        initialProps: { q: 'aapl' },
-      })
-      await flushDebounce()
-      expect(result.current.suggestions).toEqual([apple])
+  it.each([
+    ['an empty query', ''],
+    ['a whitespace-only query', '  '],
+  ])('clears the suggestions without searching for %s', async (_label, query) => {
+    const { result, rerender } = renderHook(({ q }) => useSymbolSearch(q), {
+      initialProps: { q: 'aapl' },
+    })
+    await flushDebounce()
+    expect(result.current.suggestions).toEqual([apple])
 
-      rerender({ q: query })
-      await flushDebounce()
+    rerender({ q: query })
+    await flushDebounce()
 
-      expect(searchSymbols).toHaveBeenCalledTimes(1) // still just the first query
-      expect(result.current.suggestions).toEqual([])
-      expect(result.current.loading).toBe(false)
-    },
-  )
+    expect(searchSymbols).toHaveBeenCalledTimes(1) // still just the first query
+    expect(result.current.suggestions).toEqual([])
+    expect(result.current.loading).toBe(false)
+  })
 
   it('aborts the in-flight request when the query changes', async () => {
     const { rerender } = renderHook(({ q }) => useSymbolSearch(q), {
@@ -127,9 +127,9 @@ describe('useSymbolSearch', () => {
   })
 
   it('reports loading while the request is in flight', async () => {
-    let resolve: (value: typeof apple[]) => void = () => {}
+    let resolve: (value: (typeof apple)[]) => void = () => {}
     mockSearchSymbols.mockReturnValueOnce(
-      new Promise(r => {
+      new Promise((r) => {
         resolve = r
       }),
     )

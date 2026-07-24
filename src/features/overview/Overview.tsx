@@ -1,35 +1,35 @@
-import { Panel } from '@/components/Panel';
-import { cn } from '@/lib/utils';
-import type { Overview as OverviewData } from './api';
+import { Panel } from '@/components/Panel'
+import { cn } from '@/lib/utils'
+import type { Overview as OverviewData } from './api'
 
 interface OverviewProps {
-  overview: OverviewData | null;
-  loading: boolean;
-  error: string | null;
+  overview: OverviewData | null
+  loading: boolean
+  error: string | null
 }
 
 function formatNumber(value: number | null | undefined) {
-  return typeof value === 'number' ? value.toFixed(2) : '—';
+  return typeof value === 'number' ? value.toFixed(2) : '—'
 }
 
 // Quote + profile panel for the active symbol.
 function Overview({ overview, loading, error }: OverviewProps) {
-  if (loading || error) return <Panel loading={loading && 'Loading overview…'} error={error} />;
-  if (!overview) return null;
+  if (loading || error) return <Panel loading={loading && 'Loading overview…'} error={error} />
+  if (!overview) return null
 
-  const { symbol, name, exchange, sector, currency } = overview;
+  const { symbol, name, exchange, sector, currency } = overview
   const {
     price,
     change,
     change_percent: changePercent,
     day_low: dayLow,
     day_high: dayHigh,
-  } = overview;
+  } = overview
 
-  const hasChange = typeof change === 'number';
-  const sign = hasChange && change >= 0 ? '+' : '';
+  const hasChange = typeof change === 'number'
+  const sign = hasChange && change >= 0 ? '+' : ''
 
-  const metaParts = [symbol, exchange, sector].filter(Boolean).join(' · ');
+  const metaParts = [symbol, exchange, sector].filter(Boolean).join(' · ')
 
   return (
     <Panel>
@@ -41,9 +41,9 @@ function Overview({ overview, loading, error }: OverviewProps) {
         </span>
       </div>
 
-      <p className="text-muted-foreground mt-1 mb-3 text-sm">{metaParts}</p>
+      <p className="mt-1 mb-3 text-sm text-muted-foreground">{metaParts}</p>
 
-      <div className="text-muted-foreground flex flex-wrap gap-4 text-sm">
+      <div className="flex flex-wrap gap-4 text-sm text-muted-foreground">
         {hasChange && (
           <span className={cn(change >= 0 ? 'text-up' : 'text-down')}>
             {sign}
@@ -56,7 +56,7 @@ function Overview({ overview, loading, error }: OverviewProps) {
         </span>
       </div>
     </Panel>
-  );
+  )
 }
 
-export default Overview;
+export default Overview

@@ -5,7 +5,7 @@ import { getNews } from './api'
 import type { NewsResponse } from './api'
 
 // Mock only the network call; keep the real toErrorMessage/NoDataError.
-vi.mock('./api', async importActual => ({
+vi.mock('./api', async (importActual) => ({
   ...(await importActual()),
   getNews: vi.fn(),
 }))

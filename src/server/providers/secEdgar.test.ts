@@ -93,7 +93,9 @@ describe('fetchStatements (ports test_sec_edgar.py statement-normalization cases
 
     const balance = statements!.balance
     const annualAssets = balance.annual.lineItems.find((item) => item.label === 'Total Assets')
-    const quarterlyAssets = balance.quarterly.lineItems.find((item) => item.label === 'Total Assets')
+    const quarterlyAssets = balance.quarterly.lineItems.find(
+      (item) => item.label === 'Total Assets',
+    )
     expect(annualAssets!.values).toEqual({ '2023-12-31': 500 }) // 10-K snapshot
     expect(quarterlyAssets!.values).toEqual({ '2023-03-31': 480 }) // 10-Q snapshot
   })
@@ -129,7 +131,9 @@ describe('fetchFilings (ports test_sec_edgar.py filings cases)', () => {
       'https://www.sec.gov/Archives/edgar/data/320193/000032019324000081/aapl-20240629.htm',
     )
     // A filing with no primary document links to its index folder (trailing slash).
-    expect(filings![1].url).toBe('https://www.sec.gov/Archives/edgar/data/320193/000032019324000075/')
+    expect(filings![1].url).toBe(
+      'https://www.sec.gov/Archives/edgar/data/320193/000032019324000075/',
+    )
   })
 
   it('caps at MAX_FILINGS', async () => {
@@ -212,7 +216,9 @@ describe('fetchFilings (ports test_sec_edgar.py filings cases)', () => {
     // Rows 2 (null form) and 3 (null accession) are dropped; rows 1 and 4 survive.
     expect(filings!.map((f) => f.form)).toEqual(['10-K', '4'])
     // The null-primary-document row links to its index folder (trailing slash).
-    expect(filings![1].url).toBe('https://www.sec.gov/Archives/edgar/data/320193/000032019324000084/')
+    expect(filings![1].url).toBe(
+      'https://www.sec.gov/Archives/edgar/data/320193/000032019324000084/',
+    )
   })
 
   it('returns null when filings.recent is empty', async () => {

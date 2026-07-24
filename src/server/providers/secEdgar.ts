@@ -84,7 +84,11 @@ export interface Statements {
 // (start→end); `instant` items (balance sheet) are a point-in-time snapshot (end only).
 
 const INCOME_ITEMS: ReadonlyArray<readonly [string, readonly string[], string]> = [
-  ['Revenue', ['RevenueFromContractWithCustomerExcludingAssessedTax', 'Revenues', 'SalesRevenueNet'], 'USD'],
+  [
+    'Revenue',
+    ['RevenueFromContractWithCustomerExcludingAssessedTax', 'Revenues', 'SalesRevenueNet'],
+    'USD',
+  ],
   ['Cost of Revenue', ['CostOfRevenue', 'CostOfGoodsAndServicesSold'], 'USD'],
   ['Gross Profit', ['GrossProfit'], 'USD'],
   ['R&D Expense', ['ResearchAndDevelopmentExpense'], 'USD'],
@@ -198,7 +202,12 @@ function resolveLineItem(
   return [{}, {}, unit]
 }
 
-function lineItem(label: string, concepts: readonly string[], unit: string, values: Record<string, number>): LineItem {
+function lineItem(
+  label: string,
+  concepts: readonly string[],
+  unit: string,
+  values: Record<string, number>,
+): LineItem {
   // `concept` records which candidate resolved, for traceability/debugging.
   return { label, concept: concepts[0], unit, values }
 }
@@ -217,7 +226,9 @@ function section(lineItems: LineItem[], maxPeriods: number): StatementSection {
   const trimmed = lineItems
     .map((item) => ({
       ...item,
-      values: Object.fromEntries(Object.entries(item.values).filter(([period]) => kept.has(period))),
+      values: Object.fromEntries(
+        Object.entries(item.values).filter(([period]) => kept.has(period)),
+      ),
     }))
     // Drop line items left with no value inside the kept window.
     .filter((item) => Object.keys(item.values).length > 0)
@@ -234,10 +245,15 @@ function buildTable(
   const quarterlyItems: LineItem[] = []
   for (const [label, concepts, unit] of specs) {
     const [annual, quarterly, resolvedUnit] = resolveLineItem(usGaap, concepts, unit, duration)
-    if (Object.keys(annual).length > 0) annualItems.push(lineItem(label, concepts, resolvedUnit, annual))
-    if (Object.keys(quarterly).length > 0) quarterlyItems.push(lineItem(label, concepts, resolvedUnit, quarterly))
+    if (Object.keys(annual).length > 0)
+      annualItems.push(lineItem(label, concepts, resolvedUnit, annual))
+    if (Object.keys(quarterly).length > 0)
+      quarterlyItems.push(lineItem(label, concepts, resolvedUnit, quarterly))
   }
-  return { annual: section(annualItems, MAX_ANNUAL), quarterly: section(quarterlyItems, MAX_QUARTERLY) }
+  return {
+    annual: section(annualItems, MAX_ANNUAL),
+    quarterly: section(quarterlyItems, MAX_QUARTERLY),
+  }
 }
 
 /** True if a table has at least one line item in either the annual or quarterly section. */
@@ -310,7 +326,10 @@ async function httpGetText(url: string): Promise<string | null> {
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), HTTP_TIMEOUT_MS)
     try {
-      const response = await fetch(url, { headers: headers('text/html'), signal: controller.signal })
+      const response = await fetch(url, {
+        headers: headers('text/html'),
+        signal: controller.signal,
+      })
       if (!response.ok || !response.body) return null
       const reader = response.body.getReader()
       const chunks: Uint8Array[] = []

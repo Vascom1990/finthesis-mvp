@@ -32,7 +32,10 @@ function formMatches(form: string, wanted: Set<string>): boolean {
  * filters that cached set by `forms` (if given) and returns the most recent
  * `FILINGS_LIMIT`. US-listed only: a symbol absent from EDGAR yields a friendly 404.
  */
-export async function getFilings(symbolParam: string, formsParam: string | null): Promise<Response> {
+export async function getFilings(
+  symbolParam: string,
+  formsParam: string | null,
+): Promise<Response> {
   return withApiErrors(async () => {
     const sym = normalizeTicker(symbolParam)
     const full = await edgarCached<Filing[], FilingsResponse>({
@@ -46,7 +49,12 @@ export async function getFilings(symbolParam: string, formsParam: string | null)
       build: (s, cik, filings) => ({
         symbol: s,
         cik,
-        filings: filings.map((f) => ({ form: f.form, filed_date: f.filedDate, url: f.url, accession: f.accession })),
+        filings: filings.map((f) => ({
+          form: f.form,
+          filed_date: f.filedDate,
+          url: f.url,
+          accession: f.accession,
+        })),
       }),
       schema: FilingsResponseSchema,
       source: 'sec_edgar',

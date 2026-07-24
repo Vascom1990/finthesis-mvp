@@ -1,4 +1,4 @@
-import type { HistoryPoint } from './api';
+import type { HistoryPoint } from './api'
 
 /**
  * Builds a HistoryPoint for tests. Only `time` and the close usually matter, so the
@@ -19,5 +19,5 @@ export function makeCandle(
     close,
     volume: 1_000_000,
     ...overrides,
-  };
+  }
 }

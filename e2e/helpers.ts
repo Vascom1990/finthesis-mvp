@@ -1,13 +1,13 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test'
 
 /** Every panel renders a `Loading …` paragraph while its request is in flight. */
 export async function waitForPanelsLoaded(page: Page) {
-  await expect(page.getByText(/^Loading /)).toHaveCount(0);
+  await expect(page.getByText(/^Loading /)).toHaveCount(0)
 }
 
 /** The ticker input, which doubles as the autocomplete combobox. */
 export function tickerInput(page: Page) {
-  return page.getByRole('combobox', { name: 'Ticker symbol' });
+  return page.getByRole('combobox', { name: 'Ticker symbol' })
 }
 
 /**
@@ -16,16 +16,16 @@ export function tickerInput(page: Page) {
  * Enter would select the highlighted suggestion instead of the typed text.
  */
 export async function loadTicker(page: Page, symbol: string) {
-  const input = tickerInput(page);
-  await input.fill(symbol);
-  await input.press('Escape');
-  await page.getByRole('button', { name: 'Load' }).click();
-  await waitForPanelsLoaded(page);
+  const input = tickerInput(page)
+  await input.fill(symbol)
+  await input.press('Escape')
+  await page.getByRole('button', { name: 'Load' }).click()
+  await waitForPanelsLoaded(page)
 }
 
 /** Symbols contain regex metacharacters (BRK.B, MSF=F), so escape before matching. */
 export function escapeRegExp(value: string) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
 /**
@@ -34,11 +34,11 @@ export function escapeRegExp(value: string) {
  * table exists at a time, whichever tab is active.
  */
 export function statementsTable(page: Page) {
-  return page.getByRole('table', { name: /statement — / });
+  return page.getByRole('table', { name: /statement — / })
 }
 
 /** Column headers of the statements table, minus the leading "Line item" column. */
 export async function periodColumns(page: Page) {
-  const headers = await statementsTable(page).getByRole('columnheader').allInnerTexts();
-  return headers.slice(1);
+  const headers = await statementsTable(page).getByRole('columnheader').allInnerTexts()
+  return headers.slice(1)
 }

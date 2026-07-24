@@ -5,17 +5,14 @@ import { getHistory } from './api'
 import type { HistoryPoint } from './api'
 import { makeCandle } from './fixtures'
 
-vi.mock('./api', async importActual => ({
+vi.mock('./api', async (importActual) => ({
   ...(await importActual()),
   getHistory: vi.fn(),
 }))
 
 const mockGetHistory = vi.mocked(getHistory)
 
-const points: HistoryPoint[] = [
-  makeCandle('2024-01-01', 180),
-  makeCandle('2024-01-02', 182),
-]
+const points: HistoryPoint[] = [makeCandle('2024-01-01', 180), makeCandle('2024-01-02', 182)]
 
 beforeEach(() => {
   vi.clearAllMocks()

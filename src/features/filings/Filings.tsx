@@ -1,7 +1,7 @@
-import { useMemo, type ReactNode } from 'react';
-import { Panel } from '@/components/Panel';
-import { Button } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
+import { useMemo, type ReactNode } from 'react'
+import { Panel } from '@/components/Panel'
+import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import {
   Table,
   TableBody,
@@ -10,13 +10,13 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from '@/components/ui/table';
-import { isNarrative } from './useFilingSentiments';
-import type { SentimentEntry, SentimentMap } from './useFilingSentiments';
-import type { FilingsResponse } from './api';
+} from '@/components/ui/table'
+import { isNarrative } from './useFilingSentiments'
+import type { SentimentEntry, SentimentMap } from './useFilingSentiments'
+import type { FilingsResponse } from './api'
 
 // Sentiment above/below this magnitude reads as positive/negative; nearer zero is neutral.
-const SENTIMENT_THRESHOLD = 0.05;
+const SENTIMENT_THRESHOLD = 0.05
 
 // Server-side form filter options. `value` is the `forms` query the backend expects
 // (empty = all forms); selecting one drives a refetch, so it reaches report forms across
@@ -27,61 +27,61 @@ const FORM_FILTERS = [
   { value: '10-K', label: '10-K (annual)' },
   { value: '10-Q', label: '10-Q (quarterly)' },
   { value: '8-K', label: '8-K (events)' },
-];
+]
 
 // A native <select> rather than the shadcn/Radix one: it's a single-purpose filter, and
 // the native control gets platform pickers on mobile and full keyboard support for free.
 const selectClasses = cn(
-  'border-input bg-background rounded-md border px-2 py-1 text-sm',
-  'focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] focus-visible:outline-none',
-);
+  'rounded-md border border-input bg-background px-2 py-1 text-sm',
+  'focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none',
+)
 
 // Renders one filing's sentiment cell from its map entry (undefined = not scored yet).
 function SentimentCell({ form, entry }: { form: string; entry?: SentimentEntry }) {
   // Non-narrative forms (ownership forms, exhibits) and not-yet-scored filings show a dash;
   // "…" is reserved for a filing actively being scored so it doesn't imply false progress.
-  if (!isNarrative(form) || !entry) return <span className="text-muted-foreground">—</span>;
-  if (entry.status === 'loading') return <span className="text-muted-foreground">…</span>;
-  if (entry.status === 'error') return <span className="text-muted-foreground">n/a</span>;
+  if (!isNarrative(form) || !entry) return <span className="text-muted-foreground">—</span>
+  if (entry.status === 'loading') return <span className="text-muted-foreground">…</span>
+  if (entry.status === 'error') return <span className="text-muted-foreground">n/a</span>
 
-  const { score, positive, negative, uncertainty } = entry.data;
+  const { score, positive, negative, uncertainty } = entry.data
   // Degrade one cell rather than crashing the table if a row's payload is malformed
   // (Number.isFinite also rejects NaN/Infinity, not just non-numbers).
-  if (!Number.isFinite(score)) return <span className="text-muted-foreground">n/a</span>;
+  if (!Number.isFinite(score)) return <span className="text-muted-foreground">n/a</span>
 
   const label =
     score >= SENTIMENT_THRESHOLD
       ? 'Positive'
       : score <= -SENTIMENT_THRESHOLD
         ? 'Negative'
-        : 'Neutral';
+        : 'Neutral'
   const tone =
     score >= SENTIMENT_THRESHOLD
       ? 'text-up'
       : score <= -SENTIMENT_THRESHOLD
         ? 'text-down'
-        : 'text-muted-foreground';
+        : 'text-muted-foreground'
   // Colon-count form avoids singular/plural agreement (e.g. "1 uncertainty words").
-  const detail = `${label} ${score.toFixed(2)} — positive: ${positive}, negative: ${negative}, uncertainty: ${uncertainty}`;
+  const detail = `${label} ${score.toFixed(2)} — positive: ${positive}, negative: ${negative}, uncertainty: ${uncertainty}`
   return (
     <span className={cn('whitespace-nowrap', tone)} title={detail} aria-label={detail}>
       {label} {score.toFixed(2)}
     </span>
-  );
+  )
 }
 
 interface FilingsProps {
-  filings: FilingsResponse | null;
-  loading: boolean;
-  error: string | null;
+  filings: FilingsResponse | null
+  loading: boolean
+  error: string | null
   /** Selected server-side form filter (`forms` query; '' = all forms), owned by App. */
-  formFilter?: string;
-  onFormFilterChange?: (forms: string) => void;
+  formFilter?: string
+  onFormFilterChange?: (forms: string) => void
   /** Per-filing sentiment, owned by App (useFilingSentiments); this panel stays presentational. */
-  sentiments?: SentimentMap;
-  onScoreAll?: () => void;
-  scoringAll?: boolean;
-  remainingCount?: number;
+  sentiments?: SentimentMap
+  onScoreAll?: () => void
+  scoringAll?: boolean
+  remainingCount?: number
 }
 
 // Recent SEC filings panel for the active symbol. The form selector drives a server-side
@@ -104,29 +104,29 @@ function Filings({
   // Held in a memo so the render path shares one stable array (a fresh `[]` fallback each
   // render would churn the memo dependency). The backend has already applied the filter,
   // so the rows are rendered as-is — no client-side filtering.
-  const items = useMemo(() => filings?.filings ?? [], [filings]);
+  const items = useMemo(() => filings?.filings ?? [], [filings])
 
   // A hard error hides the controls entirely; return early so it renders like the sibling
   // panels (an Alert, no heading).
-  if (error) return <Panel error={error} />;
+  if (error) return <Panel error={error} />
   // Nothing loaded and nothing in flight: render nothing rather than an empty framed panel.
-  if (!loading && !filings) return null;
+  if (!loading && !filings) return null
 
   // Past the guards, we're either loading or holding filings — so the controls (and their
   // form selector) always render, staying visible while a filter change refetches.
-  const canScoreAll = remainingCount > 0 && !scoringAll;
+  const canScoreAll = remainingCount > 0 && !scoringAll
 
-  let body: ReactNode;
+  let body: ReactNode
   if (loading) {
-    body = <p className="text-muted-foreground text-sm">Loading filings…</p>;
+    body = <p className="text-sm text-muted-foreground">Loading filings…</p>
   } else if (items.length === 0) {
     body = (
-      <p className="text-muted-foreground text-sm">
+      <p className="text-sm text-muted-foreground">
         {formFilter
           ? 'No filings of this type in the recent window.'
           : 'No recent filings for this symbol.'}
       </p>
-    );
+    )
   } else {
     body = (
       <div className="max-h-65 overflow-y-auto">
@@ -134,10 +134,10 @@ function Filings({
           <TableCaption className="sr-only">Recent SEC filings</TableCaption>
           <TableHeader>
             <TableRow>
-              <TableHead className="text-muted-foreground font-normal">Form</TableHead>
-              <TableHead className="text-muted-foreground font-normal">Filed</TableHead>
-              <TableHead className="text-muted-foreground font-normal">Sentiment</TableHead>
-              <TableHead className="text-muted-foreground font-normal">Document</TableHead>
+              <TableHead className="font-normal text-muted-foreground">Form</TableHead>
+              <TableHead className="font-normal text-muted-foreground">Filed</TableHead>
+              <TableHead className="font-normal text-muted-foreground">Sentiment</TableHead>
+              <TableHead className="font-normal text-muted-foreground">Document</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -163,13 +163,13 @@ function Filings({
             ))}
           </TableBody>
         </Table>
-        <p className="text-muted-foreground mt-2.5 px-0.5 text-xs leading-relaxed">
-          Sentiment is a Loughran–McDonald score from −1 (negative) to +1 (positive); near 0
-          is neutral. It counts positive vs. negative words in the filing text — hover a
-          badge for the word counts.
+        <p className="mt-2.5 px-0.5 text-xs leading-relaxed text-muted-foreground">
+          Sentiment is a Loughran–McDonald score from −1 (negative) to +1 (positive); near 0 is
+          neutral. It counts positive vs. negative words in the filing text — hover a badge for the
+          word counts.
         </p>
       </div>
-    );
+    )
   }
 
   return (
@@ -191,15 +191,15 @@ function Filings({
               {scoringAll ? 'Scoring…' : `Score all (${remainingCount})`}
             </Button>
           )}
-          <label className="text-muted-foreground text-sm">
+          <label className="text-sm text-muted-foreground">
             Form:{' '}
             <select
               className={selectClasses}
               value={formFilter}
-              onChange={e => onFormFilterChange?.(e.target.value)}
+              onChange={(e) => onFormFilterChange?.(e.target.value)}
               aria-label="Filter by form type"
             >
-              {FORM_FILTERS.map(option => (
+              {FORM_FILTERS.map((option) => (
                 <option key={option.value} value={option.value}>
                   {option.label}
                 </option>
@@ -210,7 +210,7 @@ function Filings({
       </div>
       {body}
     </Panel>
-  );
+  )
 }
 
-export default Filings;
+export default Filings

@@ -5,7 +5,7 @@ import { getDividends } from './api'
 import type { DividendsResponse } from './api'
 
 // Mock only the network call; keep the real toErrorMessage/NoDataError.
-vi.mock('./api', async importActual => ({
+vi.mock('./api', async (importActual) => ({
   ...(await importActual()),
   getDividends: vi.fn(),
 }))
@@ -34,7 +34,9 @@ describe('useDividends', () => {
   })
 
   it('re-enters loading and hides stale data when the symbol changes', async () => {
-    mockGetDividends.mockImplementation((symbol: string) => Promise.resolve({ symbol, dividends: [] } as DividendsResponse))
+    mockGetDividends.mockImplementation((symbol: string) =>
+      Promise.resolve({ symbol, dividends: [] } as DividendsResponse),
+    )
 
     const { result, rerender } = renderHook(({ symbol }) => useDividends(symbol), {
       initialProps: { symbol: 'AAPL' },

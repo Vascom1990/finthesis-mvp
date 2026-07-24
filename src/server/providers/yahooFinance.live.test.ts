@@ -10,7 +10,13 @@ import {
   fetchOverview,
   fetchDividends,
 } from './yahooFinance'
-import { HistoryResponseSchema, OverviewResponseSchema, SymbolSuggestionSchema, DividendsResponseSchema, PriceResponseSchema } from '../schemas'
+import {
+  HistoryResponseSchema,
+  OverviewResponseSchema,
+  SymbolSuggestionSchema,
+  DividendsResponseSchema,
+  PriceResponseSchema,
+} from '../schemas'
 
 const TICKER = 'AAPL'
 

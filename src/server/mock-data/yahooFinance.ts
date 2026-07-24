@@ -97,7 +97,10 @@ async function mockChart(ticker: string, opts: ChartOptions) {
     return { quotes: [] } as Awaited<ReturnType<Client['chart']>>
   }
 
-  const days = Math.max(1, Math.min(400, Math.round((now.getTime() - opts.period1.getTime()) / 86_400_000)))
+  const days = Math.max(
+    1,
+    Math.min(400, Math.round((now.getTime() - opts.period1.getTime()) / 86_400_000)),
+  )
   const quotes = []
   for (let daysAgo = days; daysAgo >= 0; daysAgo--) {
     quotes.push(candleFor(company, daysAgo, now))
@@ -109,7 +112,9 @@ async function mockSearch(query: string, opts: SearchOptions) {
   const trimmed = query.trim().toLowerCase()
   const matches = trimmed
     ? MOCK_COMPANIES.filter(
-        (company) => company.symbol.toLowerCase().includes(trimmed) || company.name.toLowerCase().includes(trimmed),
+        (company) =>
+          company.symbol.toLowerCase().includes(trimmed) ||
+          company.name.toLowerCase().includes(trimmed),
       )
     : []
   const quotes = matches.map((company) => ({
@@ -118,7 +123,9 @@ async function mockSearch(query: string, opts: SearchOptions) {
     exchange: company.exchange,
     quoteType: 'EQUITY',
   }))
-  return { quotes: quotes.slice(0, opts.quotesCount ?? quotes.length) } as Awaited<ReturnType<Client['search']>>
+  return { quotes: quotes.slice(0, opts.quotesCount ?? quotes.length) } as Awaited<
+    ReturnType<Client['search']>
+  >
 }
 
 /** Swap yahoo-finance2's network-calling methods on `client` for the fixtures above. */

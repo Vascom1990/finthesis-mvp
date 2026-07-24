@@ -4,8 +4,21 @@
 // vite.config.ts's `test.exclude` and `npm run test:live` in package.json) — real
 // network, real SEC EDGAR rate limits.
 import { describe, it, expect, beforeAll } from 'vitest'
-import { lookupCik, fetchStatements, fetchFilings, fetchFilingText, resetCikCacheForTests, type StatementSection, type StatementTable } from './secEdgar'
-import { FilingsResponseSchema, StatementsResponseSchema, type StatementSectionResponse, type StatementTableResponse } from '../schemas'
+import {
+  lookupCik,
+  fetchStatements,
+  fetchFilings,
+  fetchFilingText,
+  resetCikCacheForTests,
+  type StatementSection,
+  type StatementTable,
+} from './secEdgar'
+import {
+  FilingsResponseSchema,
+  StatementsResponseSchema,
+  type StatementSectionResponse,
+  type StatementTableResponse,
+} from '../schemas'
 
 const TICKER = 'AAPL'
 
@@ -56,7 +69,12 @@ describe('secEdgar (live)', () => {
     const filingsBody = {
       symbol: TICKER,
       cik: cik!,
-      filings: filings!.map((f) => ({ form: f.form, filed_date: f.filedDate, url: f.url, accession: f.accession })),
+      filings: filings!.map((f) => ({
+        form: f.form,
+        filed_date: f.filedDate,
+        url: f.url,
+        accession: f.accession,
+      })),
     }
     expect(FilingsResponseSchema.safeParse(filingsBody).success).toBe(true)
 

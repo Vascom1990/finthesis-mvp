@@ -20,7 +20,7 @@ describe('useResource', () => {
     expect(result.current.error).toBeNull()
   })
 
-  it('hides the previous key\'s data immediately when the key changes', async () => {
+  it("hides the previous key's data immediately when the key changes", async () => {
     const fetcher = vi.fn(async (key: string) => `data:${key}`)
 
     const { result, rerender } = renderHook(({ key }) => useResource(fetcher, key), {
@@ -65,7 +65,7 @@ describe('useResource', () => {
     // First request resolves slowly, second quickly — the slow one must not win.
     const fetcher = vi.fn((key: string) =>
       key === 'SLOW'
-        ? new Promise<string>(resolve => setTimeout(() => resolve('data:SLOW'), 50))
+        ? new Promise<string>((resolve) => setTimeout(() => resolve('data:SLOW'), 50))
         : Promise.resolve(`data:${key}`),
     )
 
@@ -78,7 +78,7 @@ describe('useResource', () => {
     expect(result.current.data).toBe('data:FAST')
 
     // Give the superseded request time to land; it must be discarded.
-    await new Promise(resolve => setTimeout(resolve, 80))
+    await new Promise((resolve) => setTimeout(resolve, 80))
     expect(result.current.data).toBe('data:FAST')
   })
 })

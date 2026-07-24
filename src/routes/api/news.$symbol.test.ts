@@ -48,7 +48,9 @@ describe('GET /api/news/{symbol} (ports test_api.py news cases)', () => {
   })
 
   it('caps the returned items at 20', async () => {
-    const many = Array.from({ length: 25 }, (_, i) => article(`h${i}`, `https://news/${i}`, '2024-08-02T12:00:00Z'))
+    const many = Array.from({ length: 25 }, (_, i) =>
+      article(`h${i}`, `https://news/${i}`, '2024-08-02T12:00:00Z'),
+    )
     vi.mocked(fetchCompanyNews).mockResolvedValue(many)
 
     const response = await getNews('aapl')
@@ -63,7 +65,17 @@ describe('GET /api/news/{symbol} (ports test_api.py news cases)', () => {
       source: 'finnhub',
       payloadType: 'news',
       asOf: new Date(),
-      data: { symbol: 'AAPL', news: [{ headline: 'cached', source: 'Reuters', url: 'https://news/c', datetime: '2024-08-02T12:00:00Z' }] },
+      data: {
+        symbol: 'AAPL',
+        news: [
+          {
+            headline: 'cached',
+            source: 'Reuters',
+            url: 'https://news/c',
+            datetime: '2024-08-02T12:00:00Z',
+          },
+        ],
+      },
     })
 
     const response = await getNews('aapl')
@@ -80,7 +92,17 @@ describe('GET /api/news/{symbol} (ports test_api.py news cases)', () => {
       source: 'finnhub',
       payloadType: 'news',
       asOf: new Date(2020, 0, 1), // well past the 30-min TTL
-      data: { symbol: 'AAPL', news: [{ headline: 'stale', source: 'Reuters', url: 'https://news/s', datetime: '2024-08-02T12:00:00Z' }] },
+      data: {
+        symbol: 'AAPL',
+        news: [
+          {
+            headline: 'stale',
+            source: 'Reuters',
+            url: 'https://news/s',
+            datetime: '2024-08-02T12:00:00Z',
+          },
+        ],
+      },
     })
     vi.mocked(fetchCompanyNews).mockResolvedValue(null)
 

@@ -4,7 +4,14 @@
 // `test_fetch_price_history_maps_app_period_to_yfinance` case) since `yahoo-finance2`'s
 // `chart()` takes an explicit `period1` start date rather than a named period.
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { _internal, fetchDividends, fetchLatestPrice, fetchOverview, fetchPriceHistory, searchSymbols } from './yahooFinance'
+import {
+  _internal,
+  fetchDividends,
+  fetchLatestPrice,
+  fetchOverview,
+  fetchPriceHistory,
+  searchSymbols,
+} from './yahooFinance'
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -60,7 +67,9 @@ describe('fetchPriceHistory (ports test_yfinance_client.py)', () => {
       await fetchPriceHistory('AAPL', token)
     }
 
-    expect(captured.map((o) => o.period1.toISOString().slice(0, 10))).toEqual(cases.map((c) => c[1]))
+    expect(captured.map((o) => o.period1.toISOString().slice(0, 10))).toEqual(
+      cases.map((c) => c[1]),
+    )
   })
 
   it('returns OHLC candles mapped from chart quotes', async () => {
@@ -78,7 +87,15 @@ describe('fetchPriceHistory (ports test_yfinance_client.py)', () => {
     } as never)
 
     await expect(fetchPriceHistory('AAPL', '1M')).resolves.toEqual([
-      { time: '2026-01-02', value: 150.0, open: 148.0, high: 152.5, low: 147.5, close: 150.0, volume: 1_000_000 },
+      {
+        time: '2026-01-02',
+        value: 150.0,
+        open: 148.0,
+        high: 152.5,
+        low: 147.5,
+        close: 150.0,
+        volume: 1_000_000,
+      },
     ])
   })
 
@@ -87,8 +104,22 @@ describe('fetchPriceHistory (ports test_yfinance_client.py)', () => {
     // to the axis floor, so the incomplete row must be dropped instead.
     vi.spyOn(_internal.client, 'chart').mockResolvedValue({
       quotes: [
-        { date: new Date('2026-01-02T00:00:00.000Z'), open: 148.0, high: 152.5, low: 147.5, close: 150.0, volume: 1_000_000 },
-        { date: new Date('2026-01-05T00:00:00.000Z'), open: null, high: 151.0, low: 149.0, close: 150.5, volume: 900_000 },
+        {
+          date: new Date('2026-01-02T00:00:00.000Z'),
+          open: 148.0,
+          high: 152.5,
+          low: 147.5,
+          close: 150.0,
+          volume: 1_000_000,
+        },
+        {
+          date: new Date('2026-01-05T00:00:00.000Z'),
+          open: null,
+          high: 151.0,
+          low: 149.0,
+          close: 150.5,
+          volume: 900_000,
+        },
       ],
     } as never)
 
@@ -100,7 +131,14 @@ describe('fetchPriceHistory (ports test_yfinance_client.py)', () => {
   it('defaults missing volume to 0 (indices/FX pairs lack a Volume column)', async () => {
     vi.spyOn(_internal.client, 'chart').mockResolvedValue({
       quotes: [
-        { date: new Date('2026-01-02T00:00:00.000Z'), open: 148.0, high: 152.5, low: 147.5, close: 150.0, volume: null },
+        {
+          date: new Date('2026-01-02T00:00:00.000Z'),
+          open: 148.0,
+          high: 152.5,
+          low: 147.5,
+          close: 150.0,
+          volume: null,
+        },
       ],
     } as never)
 
@@ -122,7 +160,12 @@ describe('searchSymbols (ports test_yfinance_client.py)', () => {
       quotes: [
         { symbol: 'GOOG', shortname: 'Alphabet Inc.', exchange: 'NMS', quoteType: 'EQUITY' },
         { longname: 'No Symbol Co.' }, // dropped: no symbol
-        { symbol: 'GOOGL', longname: 'Alphabet Inc. Class A', exchange: 'NMS', quoteType: 'EQUITY' },
+        {
+          symbol: 'GOOGL',
+          longname: 'Alphabet Inc. Class A',
+          exchange: 'NMS',
+          quoteType: 'EQUITY',
+        },
       ],
     } as never)
 

@@ -1,22 +1,22 @@
-import { lazy, Suspense, useState } from 'react';
-import { Alert, AlertDescription } from '@/components/ui/alert';
-import ChartModeSelector from './ChartModeSelector';
-import PeriodSelector from './PeriodSelector';
-import type { ChartMode } from './chartMode';
-import type { HistoryPoint, Period } from './api';
+import { lazy, Suspense, useState } from 'react'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import ChartModeSelector from './ChartModeSelector'
+import PeriodSelector from './PeriodSelector'
+import type { ChartMode } from './chartMode'
+import type { HistoryPoint, Period } from './api'
 
 // Recharts is by far the heaviest dependency in the bundle, and the chart sits below the
 // panels rather than above the fold. Loading it separately lets the rest of the page
 // render and become interactive first.
-const PriceChart = lazy(() => import('./PriceChart'));
+const PriceChart = lazy(() => import('./PriceChart'))
 
 interface PriceHistoryProps {
-  ticker: string;
-  period: Period;
-  history: HistoryPoint[] | null;
-  loading: boolean;
-  error: string | null;
-  onSelectPeriod: (period: Period) => void;
+  ticker: string
+  period: Period
+  history: HistoryPoint[] | null
+  loading: boolean
+  error: string | null
+  onSelectPeriod: (period: Period) => void
 }
 
 // Price history section: range selector, the chart, and their loading/error states.
@@ -31,7 +31,7 @@ function PriceHistory({
   // Owned here rather than inside PriceChart: PriceChart unmounts during a range reload
   // (below), and if it owned this state, its ChartModeSelector would unmount with it —
   // shrinking the page by the selector's own height on every reload, not just the chart's.
-  const [mode, setMode] = useState<ChartMode>('candles');
+  const [mode, setMode] = useState<ChartMode>('candles')
 
   return (
     <>
@@ -54,7 +54,7 @@ function PriceHistory({
                 Stock: <strong>{ticker}</strong> — {history.length} days ({period})
               </>
             ) : (
-              <span className="text-muted-foreground text-sm">Loading {ticker} history…</span>
+              <span className="text-sm text-muted-foreground">Loading {ticker} history…</span>
             )}
           </p>
           <ChartModeSelector mode={mode} onSelect={setMode} />
@@ -70,7 +70,7 @@ function PriceHistory({
         </div>
       )}
     </>
-  );
+  )
 }
 
-export default PriceHistory;
+export default PriceHistory

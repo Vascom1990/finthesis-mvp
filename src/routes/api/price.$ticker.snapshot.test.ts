@@ -41,7 +41,12 @@ describe('POST /api/price/{ticker}/snapshot (ports test_api.py snapshot cases)',
     // The price was written through the normalized store (payload/type parity).
     expect(writePayload).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ symbol: 'AAPL', source: 'yfinance', payloadType: 'price', data: { price: 150.0 } }),
+      expect.objectContaining({
+        symbol: 'AAPL',
+        source: 'yfinance',
+        payloadType: 'price',
+        data: { price: 150.0 },
+      }),
     )
   })
 

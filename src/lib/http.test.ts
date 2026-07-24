@@ -9,7 +9,7 @@ describe('toErrorMessage', () => {
 
   it("surfaces the backend's detail from a FastAPI error response", () => {
     const err = {
-      response: { data: { detail: "SEC filings are available for US-listed symbols only." } },
+      response: { data: { detail: 'SEC filings are available for US-listed symbols only.' } },
     }
     expect(toErrorMessage(err)).toBe('SEC filings are available for US-listed symbols only.')
   })

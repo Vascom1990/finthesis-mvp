@@ -1,9 +1,9 @@
-import axios from 'axios';
-import { API_URL, NoDataError } from '@/lib/http';
+import axios from 'axios'
+import { API_URL, NoDataError } from '@/lib/http'
 
 /** Chart ranges accepted by the history endpoint. Mirrors `main.Period` in the backend. */
-export const PERIODS = ['1D', '1W', '1M', '6M', '1Y', 'YTD', 'MAX'] as const;
-export type Period = (typeof PERIODS)[number];
+export const PERIODS = ['1D', '1W', '1M', '6M', '1Y', 'YTD', 'MAX'] as const
+export type Period = (typeof PERIODS)[number]
 
 /**
  * One candle on the price chart. `time` is an ISO date, used as the x-axis category.
@@ -11,13 +11,13 @@ export type Period = (typeof PERIODS)[number];
  * without unpacking the candle.
  */
 export interface HistoryPoint {
-  time: string;
-  value: number;
-  open: number;
-  high: number;
-  low: number;
-  close: number;
-  volume: number;
+  time: string
+  value: number
+  open: number
+  high: number
+  low: number
+  close: number
+  volume: number
 }
 
 /**
@@ -28,10 +28,10 @@ export async function getHistory(ticker: string, period: Period): Promise<Histor
   const { data } = await axios.get<{ history?: HistoryPoint[] }>(
     `${API_URL}/api/history/${ticker}`,
     { params: { period } },
-  );
-  const points = data?.history;
+  )
+  const points = data?.history
   if (!Array.isArray(points) || points.length === 0) {
-    throw new NoDataError('The backend returned no historical data for this stock.');
+    throw new NoDataError('The backend returned no historical data for this stock.')
   }
-  return points;
+  return points
 }

@@ -69,7 +69,10 @@ async function resolveFiling(
  * A filed document never changes, so a computed score is cached indefinitely (keyed per
  * accession). US-listed only, mirroring the other EDGAR endpoints.
  */
-export async function getFilingSentiment(symbolParam: string, accession: string): Promise<Response> {
+export async function getFilingSentiment(
+  symbolParam: string,
+  accession: string,
+): Promise<Response> {
   return withApiErrors(async () => {
     const sym = normalizeTicker(symbolParam)
 
