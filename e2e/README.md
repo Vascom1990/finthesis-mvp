@@ -71,6 +71,12 @@ npm run test:e2e:report -- playwright-report/mock
 npm run test:e2e:report -- playwright-report/live
 ```
 
+Every run also writes a [CTRF](https://ctrf.io) json report to `ctrf/<suite>.json`
+(`playwright-ctrf-json-reporter`, `playwright.config.ts`). Its only consumer today is CI's
+job summary (`ctrf-io/github-test-reporter`, `.github/workflows/ci.yml`) — the Vitest job
+gets the same treatment via its built-in `junit` reporter + `junit-to-ctrf`, so both jobs'
+summaries share one report style.
+
 First run on a machine needs the browser and its system libraries:
 
 ```bash

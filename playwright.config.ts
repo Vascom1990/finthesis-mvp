@@ -29,9 +29,15 @@ export default defineConfig({
   retries: process.env.CI ? 2 : 0,
   workers: process.env.CI ? 1 : undefined,
   outputDir: `test-results/${SUITE}`,
-  reporter: process.env.CI
-    ? [['github'], ['html', { open: 'never', outputFolder: `playwright-report/${SUITE}` }]]
-    : [['list'], ['html', { open: 'never', outputFolder: `playwright-report/${SUITE}` }]],
+  reporter: [
+    process.env.CI ? ['github'] : ['list'],
+    ['html', { open: 'never', outputFolder: `playwright-report/${SUITE}` }],
+    // CTRF json, always written (not just in CI) so it's available to inspect locally too.
+    // .github/workflows/ci.yml's e2e-mock job turns it into a job summary
+    // (ctrf-io/github-test-reporter) — same tool as the Vitest job's summary, so both CI
+    // checks get a consistent report style.
+    ['playwright-ctrf-json-reporter', { outputDir: 'ctrf', outputFile: `${SUITE}.json` }],
+  ],
 
   use: {
     baseURL: BASE_URL,

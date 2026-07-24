@@ -15,6 +15,9 @@ src/routeTree.gen.ts
 test-results/
 playwright-report/
 
+# CTRF test-report json (Vitest/Playwright -> CI job summary, see ci.yml)
+ctrf/
+
 # Environments
 # .env is committed (placeholder/example values only); real values go in .env.local.
 .env.local

@@ -48,5 +48,10 @@ export default defineConfig({
     // server/plugins/*.ts live under src/server/ instead and import the plugin by
     // relative path — keeping server/ import-free of anything but real plugins.)
     include: ['src/**/*.{test,spec}.{ts,tsx}'],
+    // Always written (not just in CI) so it's available to inspect locally too.
+    // .github/workflows/ci.yml converts this JUnit file to CTRF (junit-to-ctrf) for a
+    // job-summary report — no CTRF reporter ships for Vitest mature enough to use directly.
+    reporters: ['default', 'junit'],
+    outputFile: { junit: './test-results/junit.xml' },
   },
 })
