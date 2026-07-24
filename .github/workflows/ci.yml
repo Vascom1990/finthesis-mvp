@@ -19,18 +19,21 @@ concurrency:
 
 jobs:
   # The single consolidated TanStack Start app at the repo root (post tasks.md T30 — the
-  # old two-part `backend`/`frontend` app and its separate CI jobs are gone). Typecheck,
-  # lint, test and build run as separate jobs (rather than steps in one job) so each shows
-  # as its own block in GitHub's PR checks UI and a failure names itself immediately.
-  # Typecheck/lint/test have no dependencies on each other and run in parallel; build
-  # `needs:` all three so the most expensive job doesn't run on a PR that's already broken.
+  # old two-part `backend`/`frontend` app and its separate CI jobs are gone). Three stages,
+  # each gated on the previous one passing (so time/minutes aren't spent on a PR that's
+  # already broken), parallel within a stage:
+  #
+  #   typecheck + lint  ->  test + e2e-mock  ->  build
+  #
+  # Cheapest/fastest checks first; build (the most expensive job) runs last, once
+  # everything else has already passed.
   typecheck:
     name: Typecheck
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: npm
@@ -43,8 +46,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: npm
@@ -58,36 +61,19 @@ jobs:
     # mocked or run against the hermetic pglite harness — no live DB or network needed.
     # Playwright's e2e/live/ suite is intentionally NOT run in this pipeline: it needs live
     # upstream (Yahoo/SEC EDGAR/Finnhub) access CI doesn't have. e2e/mock/ (E2E_MOCK_DATA=true
-    # — see e2e/README.md) runs in its own job below instead, against a disposable Postgres.
+    # — see e2e/README.md) runs as its own job below instead, against a disposable Postgres.
+    needs: [typecheck, lint]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: npm
           cache-dependency-path: package-lock.json
       - run: npm ci
       - run: npm test
-
-  build:
-    name: Build
-    # Depends on typecheck/lint/test rather than running in parallel with them: a build is
-    # the most expensive job here, so don't spend those minutes on a PR that's already
-    # broken elsewhere.
-    needs: [typecheck, lint, test]
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: package-lock.json
-      - run: npm ci
-      - run: npm run build
 
   e2e-mock:
     name: E2E (mock data)
@@ -96,6 +82,10 @@ jobs:
     # see e2e/README.md and src/server/mock-data/). It still needs a real Postgres for the
     # cache-store layer (src/server/store.ts), hence the service container below — just no
     # live network access.
+    #
+    # E2E_MOCK_DATA is set here explicitly (not left implicit in test:e2e:mock's cross-env
+    # prefix) so the job's own config visibly documents that it runs in mock mode.
+    needs: [typecheck, lint]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -114,10 +104,11 @@ jobs:
           --health-retries 5
     env:
       DATABASE_URL: postgresql://finthesis:finthesis@localhost:5432/finthesis
+      E2E_MOCK_DATA: 'true'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: npm
@@ -137,8 +128,25 @@ jobs:
 
       - name: Upload Playwright report on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-report-mock
           path: playwright-report/mock/
           retention-days: 7
+
+  build:
+    name: Build
+    # Last stage: runs once test + e2e-mock have both passed, so the most expensive job
+    # here isn't spent on a PR that's already broken.
+    needs: [test, e2e-mock]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - run: npm run build
