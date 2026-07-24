@@ -112,9 +112,10 @@ npm install && npm run dev
   Tailwind tokens (`bg-card`, `text-muted-foreground`) and charts through their `ChartConfig`.
   Don't reintroduce a parallel JS palette.
 - API response shapes are defined once as zod schemas in `src/server/schemas.ts`, mirroring
-  the historical Python API's field order/key names for parity; `ApiError`/`withApiErrors` in
-  `src/server/http-errors.ts` map failures to the right status code (404/422/502/200-empty per
-  route — see `scripts/parity/README.md` for the parity contract).
+  the historical Python API's field order/key names (a parity contract from the TanStack
+  migration, now cut over — see `.specs/features/tanstack-migration/` for that history);
+  `ApiError`/`withApiErrors` in `src/server/http-errors.ts` map failures to the right status
+  code (404/422/502/200-empty per route).
 - **Follow the installed best-practices skills when writing or refactoring code**, so the
   codebase keeps a consistent, sound architecture. Consult the skill(s) matching the stack
   you're touching before writing non-trivial code, and run a `best-practices-review` pass on

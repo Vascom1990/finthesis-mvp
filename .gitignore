@@ -240,13 +240,6 @@ test-results/
 playwright-report/
 
 # -----------------------------
-# Parity diff scratch space (scripts/parity/setup-python-backend.sh)
-# -----------------------------
-# A git worktree checkout of backend/ at the pre-migration tag + its venv. Never
-# committed — it's a disposable local aid for running scripts/parity/diff.mjs.
-.parity/
-
-# -----------------------------
 # Claude Code
 # -----------------------------
 # Git worktrees created by Claude Code sessions. These are working copies of the
