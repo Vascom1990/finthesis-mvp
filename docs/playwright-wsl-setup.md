@@ -10,6 +10,11 @@ have no desktop stack. Installing the npm package is never enough on its own.
 Verified on **Ubuntu 26.04 LTS (WSL2)**, Playwright **1.61.1**, Chromium **1228**.
 Ubuntu 22.04 / 24.04 / 26.04 and Debian 12 / 13 are the officially supported Linux targets.
 
+This doc's library list (step 1 below) was built against Chromium only. Firefox and WebKit
+pull in a different, longer set — WebKit especially (gstreamer, libflite, libmanette, and
+more) — so repeat the same `ldd`-and-map process per browser rather than assuming Chromium's
+list covers them too.
+
 ---
 
 ## Path A — you have sudo (recommended)

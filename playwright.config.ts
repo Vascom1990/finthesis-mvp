@@ -41,7 +41,11 @@ export default defineConfig({
     video: 'on',
   },
 
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
+    { name: 'webkit', use: { ...devices['Desktop Safari'] } },
+  ],
 
   // Reuse an already-running dev server locally; boot one in CI. One process serves both
   // the SPA and /api/... — no separate backend to start.

@@ -107,9 +107,12 @@ jobs:
     # actions/cache isn't worth it (restoring the cache costs about as much as just
     # downloading it), so this is the actual install-time win, not a cache. Keep the image
     # tag in sync with package.json's @playwright/test version — a mismatch breaks browser
-    # discovery. Only `chromium` is configured as a project (playwright.config.ts);
-    # firefox/webkit come pre-installed in this image too if cross-browser coverage is
-    # ever wanted, but adding them multiplies actual test run time, not just install time.
+    # discovery. All three engines are configured as projects (playwright.config.ts) — the
+    # image ships every one pre-installed, so cross-browser coverage costs no extra install
+    # time, only actual test run time (~3x, since each project reruns the whole suite).
+    # Verified locally first: Firefox ran clean (28/28); WebKit couldn't run in that sandbox
+    # (missing host libs, no root available there) but ships with every OS dependency in
+    # this image, same as the other two engines.
     #
     # No inline `env:` block here. MOCK_PROVIDERS is set by playwright.config.ts itself
     # (same as a local `npm run test:e2e` run). DATABASE_URL isn't in the committed

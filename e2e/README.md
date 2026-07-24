@@ -1,6 +1,7 @@
 # End-to-end tests
 
-Playwright tests that drive the app in a real Chromium browser.
+Playwright tests that drive the app in a real browser — Chromium, Firefox, and WebKit
+(`playwright.config.ts`'s `projects`); every spec runs once per engine.
 
 ## Why these exist alongside the Vitest suite
 
@@ -65,15 +66,37 @@ job summary (`ctrf-io/github-test-reporter`, `.github/workflows/ci.yml`) — the
 gets the same treatment via its built-in `junit` reporter + `junit-to-ctrf`, so both jobs'
 summaries share one report style.
 
-First run on a machine needs the browser and its system libraries:
+First run on a machine needs all three browsers and their system libraries:
 
 ```bash
-npx playwright install --with-deps chromium   # --with-deps needs root on Linux
+npx playwright install --with-deps   # --with-deps needs root on Linux
 ```
 
+(Add a browser name, e.g. `... --with-deps webkit`, to install just one.)
+
 On WSL that is usually not enough on its own — WSL images ship without the libraries the
-browser links against. See [Installing Playwright on WSL](../docs/playwright-wsl-setup.md),
-which covers both the sudo path and a no-root workaround.
+browsers link against, and WebKit in particular pulls in a much longer dependency list than
+Chromium (gstreamer, libflite, libmanette, ...). See
+[Installing Playwright on WSL](../docs/playwright-wsl-setup.md), which covers both the sudo
+path and a no-root workaround.
+
+CI runs inside Playwright's own Docker image instead (`.github/workflows/ci.yml`'s `e2e`
+job), which ships all three engines with every OS dependency pre-installed — nothing to
+install there.
+
+### Mobile emulation: verified feasible, not enabled
+
+Playwright's device presets (`devices['iPhone 15']`, `devices['Pixel 7']`, etc.) aren't a
+separate browser — they layer a mobile viewport, user agent, and `hasTouch`/`isMobile` onto
+the same Chromium/WebKit binaries already installed (iOS presets route through WebKit,
+Android presets through Chromium; Firefox has no mobile presets at all). Confirmed working
+locally against this app with `test.use({ ...devices['iPhone 15'] })` before deciding not to
+add it as a project — each additional project reruns the whole suite, and mobile coverage
+wasn't asked for yet. `dashboard.spec.ts`'s *"renders on a mobile viewport without
+horizontal page overflow"* is the only mobile-shaped check today, and it's a plain
+`setViewportSize`, not real device emulation (no touch input, no mobile UA). Revisit as a
+`projects` addition if mobile-specific behaviour (touch interactions, `isMobile`-gated code)
+ever needs its own coverage.
 
 ## Mock data (`MOCK_PROVIDERS=true`)
 
@@ -126,3 +149,11 @@ compares real annual vs. quarterly periods, not fixture-shaped ones.
   accepts a badge *or* `n/a`/`—`, since the mock fixture resolves deterministically but is
   asserted the same general way (see "One suite, mock data always" above for why exact
   values live in Vitest instead).
+- **Full local runs (`workers: undefined`, i.e. one per CPU core) can flake under load** —
+  seen once locally: `search.spec.ts › an empty ticker is rejected in the client without a
+  request` failed with a stray request captured, then passed 3/3 isolated and clean on the
+  next full run. Resource contention across many parallel workers against one dev server +
+  DB, not a real bug or a browser-specific issue. CI pins `workers: 1` specifically to avoid
+  this class of flake (see `.github/workflows/ci.yml` and
+  [Playwright's own CI guidance](https://playwright.dev/docs/ci)); a local flake here isn't
+  a CI signal.
