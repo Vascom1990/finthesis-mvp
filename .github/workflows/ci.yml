@@ -22,33 +22,34 @@ concurrency:
 jobs:
   # The single consolidated TanStack Start app at the repo root (post tasks.md T30 — the
   # old two-part `backend`/`frontend` app and its separate CI jobs are gone). Two stages,
-  # each gated on the previous one passing (so time/minutes aren't spent on a PR that's
-  # already broken), parallel within a stage:
+  # each gated on the previous one passing:
   #
   #   checks (typecheck + lint + format)  ->  test + e2e  ->  build
   #
-  # Cheapest/fastest checks first; build (the most expensive job) runs last, once
-  # everything else has already passed. typecheck/lint/format used to be separate jobs —
-  # merged since oxlint/oxfmt made lint+format sub-second, no longer worth a second
-  # checkout + npm ci just for parallelism within the stage.
-  #
   # Every job restores/saves the same `node_modules` cache (keyed on package-lock.json's
   # hash) on top of setup-node's npm-download cache, so `npm ci` only re-links packages
-  # instead of re-downloading + re-extracting them on a cache hit. Pinned to actions/cache@v6
-  # (not v4): v4 still targets the Node 20 runtime, which GitHub has deprecated on Actions
-  # runners (a run using it prints a forced-to-Node-24 warning); v5+ targets Node 24 natively.
+  # instead of re-downloading + re-extracting them on a cache hit.
+  #
+  # Every action below is pinned to a commit SHA rather than its version tag — a tag can
+  # be repointed by anyone with push access to that action's repo (see the
+  # tj-actions/changed-files supply-chain compromise, March 2025); a SHA can't be. The
+  # version is a trailing comment only, for humans and dependabot/renovate. Actions used
+  # more than once are anchored at their first use (&foo_action) and aliased (*foo_action)
+  # elsewhere, so bumping a SHA is a one-line change — GitHub's workflow schema doesn't
+  # allow a dedicated top-level block for this, so the anchors live inline.
   checks:
     name: Typecheck, Lint, Format
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: &checkout_action actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: &setup_node_action actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: '22'
           cache: npm
           cache-dependency-path: package-lock.json
-      - uses: actions/cache@v6
+      # v6, not v4: v4 targets the deprecated Node 20 runtime (forced-to-Node-24 warning).
+      - uses: &cache_action actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules
           key: node-modules-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
@@ -68,13 +69,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: *checkout_action
+      - uses: *setup_node_action
         with:
           node-version: '22'
           cache: npm
           cache-dependency-path: package-lock.json
-      - uses: actions/cache@v6
+      - uses: *cache_action
         with:
           path: node_modules
           key: node-modules-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
@@ -87,7 +88,7 @@ jobs:
 
       - name: Publish job summary
         if: always()
-        uses: ctrf-io/github-test-reporter@v1
+        uses: &test_reporter_action ctrf-io/github-test-reporter@e500b992f936420eb633c91644cf10d4d71df700 # v1.1.0
         with:
           report-path: ./ctrf/vitest.json
           github-report: true
@@ -142,7 +143,7 @@ jobs:
           --health-timeout 5s
           --health-retries 5
     steps:
-      - uses: actions/checkout@v7
+      - uses: *checkout_action
         with:
           # Full history (not just this ref) is needed so the fail-fast step below can
           # diff against origin/<base-branch> — actions/checkout only fetches that with
@@ -151,25 +152,33 @@ jobs:
 
       - name: Delete old playwright-report artifacts for this branch
         # Every completed e2e run on a branch/PR uploads its own playwright-report
-        # artifact (below), and they don't replace each other — a PR pushed to 10 times
-        # ends up with 10 of them sitting in the Actions UI until their retention-days
-        # expires. Only the most recent one is ever useful, so delete every prior
-        # playwright-report artifact for this same branch before this run's build even
-        # starts (cheap, and correct even if this run never reaches its own upload step).
-        # actions/github-script rather than `gh api` — the `gh` CLI isn't part of
-        # Playwright's image, and this avoids installing it just for one step.
-        uses: actions/github-script@v9
+        # artifact, and they don't replace each other — a PR pushed to 10 times ends up
+        # with 10 sitting in the Actions UI until retention-days expires. Only the most
+        # recent is ever useful, so delete every prior one for this branch up front.
+        # actions/github-script rather than `gh api` — the `gh` CLI isn't in Playwright's
+        # image, and this avoids installing it just for one step.
+        #
+        # Considered geekyeggo/delete-artifact (and step-security's hardened fork) instead
+        # of hand-rolling this: both are scoped to deleting artifacts uploaded earlier in
+        # the *same* workflow run (they call the artifact toolkit's listWorkflowRunArtifacts
+        # against the current run ID) — a different use case (e.g. temp artifacts passed
+        # between jobs in one run) from pruning artifacts left behind by *previous* runs on
+        # this branch, which needs the repo-wide listArtifactsForRepo call below. Neither
+        # action fits.
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             const branch = context.payload.pull_request?.head.ref
               ?? context.ref.replace('refs/heads/', '');
+            // `name` filters server-side (see the REST API docs for "List artifacts for
+            // a repository") — without it this paginates through every artifact in the
+            // whole repo, from every workflow, just to throw most of them away in JS.
             const artifacts = await github.paginate(
               github.rest.actions.listArtifactsForRepo,
-              { owner: context.repo.owner, repo: context.repo.repo },
+              { owner: context.repo.owner, repo: context.repo.repo, name: 'playwright-report' },
             );
             for (const artifact of artifacts) {
               if (
-                artifact.name === 'playwright-report' &&
                 artifact.workflow_run.head_branch === branch &&
                 artifact.workflow_run.id !== context.runId
               ) {
@@ -181,13 +190,13 @@ jobs:
               }
             }
 
-      - uses: actions/setup-node@v7
+      - uses: *setup_node_action
         with:
           node-version: '22'
           cache: npm
           cache-dependency-path: package-lock.json
 
-      - uses: actions/cache@v6
+      - uses: *cache_action
         with:
           path: node_modules
           key: node-modules-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
@@ -219,14 +228,14 @@ jobs:
 
       - name: Publish job summary
         if: always()
-        uses: ctrf-io/github-test-reporter@v1
+        uses: *test_reporter_action
         with:
           report-path: ./ctrf/e2e.json
           github-report: true
 
       - name: Upload Playwright report
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: playwright-report
           path: playwright-report/
@@ -242,13 +251,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: *checkout_action
+      - uses: *setup_node_action
         with:
           node-version: '22'
           cache: npm
           cache-dependency-path: package-lock.json
-      - uses: actions/cache@v6
+      - uses: *cache_action
         with:
           path: node_modules
           key: node-modules-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
