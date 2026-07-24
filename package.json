@@ -63,5 +63,10 @@
     "vite": "^8.1.1",
     "vite-tsconfig-paths": "^5.1.4",
     "vitest": "^4.1.10"
+  },
+  "allowScripts": {
+    "esbuild@0.18.20": true,
+    "esbuild@0.25.12": true,
+    "esbuild@0.28.1": true
   }
 }
