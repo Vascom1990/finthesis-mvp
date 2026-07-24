@@ -21,8 +21,9 @@ jobs:
   # The single consolidated TanStack Start app at the repo root (post tasks.md T30 — the
   # old two-part `backend`/`frontend` app and its separate CI jobs are gone). Typecheck,
   # lint, test and build run as separate jobs (rather than steps in one job) so each shows
-  # as its own block in GitHub's PR checks UI and a failure names itself immediately; they
-  # have no dependencies on each other, so they also run in parallel.
+  # as its own block in GitHub's PR checks UI and a failure names itself immediately.
+  # Typecheck/lint/test have no dependencies on each other and run in parallel; build
+  # `needs:` all three so the most expensive job doesn't run on a PR that's already broken.
   typecheck:
     name: Typecheck
     runs-on: ubuntu-latest
@@ -72,6 +73,10 @@ jobs:
 
   build:
     name: Build
+    # Depends on typecheck/lint/test rather than running in parallel with them: a build is
+    # the most expensive job here, so don't spend those minutes on a PR that's already
+    # broken elsewhere.
+    needs: [typecheck, lint, test]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
