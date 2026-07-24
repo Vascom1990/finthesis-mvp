@@ -1,4 +1,4 @@
-// Deterministic yahoo-finance2 fixtures for E2E_MOCK_DATA=true (see e2e/README.md).
+// Deterministic yahoo-finance2 fixtures for MOCK_PROVIDERS=true (see e2e/README.md).
 //
 // Swaps individual methods on yahooFinance.ts's `_internal.client` instead of replacing
 // the whole client, mirroring the exact seam yahooFinance.test.ts already spies on

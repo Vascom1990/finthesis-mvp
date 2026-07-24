@@ -1,4 +1,4 @@
-// Deterministic SEC EDGAR fixtures for E2E_MOCK_DATA=true (see e2e/README.md).
+// Deterministic SEC EDGAR fixtures for MOCK_PROVIDERS=true (see e2e/README.md).
 //
 // secEdgar.ts's `_internal` already isolates every network call behind `httpGetJson` /
 // `httpGetText` (the same seam secEdgar.test.ts spies on), so mocking here means the real

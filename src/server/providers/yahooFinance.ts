@@ -52,7 +52,7 @@ export interface DividendEvent {
 // plug); it isn't an error or deprecation and would otherwise print on every cold start.
 export const _internal = { client: new YahooFinance({ suppressNotices: ['yahooSurvey'] }) }
 
-if (settings.e2eMockData) {
+if (settings.mockProviders) {
   installYahooFinanceMocks(_internal.client)
 }
 

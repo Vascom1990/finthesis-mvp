@@ -341,7 +341,7 @@ async function httpGetText(url: string): Promise<string | null> {
 // outside the module the way Python's attribute patching can).
 export const _internal = { httpGetJson, httpGetText }
 
-if (settings.e2eMockData) {
+if (settings.mockProviders) {
   installSecEdgarMocks(_internal)
 }
 

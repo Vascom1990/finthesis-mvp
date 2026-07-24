@@ -31,7 +31,7 @@ export async function getNews(symbolParam: string): Promise<Response> {
 
     // In mock mode, bypass any pre-existing cached rows so the fixture data always wins
     // (see e2e/README.md's "stale cache shadows mock data" note).
-    const cached = settings.e2eMockData ? null : await readPayload(db, sym, 'news')
+    const cached = settings.mockProviders ? null : await readPayload(db, sym, 'news')
     if (cached !== null && cacheIsFresh(cached.asOf, NEWS_TTL_MS)) {
       const rehydrated = NewsResponseSchema.safeParse(cached.data)
       if (rehydrated.success) return Response.json(rehydrated.data)

@@ -16,7 +16,7 @@ const REQUIRED_ENV_VARS = [
   'INGEST_ENABLED',
   'INGEST_INTERVAL_MINUTES',
   'TRACKED_TICKERS',
-  'E2E_MOCK_DATA',
+  'MOCK_PROVIDERS',
 ] as const
 
 let savedEnv: Record<string, string | undefined>
@@ -48,7 +48,7 @@ describe('config.loadSettings — defaults (spec.md P1-CORE-4)', () => {
     expect(settings.ingestEnabled).toBe(false)
     expect(settings.ingestIntervalMinutes).toBe(60)
     expect(settings.trackedTickers).toEqual(['AAPL'])
-    expect(settings.e2eMockData).toBe(false)
+    expect(settings.mockProviders).toBe(false)
   })
 
   it('reads provider keys and CORS/tracked-ticker CSV lists when set', () => {
@@ -101,17 +101,17 @@ describe('config.loadSettings — INGEST_ENABLED boolean parsing', () => {
   })
 })
 
-describe('config.loadSettings — E2E_MOCK_DATA (mock e2e suite, e2e/README.md)', () => {
-  it('flips e2eMockData on and fabricates a finnhubApiKey when unset', () => {
-    process.env.E2E_MOCK_DATA = 'true'
+describe('config.loadSettings — MOCK_PROVIDERS (mock e2e suite, e2e/README.md)', () => {
+  it('flips mockProviders on and fabricates a finnhubApiKey when unset', () => {
+    process.env.MOCK_PROVIDERS = 'true'
     const settings = loadSettings()
 
-    expect(settings.e2eMockData).toBe(true)
+    expect(settings.mockProviders).toBe(true)
     expect(settings.finnhubApiKey).not.toBeNull()
   })
 
   it('a real FINNHUB_API_KEY still wins over the mock fallback', () => {
-    process.env.E2E_MOCK_DATA = 'true'
+    process.env.MOCK_PROVIDERS = 'true'
     process.env.FINNHUB_API_KEY = 'fh-key'
 
     expect(loadSettings().finnhubApiKey).toBe('fh-key')

@@ -1,6 +1,6 @@
 // Applies drizzle/*.sql to whatever Postgres DATABASE_URL points at. Neon itself is
 // migrated manually today (no deploy-time runner exists yet); this script exists so CI's
-// disposable Postgres service container (see .github/workflows/ci.yml's e2e-mock job) can
+// disposable Postgres service container (see .github/workflows/ci.yml's e2e job) can
 // be brought to the current schema before the app boots against it.
 import { Pool } from 'pg'
 import { drizzle } from 'drizzle-orm/node-postgres'

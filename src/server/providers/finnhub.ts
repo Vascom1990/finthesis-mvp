@@ -49,7 +49,7 @@ async function httpGetJson(url: string): Promise<unknown | null> {
 // tests can replace it (mirrors the other providers' `_internal` convention).
 export const _internal = { httpGetJson }
 
-if (settings.e2eMockData) {
+if (settings.mockProviders) {
   installFinnhubMocks(_internal)
 }
 

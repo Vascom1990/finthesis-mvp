@@ -46,9 +46,8 @@ npm run preview                    # preview the production build via Vite
 npm run lint                       # ESLint
 npm run typecheck                  # tsc --build (also runs as part of npm run build)
 npm test                           # Vitest suite (npm run test:watch to watch)
-npm run test:e2e                   # Playwright e2e: mock suite then live suite (spins up the dev server itself; needs a real DATABASE_URL)
-npm run test:e2e:mock              # e2e/mock/ only — providers mocked (E2E_MOCK_DATA=true), runs in CI
-npm run test:e2e:live              # e2e/live/ only — real providers, not run in CI
+npm run test:e2e                   # Playwright e2e (providers mocked, MOCK_PROVIDERS=true), runs in CI (spins up the dev server itself; needs a real DATABASE_URL)
+npm run test:live                  # Vitest suite against real Yahoo/SEC EDGAR/Finnhub — not run in CI, needs real credentials in .env.local
 
 # First-time setup on a fresh clone
 cp .env .env.local                 # macOS/Linux; Windows: copy .env .env.local
@@ -91,15 +90,15 @@ npm install && npm run dev
   DB mocked); Playwright (`e2e/`) for anything that needs a real browser — layout, paint,
   code-splitting, UI/data interaction. jsdom reports every element as 0×0, so a chart can
   pass a unit test while rendering nothing.
-  - Playwright itself splits in two: `e2e/mock/` (providers swapped for deterministic
-    fixtures via `E2E_MOCK_DATA=true` — `src/server/mock-data/`; no live network needed, so
-    it runs in CI on every PR) and `e2e/live/` (the real API/upstream providers; not run in
-    CI). Both assert only structure and behaviour (never a specific price or figure);
-    exact-value coverage for provider data lives in Vitest component tests instead
-    (`src/features/<feature>/*.test.tsx`, using `zocker`-generated schema-valid fixtures
-    from `src/server/schemas.ts`). Mock and live specs share one source of truth per
-    feature under `e2e/specs/*.tests.ts`, invoked by thin shims in `e2e/mock/`/`e2e/live/`.
-    See `e2e/README.md`.
+  - Playwright (`e2e/*.spec.ts`) always runs against providers swapped for deterministic
+    fixtures (`MOCK_PROVIDERS=true` — `src/server/mock-data/`); no live network needed, so
+    it runs in CI on every PR. It asserts only structure and behaviour (never a specific
+    price or figure); exact-value coverage for provider data lives in Vitest component
+    tests instead (`src/features/<feature>/*.test.tsx`, using `zocker`-generated
+    schema-valid fixtures from `src/server/schemas.ts`). Real-upstream-provider coverage
+    (does the real fetch + cheerio-parsing + schema-validation pipeline still hold up) is a
+    separate Vitest suite, `src/server/providers/*.live.test.ts` (`npm run test:live`) — not
+    run in CI, needs real credentials. See `e2e/README.md`.
 - Frontend is organised **by feature**: `src/features/<feature>/` holds that panel's
   component, its `use<Feature>` hook, its `api.ts` (that endpoint **and** its response
   types) and their tests. Shared pieces live in `src/components/` (presentational),

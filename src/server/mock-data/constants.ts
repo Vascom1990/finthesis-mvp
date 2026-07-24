@@ -1,4 +1,4 @@
-// Shared identifiers for the E2E mock-data fixtures (E2E_MOCK_DATA=true — see
+// Shared identifiers for the E2E mock-data fixtures (MOCK_PROVIDERS=true — see
 // e2e/README.md). Every provider's mock module keys off these so a symbol resolves to
 // the same fake company across price/history/overview/statements/filings/news.
 //

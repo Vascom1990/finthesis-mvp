@@ -23,7 +23,7 @@ jobs:
   # each gated on the previous one passing (so time/minutes aren't spent on a PR that's
   # already broken), parallel within a stage:
   #
-  #   typecheck + lint  ->  test + e2e-mock  ->  build
+  #   typecheck + lint  ->  test + e2e  ->  build
   #
   # Cheapest/fastest checks first; build (the most expensive job) runs last, once
   # everything else has already passed.
@@ -59,9 +59,9 @@ jobs:
     name: Test
     # Vitest here covers unit + integration (routes, providers, store) with providers/DB
     # mocked or run against the hermetic pglite harness — no live DB or network needed.
-    # Playwright's e2e/live/ suite is intentionally NOT run in this pipeline: it needs live
-    # upstream (Yahoo/SEC EDGAR/Finnhub) access CI doesn't have. e2e/mock/ (E2E_MOCK_DATA=true
-    # — see e2e/README.md) runs as its own job below instead, against a disposable Postgres.
+    # `npm run test:live` (real Yahoo/SEC EDGAR/Finnhub, src/server/providers/*.live.test.ts)
+    # is intentionally NOT run in this pipeline: it needs live upstream access and real
+    # credentials CI doesn't have. It's a local/manual-only check — see e2e/README.md.
     needs: [typecheck, lint]
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -86,16 +86,16 @@ jobs:
           report-path: ./ctrf/vitest.json
           github-report: true
 
-  e2e-mock:
-    name: E2E (mock data)
-    # e2e/mock/ drives a real Chromium browser against the app with every provider
-    # (Yahoo/SEC EDGAR/Finnhub) swapped for deterministic fixtures (E2E_MOCK_DATA=true —
+  e2e:
+    name: E2E
+    # e2e/ drives a real Chromium browser against the app with every provider
+    # (Yahoo/SEC EDGAR/Finnhub) swapped for deterministic fixtures (MOCK_PROVIDERS=true —
     # see e2e/README.md and src/server/mock-data/). It still needs a real Postgres for the
     # cache-store layer (src/server/store.ts), hence the service container below — just no
     # live network access.
     #
-    # No inline `env:` block here. E2E_MOCK_DATA is set by playwright.config.ts itself
-    # (same as a local `npm run test:e2e:mock` run). DATABASE_URL isn't in the committed
+    # No inline `env:` block here. MOCK_PROVIDERS is set by playwright.config.ts itself
+    # (same as a local `npm run test:e2e` run). DATABASE_URL isn't in the committed
     # .env (placeholders only) — CI has no developer .env.local, so it writes its own
     # below, matching this service container's credentials. See e2e/README.md.
     needs: [typecheck, lint]
@@ -136,29 +136,29 @@ jobs:
       - name: Apply migrations
         run: npm run db:migrate
 
-      - name: Run mock e2e suite
-        run: npm run test:e2e:mock
+      - name: Run e2e suite
+        run: npm run test:e2e
 
       - name: Publish job summary
         if: always()
         uses: ctrf-io/github-test-reporter@v1
         with:
-          report-path: ./ctrf/mock.json
+          report-path: ./ctrf/e2e.json
           github-report: true
 
       - name: Upload Playwright report
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-report-mock
-          path: playwright-report/mock/
+          name: playwright-report
+          path: playwright-report/
           retention-days: 7
 
   build:
     name: Build
-    # Last stage: runs once test + e2e-mock have both passed, so the most expensive job
+    # Last stage: runs once test + e2e have both passed, so the most expensive job
     # here isn't spent on a PR that's already broken.
-    needs: [test, e2e-mock]
+    needs: [test, e2e]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

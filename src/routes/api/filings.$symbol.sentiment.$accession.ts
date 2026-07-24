@@ -34,7 +34,7 @@ async function resolveFiling(
 ): Promise<ResolvedFiling | null> {
   // In mock mode, bypass any pre-existing cached filings list so the fixture set always
   // wins (see e2e/README.md's "stale cache shadows mock data" note).
-  const cached = settings.e2eMockData ? null : await readPayload(storeDb, sym, 'filings')
+  const cached = settings.mockProviders ? null : await readPayload(storeDb, sym, 'filings')
   if (cached !== null) {
     const data = cached.data as { filings?: unknown }
     const filings = Array.isArray(data.filings) ? data.filings : []
@@ -88,7 +88,7 @@ export async function getFilingSentiment(symbolParam: string, accession: string)
     const payloadType = `sentiment:${accession}`
     // In mock mode, bypass any pre-existing cached score so the fixture's deterministic
     // score always wins (see e2e/README.md's "stale cache shadows mock data" note).
-    const cached = settings.e2eMockData ? null : await readPayload(db, sym, payloadType)
+    const cached = settings.mockProviders ? null : await readPayload(db, sym, payloadType)
     if (cached !== null) {
       const rehydrated = SentimentResponseSchema.safeParse(cached.data)
       if (rehydrated.success) return Response.json(rehydrated.data)

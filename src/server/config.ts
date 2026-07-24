@@ -60,8 +60,8 @@ export interface Settings {
 
   // When true, every provider serves deterministic fixtures (src/server/mock-data/)
   // instead of calling Yahoo/SEC/Finnhub — see e2e/README.md. Lets the Playwright suite
-  // in e2e/mock/ run in CI without live network access or provider rate limits.
-  e2eMockData: boolean
+  // in e2e/ run in CI without live network access or provider rate limits.
+  mockProviders: boolean
 }
 
 const envSchema = z.object({
@@ -81,14 +81,14 @@ export function loadSettings(): Settings {
     )
   }
 
-  const e2eMockData = envBool('E2E_MOCK_DATA', false)
+  const mockProviders = envBool('MOCK_PROVIDERS', false)
 
   return {
     databaseUrl: parsed.data.DATABASE_URL,
     corsOrigins: splitCsv(process.env.CORS_ORIGINS ?? 'http://localhost:5173'),
     // In mock mode, fetchCompanyNews only needs a truthy key to proceed to the (mocked)
     // network call — no real Finnhub account is involved.
-    finnhubApiKey: process.env.FINNHUB_API_KEY || (e2eMockData ? 'e2e-mock-key' : null),
+    finnhubApiKey: process.env.FINNHUB_API_KEY || (mockProviders ? 'mock-providers-key' : null),
     twelvedataApiKey: process.env.TWELVEDATA_API_KEY || null,
     marketauxApiKey: process.env.MARKETAUX_API_KEY || null,
     coingeckoApiKey: process.env.COINGECKO_API_KEY || null,
@@ -96,7 +96,7 @@ export function loadSettings(): Settings {
     ingestEnabled: envBool('INGEST_ENABLED', false),
     ingestIntervalMinutes: envInt('INGEST_INTERVAL_MINUTES', 60, 1),
     trackedTickers: splitCsv(process.env.TRACKED_TICKERS ?? 'AAPL'),
-    e2eMockData,
+    mockProviders,
   }
 }
 

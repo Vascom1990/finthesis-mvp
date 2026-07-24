@@ -1,4 +1,4 @@
-// Deterministic Finnhub fixtures for E2E_MOCK_DATA=true (see e2e/README.md).
+// Deterministic Finnhub fixtures for MOCK_PROVIDERS=true (see e2e/README.md).
 //
 // finnhub.ts's `_internal.httpGetJson` is the single network choke point (mirrors
 // yahooFinance.ts / secEdgar.ts); mocking there means the real normalize()/toArticle()
