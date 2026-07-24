@@ -40,13 +40,15 @@ describe('Overview', () => {
 
 describe('Overview data formatting (schema-derived)', () => {
   it('renders the exact name and price from a schema-valid overview payload', () => {
-    // zocker fills every other field with schema-valid noise; only name/price are pinned,
-    // since those are what this test cares about. A schema field-name change that broke
-    // this component would surface as a type error here, not just a hand-typed drift.
-    const overview = zocker(OverviewResponseSchema)
-      .supply(OverviewResponseSchema.shape.name, 'Apple Inc.')
-      .supply(OverviewResponseSchema.shape.price, 189.5)
-      .generate()
+    // zocker fills every other field with schema-valid noise; only name/price are
+    // overridden, since those are what this test cares about. A schema field-name change
+    // that broke this component would surface as a type error here, not just a hand-typed
+    // drift.
+    const overview = {
+      ...zocker(OverviewResponseSchema).generate(),
+      name: 'Apple Inc.',
+      price: 189.5,
+    }
 
     render(<Overview overview={overview} loading={false} error={null} />)
 

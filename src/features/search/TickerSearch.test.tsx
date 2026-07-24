@@ -134,10 +134,11 @@ describe('TickerSearch', () => {
 
 describe('TickerSearch data formatting (schema-derived)', () => {
   it('renders a suggestion from a schema-valid symbol-suggestion payload', async () => {
-    const suggestion = zocker(SymbolSuggestionSchema)
-      .supply(SymbolSuggestionSchema.shape.symbol, 'MSFT')
-      .supply(SymbolSuggestionSchema.shape.name, 'Microsoft Corporation')
-      .generate()
+    const suggestion = {
+      ...zocker(SymbolSuggestionSchema).generate(),
+      symbol: 'MSFT',
+      name: 'Microsoft Corporation',
+    }
     mockSearchSymbols.mockResolvedValue([suggestion])
 
     renderSearch()

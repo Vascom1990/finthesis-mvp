@@ -202,12 +202,13 @@ describe('Filings data formatting (schema-derived)', () => {
   })
 
   it('renders the sentiment badge and title attribute from a schema-valid sentiment response', () => {
-    const sentimentData = zocker(SentimentResponseSchema)
-      .supply(SentimentResponseSchema.shape.score, 0.43)
-      .supply(SentimentResponseSchema.shape.positive, 5)
-      .supply(SentimentResponseSchema.shape.negative, 2)
-      .supply(SentimentResponseSchema.shape.uncertainty, 2)
-      .generate()
+    const sentimentData = {
+      ...zocker(SentimentResponseSchema).generate(),
+      score: 0.43,
+      positive: 5,
+      negative: 2,
+      uncertainty: 2,
+    }
     const sentiments: SentimentMap = {
       [sample.filings[0].accession]: { status: 'done', data: sentimentData },
     }

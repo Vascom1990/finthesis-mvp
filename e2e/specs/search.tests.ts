@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { MOCK_NOT_FOUND_SYMBOL } from '../../src/server/mock-data/constants';
 import { escapeRegExp, loadTicker, tickerInput, waitForPanelsLoaded } from '../helpers';
 
 // Shared by e2e/mock/search.spec.ts and e2e/live/search.spec.ts — see e2e/README.md's
@@ -8,7 +9,16 @@ import { escapeRegExp, loadTicker, tickerInput, waitForPanelsLoaded } from '../h
 // Exact-value coverage (a specific suggestion's symbol/name, a specific reloaded price)
 // lives in src/features/search/TickerSearch.test.tsx and
 // src/features/overview/Overview.test.tsx instead — see e2e/README.md.
-export function searchTests({ notFoundSymbol }: { notFoundSymbol: string }) {
+//
+// `mock` is passed explicitly by each shim, same as filings.tests.ts — see the comment
+// there for why (worker-process env unreliability), and to keep both shared spec files'
+// suite-conditional parameter the same shape.
+export function searchTests({ mock }: { mock: boolean }) {
+  // The mock fixture's constant is absent from every mock provider on purpose (see
+  // e2e/README.md), so it can't drift out of sync here. Live providers can't guarantee a
+  // symbol is absent the same way, so a defensively-invalid one is used instead.
+  const notFoundSymbol = mock ? MOCK_NOT_FOUND_SYMBOL : 'ZZZZINVALID';
+
   test.beforeEach(async ({ page }) => {
     await page.goto('/');
     await waitForPanelsLoaded(page);
