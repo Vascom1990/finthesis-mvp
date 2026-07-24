@@ -8,7 +8,9 @@ on:
   push:
     branches: [develop, prod]
 
-# CI only reads the repository; least privilege for the GITHUB_TOKEN.
+# CI only reads the repository; least privilege for the GITHUB_TOKEN. The `e2e` job
+# overrides this with one extra scope (`actions: write`) it needs to prune old
+# playwright-report artifacts — see that job.
 permissions:
   contents: read
 
@@ -19,16 +21,22 @@ concurrency:
 
 jobs:
   # The single consolidated TanStack Start app at the repo root (post tasks.md T30 — the
-  # old two-part `backend`/`frontend` app and its separate CI jobs are gone). Three stages,
+  # old two-part `backend`/`frontend` app and its separate CI jobs are gone). Two stages,
   # each gated on the previous one passing (so time/minutes aren't spent on a PR that's
   # already broken), parallel within a stage:
   #
-  #   typecheck + lint  ->  test + e2e  ->  build
+  #   checks (typecheck + lint + format)  ->  test + e2e  ->  build
   #
   # Cheapest/fastest checks first; build (the most expensive job) runs last, once
-  # everything else has already passed.
-  typecheck:
-    name: Typecheck
+  # everything else has already passed. typecheck/lint/format used to be separate jobs —
+  # merged since oxlint/oxfmt made lint+format sub-second, no longer worth a second
+  # checkout + npm ci just for parallelism within the stage.
+  #
+  # Every job restores/saves the same `node_modules` cache (keyed on package-lock.json's
+  # hash) on top of setup-node's npm-download cache, so `npm ci` only re-links packages
+  # instead of re-downloading + re-extracting them on a cache hit.
+  checks:
+    name: Typecheck, Lint, Format
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -38,22 +46,14 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: package-lock.json
+      - uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - run: npm ci
       - run: npm run typecheck
-
-  lint:
-    name: Lint
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: package-lock.json
-      - run: npm ci
       - run: npm run lint
+      - run: npm run format:check
 
   test:
     name: Test
@@ -62,7 +62,7 @@ jobs:
     # `npm run test:live` (real Yahoo/SEC EDGAR/Finnhub, src/server/providers/*.live.test.ts)
     # is intentionally NOT run in this pipeline: it needs live upstream access and real
     # credentials CI doesn't have. It's a local/manual-only check — see e2e/README.md.
-    needs: [typecheck, lint]
+    needs: [checks]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -72,6 +72,10 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: package-lock.json
+      - uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - run: npm ci
       - run: npm test
 
@@ -98,9 +102,15 @@ jobs:
     # (same as a local `npm run test:e2e` run). DATABASE_URL isn't in the committed
     # .env (placeholders only) — CI has no developer .env.local, so it writes its own
     # below, matching this service container's credentials. See e2e/README.md.
-    needs: [typecheck, lint]
+    needs: [checks]
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # Overrides the workflow-level `contents: read` (see top of file) with the one extra
+    # scope this job needs: `actions: write` lets the "Delete old playwright-report
+    # artifacts" step below call the artifact-deletion API. No other job gets this.
+    permissions:
+      contents: read
+      actions: write
     services:
       postgres:
         image: postgres:17
@@ -118,19 +128,50 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Delete old playwright-report artifacts for this branch
+        # Every completed e2e run on a branch/PR uploads its own playwright-report
+        # artifact (below), and they don't replace each other — a PR pushed to 10 times
+        # ends up with 10 of them sitting in the Actions UI until their retention-days
+        # expires. Only the most recent one is ever useful, so delete every prior
+        # playwright-report artifact for this same branch before this run's build even
+        # starts (cheap, and correct even if this run never reaches its own upload step).
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${{ github.repository }}/actions/artifacts" --paginate \
+            --jq '.artifacts[] | select(.name == "playwright-report" and .workflow_run.head_branch == "${{ github.head_ref || github.ref_name }}" and .workflow_run.id != ${{ github.run_id }}) | .id' \
+            | xargs -r -n1 -I{} gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/{}"
+
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: npm
           cache-dependency-path: package-lock.json
 
+      - uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
       - name: Install dependencies
         run: npm ci
+
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
 
       - name: Set up CI environment
         run: echo "DATABASE_URL=postgresql://finthesis:finthesis@localhost:5432/finthesis" > .env.local
 
       - name: Install Playwright's Chromium
+        # Playwright's installer skips downloading a browser it finds already present
+        # at the expected revision under ~/.cache/ms-playwright, so caching that path
+        # is enough on its own — no extra flag needed. `--with-deps` still has to run
+        # every time regardless of the cache: the OS-level shared libraries it installs
+        # live outside that cached path and aren't preserved across runner VMs.
         run: npx playwright install --with-deps chromium
 
       - name: Apply migrations
@@ -157,7 +198,9 @@ jobs:
   build:
     name: Build
     # Last stage: runs once test + e2e have both passed, so the most expensive job
-    # here isn't spent on a PR that's already broken.
+    # here isn't spent on a PR that's already broken. src/routeTree.gen.ts is committed
+    # (see .gitignore), so unlike `checks`'s `npm run typecheck`, this is the only job
+    # in the pipeline that runs a `vite build` at all — nothing to deduplicate anymore.
     needs: [test, e2e]
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -168,5 +211,9 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: package-lock.json
+      - uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - run: npm ci
       - run: npm run build
