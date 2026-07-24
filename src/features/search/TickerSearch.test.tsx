@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, act } from '@testing-library/react'
+import { zocker } from 'zocker'
+import { SymbolSuggestionSchema } from '@/server/schemas'
 import TickerSearch from './TickerSearch'
 import { searchSymbols } from './api'
 import type { SymbolSuggestion } from './api'
@@ -127,5 +129,22 @@ describe('TickerSearch', () => {
 
     expect(screen.getByRole('combobox')).toBeDisabled()
     expect(screen.getByRole('button', { name: /loading/i })).toBeDisabled()
+  })
+})
+
+describe('TickerSearch data formatting (schema-derived)', () => {
+  it('renders a suggestion from a schema-valid symbol-suggestion payload', async () => {
+    const suggestion = zocker(SymbolSuggestionSchema)
+      .supply(SymbolSuggestionSchema.shape.symbol, 'MSFT')
+      .supply(SymbolSuggestionSchema.shape.name, 'Microsoft Corporation')
+      .generate()
+    mockSearchSymbols.mockResolvedValue([suggestion])
+
+    renderSearch()
+    await openSuggestions('micro')
+
+    expect(screen.getAllByRole('option')).toHaveLength(1)
+    expect(screen.getByText('MSFT')).toBeInTheDocument()
+    expect(screen.getByText('Microsoft Corporation')).toBeInTheDocument()
   })
 })

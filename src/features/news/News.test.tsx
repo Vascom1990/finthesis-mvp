@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { render, screen } from '@testing-library/react'
+import { zocker } from 'zocker'
+import { NewsResponseSchema } from '@/server/schemas'
 import News from './News'
 
 // Both dates are far in the past relative to any real test clock, so formatRelativeTime
@@ -57,5 +59,27 @@ describe('News', () => {
     const links = screen.getAllByRole('link', { name: /apple/i })
     expect(links[0]).toHaveTextContent('Apple unveils thing')
     expect(links[1]).toHaveTextContent('Apple hires someone')
+  })
+})
+
+describe('News data formatting (schema-derived)', () => {
+  it('renders a pinned headline from a schema-valid news payload', () => {
+    const news = {
+      ...zocker(NewsResponseSchema).generate(),
+      news: [
+        {
+          headline: 'AAPL beats quarterly earnings estimates',
+          source: 'Finnhub',
+          url: 'https://news/c',
+          datetime: '2024-08-02T12:00:00Z',
+        },
+      ],
+    }
+
+    render(<News news={news} loading={false} error={null} />)
+
+    expect(
+      screen.getByRole('link', { name: /AAPL beats quarterly earnings estimates/ }),
+    ).toBeInTheDocument()
   })
 })

@@ -1,5 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
+import { zocker } from 'zocker'
+import { DividendsResponseSchema } from '@/server/schemas'
 import Dividends from './Dividends'
 
 // The bar chart is lazy-loaded Recharts, which needs a real layout engine to paint (elements
@@ -65,5 +67,18 @@ describe('Dividends', () => {
     render(<Dividends dividends={{ symbol: 'GOOG', dividends: [] }} loading={false} error={null} />)
     expect(screen.getByText(/no dividend history/i)).toBeInTheDocument()
     expect(screen.queryByRole('img', { name: /recent dividend amounts/i })).not.toBeInTheDocument()
+  })
+})
+
+describe('Dividends data formatting (schema-derived)', () => {
+  it('formats a pinned dividend amount from a schema-valid payload', () => {
+    const dividends = {
+      ...zocker(DividendsResponseSchema).generate(),
+      dividends: [{ ex_date: '2023-05-12', amount: 0.24 }],
+    }
+
+    render(<Dividends dividends={dividends} loading={false} error={null} />)
+
+    expect(screen.getByText('0.24')).toBeInTheDocument()
   })
 })

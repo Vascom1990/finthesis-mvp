@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { render, screen, fireEvent, within } from '@testing-library/react'
+import { zocker } from 'zocker'
+import { StatementsResponseSchema } from '@/server/schemas'
 import Statements from './Statements'
 
 const sample = {
@@ -87,5 +89,41 @@ describe('Statements', () => {
     const epsRow = screen.getByText('EPS (Diluted)').closest('tr')
     expect(epsRow).not.toBeNull()
     expect(within(epsRow!).getByText('—')).toBeInTheDocument()
+  })
+})
+
+describe('Statements data formatting (schema-derived)', () => {
+  it('renders exact period columns and a pinned line item from a schema-valid payload', () => {
+    // `annual` and `quarterly` share the same StatementSectionSchema instance in
+    // schemas.ts, so zocker's reference-based .supply() can't tell them apart — it
+    // matches every occurrence of that schema, not just the one at this path. Generate a
+    // full object instead and override the two sections directly.
+    const revenueLineItem = {
+      label: 'Revenue',
+      concept: 'Revenues',
+      unit: 'USD',
+      values: { '2023-12-31': 383285000000, '2022-12-31': 365817000000 },
+    }
+    const base = zocker(StatementsResponseSchema).generate()
+    const statements = {
+      ...base,
+      income: {
+        ...base.income,
+        annual: { periods: ['2023-12-31', '2022-12-31'], line_items: [revenueLineItem] },
+        quarterly: {
+          periods: ['2024-03-31'],
+          line_items: [{ ...revenueLineItem, values: { '2024-03-31': 90753000000 } }],
+        },
+      },
+    }
+
+    render(<Statements statements={statements} loading={false} error={null} />)
+
+    expect(screen.getByText('2023-12-31')).toBeInTheDocument()
+    expect(screen.getByText('2022-12-31')).toBeInTheDocument()
+    expect(screen.getByText('383.29B')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /quarterly/i }))
+    expect(screen.getByText('2024-03-31')).toBeInTheDocument()
   })
 })

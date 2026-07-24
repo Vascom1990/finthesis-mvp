@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { render, screen } from '@testing-library/react'
+import { zocker } from 'zocker'
+import { OverviewResponseSchema } from '@/server/schemas'
 import Overview from './Overview'
 
 const sample = {
@@ -33,5 +35,22 @@ describe('Overview', () => {
     expect(screen.getByText(/AAPL · NasdaqGS · Technology/)).toBeInTheDocument()
     expect(screen.getByText(/\+2\.00 \(\+1\.35%\)/)).toBeInTheDocument()
     expect(screen.getByText(/147\.00 – 151\.00/)).toBeInTheDocument()
+  })
+})
+
+describe('Overview data formatting (schema-derived)', () => {
+  it('renders the exact name and price from a schema-valid overview payload', () => {
+    // zocker fills every other field with schema-valid noise; only name/price are pinned,
+    // since those are what this test cares about. A schema field-name change that broke
+    // this component would surface as a type error here, not just a hand-typed drift.
+    const overview = zocker(OverviewResponseSchema)
+      .supply(OverviewResponseSchema.shape.name, 'Apple Inc.')
+      .supply(OverviewResponseSchema.shape.price, 189.5)
+      .generate()
+
+    render(<Overview overview={overview} loading={false} error={null} />)
+
+    expect(screen.getByRole('heading', { name: 'Apple Inc.' })).toBeInTheDocument()
+    expect(screen.getByText('189.50')).toBeInTheDocument()
   })
 })

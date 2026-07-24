@@ -94,9 +94,12 @@ npm install && npm run dev
   - Playwright itself splits in two: `e2e/mock/` (providers swapped for deterministic
     fixtures via `E2E_MOCK_DATA=true` — `src/server/mock-data/`; no live network needed, so
     it runs in CI on every PR) and `e2e/live/` (the real API/upstream providers; not run in
-    CI). `e2e/mock/` can assert exact values since its data is fixed; `e2e/live/` must
-    assert only on structure and behaviour (never a specific price or figure), since real
-    data moves. See `e2e/README.md`.
+    CI). Both assert only structure and behaviour (never a specific price or figure);
+    exact-value coverage for provider data lives in Vitest component tests instead
+    (`src/features/<feature>/*.test.tsx`, using `zocker`-generated schema-valid fixtures
+    from `src/server/schemas.ts`). Mock and live specs share one source of truth per
+    feature under `e2e/specs/*.tests.ts`, invoked by thin shims in `e2e/mock/`/`e2e/live/`.
+    See `e2e/README.md`.
 - Frontend is organised **by feature**: `src/features/<feature>/` holds that panel's
   component, its `use<Feature>` hook, its `api.ts` (that endpoint **and** its response
   types) and their tests. Shared pieces live in `src/components/` (presentational),

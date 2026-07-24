@@ -9,8 +9,9 @@ components mount with the right props; they cannot prove the app *works* in a br
 
 The gap is not theoretical. Setting the price chart's container to `h-0` — so it renders
 nothing a user could see — leaves all unit tests green, and fails
-`e2e/live/smoke.spec.ts › both lazy-loaded charts paint a non-empty SVG`. Recharts measures
-its container to decide what to draw, and jsdom reports every element as 0×0.
+`dashboard.tests.ts › charts › both lazy-loaded charts paint a non-empty SVG` (shared by
+both suites — see "Shared spec files" below). Recharts measures its container to decide
+what to draw, and jsdom reports every element as 0×0.
 
 So the split is:
 
@@ -23,16 +24,41 @@ Playwright itself is split again, by what's behind the API:
 
 - **`e2e/mock/`** — every provider (Yahoo/SEC EDGAR/Finnhub) is swapped for deterministic
   fixtures (`E2E_MOCK_DATA=true`, set by `playwright.config.ts`, see below). No live network
-  access, no provider rate limits, so it's the suite that runs in CI on every PR. Because
-  the data is fixed, assertions here can pin **exact values** (a specific price, a specific
-  sentiment score, an exact set of statement periods) — the whole point of mocking. It
-  mirrors nearly all of `e2e/live/`'s interaction coverage too (chart mode/range switching,
-  search keyboard navigation, resilience/fault-injection), just against fixed data instead
-  of real.
+  access, no provider rate limits, so it's the suite that runs in CI on every PR.
 - **`e2e/live/`** — hits the real API and real upstream providers. Not run in CI (no live
-  network there); run it locally against a real `DATABASE_URL`. See "Real backend, not
-  fixtures" below for the handful of things only real data can prove, which is why it
-  exists alongside the mock suite rather than being replaced by it.
+  network there); run it locally against a real `DATABASE_URL`.
+
+Both suites assert only **structure and behaviour** — a row exists, columns changed shape,
+an SVG painted with real geometry — never a specific price, sentiment score, or exact set
+of statement periods. Exact-value regression coverage for provider data lives in Vitest
+component tests instead (`src/features/<feature>/*.test.tsx`), using
+[`zocker`](https://zocker.sigrist.dev/) to generate schema-valid objects from
+`src/server/schemas.ts` and `.supply()` to pin only the field(s) each test cares about —
+see "Shared spec files" below for why, and "Real backend, not fixtures" for the handful of
+things only real data can prove that live still exists to cover.
+
+## Shared spec files (`e2e/specs/`)
+
+Once neither suite pins exact values, their test bodies are identical except for which
+data source answers the API — so each feature's tests are written once, in
+`e2e/specs/<feature>.tests.ts`, exporting a function (e.g. `dashboardTests()`) that calls
+`test.describe`/`test` when invoked. `e2e/mock/<feature>.spec.ts` and
+`e2e/live/<feature>.spec.ts` are two-line shims that import and call that function — real
+spec files Playwright collects normally, so `playwright.config.ts`'s `testDir`, `SUITE`
+detection, and `webServer` wiring (below) are untouched.
+
+The shared files are named `*.tests.ts`, not `*.spec.ts`, on purpose: Playwright's default
+`testMatch` never collects them directly, so there's no risk of a bare `npx playwright
+test` or `test:e2e:ui` (no `e2e/mock`/`e2e/live` path arg) picking them up a third time
+with an undetermined `E2E_MOCK_DATA`.
+
+Where a test can't be generalized across both data sources (only one case today — filings'
+"Score all"), the shared function takes an explicit parameter from each shim (e.g.
+`filingsTests({ mock: true })`) rather than reading `process.env.E2E_MOCK_DATA` inside the
+test body — that variable is set by `playwright.config.ts`'s top-level code, which reruns
+in every worker process, and a worker's own `process.argv` doesn't reliably contain the
+`e2e/mock` substring the way the orchestrator process's argv (which starts `webServer`)
+does.
 
 ## Running them
 
@@ -126,11 +152,11 @@ layer before a request reaches either backend, so the same fault-injection logic
 unchanged in both suites — only the "every other panel still rendered" assertions read
 data, and mock's fixed AAPL fixture renders the same headings/tables as live AAPL does.
 
-One live-only test has no mock equivalent: `filings.spec.ts`'s "Score all offers the
+One test in the shared `filings.tests.ts` has no mock equivalent: "Score all offers the
 filings that are still unscored" needs more unscored filings than
 `useFilingSentiments.ts`'s `AUTO_COUNT` (5) auto-scores. The mock fixture deliberately
-stays at 2 filings (both auto-scored) so its other tests can pin an exact row count and
-badge — enlarging it to exercise this one scenario would come at that cost.
+stays at 2 filings (both auto-scored), so `e2e/mock/filings.spec.ts` passes `mock: true`
+and the test skips itself via `test.skip(mock, ...)` when run there.
 
 ## Gotchas worth knowing
 
@@ -143,7 +169,7 @@ badge — enlarging it to exercise this one scenario would come at that cost.
   `statementsTable()` from `helpers.ts` rather than an unscoped `getByRole('table')`.
 - **Filing sentiment keeps loading after the panels settle** — `waitForPanelsLoaded()`
   only waits for the panels' own requests, and scoring fires one SEC request per filing
-  after that. `e2e/live/filings.spec.ts` waits for a cell to leave `…` (with a longer
-  timeout) and accepts a badge *or* `n/a`, since whether a *live* filing's text can be
-  scored depends on SEC; `e2e/mock/filings.spec.ts` pins the exact badge instead, since its
-  filing text is fixed.
+  after that. The shared `filings.tests.ts` waits for a cell to leave `…` (with a longer
+  timeout) and accepts a badge *or* `n/a`/`—`, since whether a filing's text can be scored
+  depends on SEC (or, in mock mode, resolves deterministically but is asserted the same
+  general way — see "Two suites" above for why exact values moved to Vitest).

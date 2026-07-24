@@ -1,5 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent, within } from '@testing-library/react'
+import { zocker } from 'zocker'
+import { FilingsResponseSchema, SentimentResponseSchema } from '@/server/schemas'
 import Filings from './Filings'
 import type { SentimentMap } from './useFilingSentiments'
 import type { FilingSentiment } from './api'
@@ -178,5 +180,42 @@ describe('Filings', () => {
   it('explains the sentiment score and its range', () => {
     render(<Filings filings={sample} loading={false} error={null} />)
     expect(screen.getByText(/loughran–mcdonald score from −1 .* to \+1/i)).toBeInTheDocument()
+  })
+})
+
+describe('Filings data formatting (schema-derived)', () => {
+  it('renders 10-K and 10-Q rows from a schema-valid filings payload', () => {
+    const base = zocker(FilingsResponseSchema).generate()
+    const filings = {
+      ...base,
+      filings: [
+        { ...(base.filings[0] ?? sample.filings[0]), form: '10-K' },
+        { ...(base.filings[1] ?? sample.filings[1]), form: '10-Q' },
+      ],
+    }
+
+    render(<Filings filings={filings} loading={false} error={null} />)
+
+    const rows = screen.getAllByRole('row').slice(1)
+    expect(within(rows[0]).getByText('10-K')).toBeInTheDocument()
+    expect(within(rows[1]).getByText('10-Q')).toBeInTheDocument()
+  })
+
+  it('renders the sentiment badge and title attribute from a schema-valid sentiment response', () => {
+    const sentimentData = zocker(SentimentResponseSchema)
+      .supply(SentimentResponseSchema.shape.score, 0.43)
+      .supply(SentimentResponseSchema.shape.positive, 5)
+      .supply(SentimentResponseSchema.shape.negative, 2)
+      .supply(SentimentResponseSchema.shape.uncertainty, 2)
+      .generate()
+    const sentiments: SentimentMap = {
+      [sample.filings[0].accession]: { status: 'done', data: sentimentData },
+    }
+
+    render(<Filings filings={sample} loading={false} error={null} sentiments={sentiments} />)
+
+    const badge = screen.getByText('Positive 0.43')
+    expect(badge).toBeInTheDocument()
+    expect(badge.getAttribute('title')).toMatch(/positive: 5, negative: 2, uncertainty: 2/)
   })
 })
