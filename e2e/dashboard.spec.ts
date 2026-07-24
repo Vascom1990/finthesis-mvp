@@ -159,7 +159,12 @@ test.describe('charts', () => {
     await waitForPanelsLoaded(page)
 
     // In dev, Vite serves recharts as its own module request rather than a built chunk.
-    expect(chunks.some((url) => /recharts|PriceChart|DividendsChart/i.test(url))).toBe(true)
+    // waitForPanelsLoaded only tracks the panels' own data fetches, not the lazy chart
+    // chunk's request — that can still be in flight a moment after panels report loaded,
+    // so poll rather than checking the array synchronously.
+    await expect
+      .poll(() => chunks.some((url) => /recharts|PriceChart|DividendsChart/i.test(url)))
+      .toBe(true)
   })
 })
 
