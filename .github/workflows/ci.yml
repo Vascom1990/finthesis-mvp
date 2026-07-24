@@ -153,6 +153,17 @@ jobs:
           # fetch-depth: 0.
           fetch-depth: 0
 
+      - name: Mark the workspace as a safe git directory
+        # This job runs entirely inside a container (see `container:` above), and
+        # $GITHUB_WORKSPACE is bind-mounted from the host runner rather than owned by
+        # whatever user the container's git process runs as — git's ownership check
+        # (CVE-2022-24765) then refuses every git command with "detected dubious
+        # ownership". actions/checkout's own `set-safe-directory: true` (the default) is
+        # meant to cover this but isn't reliable for job-level container: jobs across
+        # runner/checkout versions, so set it explicitly. Needed before the fail-fast
+        # step below, which shells out to git via --only-changed.
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
       - name: Delete old playwright-report artifacts for this branch
         # Every completed e2e run on a branch/PR uploads its own playwright-report
         # artifact, and they don't replace each other — a PR pushed to 10 times ends up
