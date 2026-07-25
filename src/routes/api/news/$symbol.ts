@@ -5,8 +5,7 @@ import { fetchCompanyNews } from '@/server/providers/finnhub'
 import { withApiErrors } from '@/server/http-errors'
 import { NewsResponseSchema } from '@/server/schemas'
 import { db } from '@/server/db'
-import { writePayload } from '@/server/store'
-import { cacheIsFresh, readCachedUnlessMock, rehydrate } from '@/server/edgarCache'
+import { cachedFetch } from '@/server/cacheAside'
 
 // Company news is time-sensitive but Finnhub's free tier is rate-limited, so each
 // symbol's feed is cached briefly rather than hitting the provider every request.
@@ -28,31 +27,26 @@ export async function getNews(symbolParam: string): Promise<Response> {
   return withApiErrors(async () => {
     const sym = normalizeTicker(symbolParam)
 
-    const cached = await readCachedUnlessMock(db, sym, 'news')
-    if (cached !== null && cacheIsFresh(cached.asOf, NEWS_TTL_MS)) {
-      const rehydrated = rehydrate(NewsResponseSchema, cached.data)
-      if (rehydrated !== null) return Response.json(rehydrated)
-    }
-
-    const articles = await fetchCompanyNews(sym)
-    if (articles === null) {
-      if (cached !== null) {
-        const rehydrated = rehydrate(NewsResponseSchema, cached.data)
-        if (rehydrated !== null) return Response.json(rehydrated)
-      }
-      return Response.json(NewsResponseSchema.parse({ symbol: sym, news: [] }))
-    }
-
-    const body = NewsResponseSchema.parse({
+    const body = await cachedFetch({
+      db,
       symbol: sym,
-      news: articles.slice(0, NEWS_LIMIT).map((a) => ({
-        headline: a.headline,
-        source: a.source,
-        url: a.url,
-        datetime: a.published,
-      })),
+      payloadType: 'news',
+      ttlMs: NEWS_TTL_MS,
+      noDataDetail: '', // unreachable: onMiss below runs instead of the 404 path
+      source: 'finnhub',
+      schema: NewsResponseSchema,
+      fetch: () => fetchCompanyNews(sym),
+      build: (articles) => ({
+        symbol: sym,
+        news: articles.slice(0, NEWS_LIMIT).map((a) => ({
+          headline: a.headline,
+          source: a.source,
+          url: a.url,
+          datetime: a.published,
+        })),
+      }),
+      onMiss: () => NewsResponseSchema.parse({ symbol: sym, news: [] }),
     })
-    await writePayload(db, { symbol: sym, source: 'finnhub', payloadType: 'news', data: body })
     return Response.json(body)
   })
 }

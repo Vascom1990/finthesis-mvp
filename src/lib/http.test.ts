@@ -8,7 +8,7 @@ describe('toErrorMessage', () => {
   })
 
   it("surfaces the backend's detail from an ApiRequestError", () => {
-    const err = new ApiRequestError(404, 'SEC filings are available for US-listed symbols only.')
+    const err = new ApiRequestError('SEC filings are available for US-listed symbols only.')
     expect(toErrorMessage(err)).toBe('SEC filings are available for US-listed symbols only.')
   })
 

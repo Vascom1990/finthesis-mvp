@@ -1,5 +1,5 @@
 // Live-network integration check: proves the real Finnhub response shape still matches
-// what `src/routes/api/news.$symbol.ts` composes and validates against
+// what `src/routes/api/news/$symbol.ts` composes and validates against
 // `src/server/schemas.ts`. Not run in CI, not run by `npm test` (see vite.config.ts's
 // `test.exclude` and `npm run test:live` in package.json) — real network.
 import { describe, it, expect } from 'vitest'

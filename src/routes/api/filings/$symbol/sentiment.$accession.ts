@@ -7,8 +7,10 @@ import { scoreText, type Sentiment } from '@/server/sentiment'
 import { ApiError, withApiErrors } from '@/server/http-errors'
 import { SentimentResponseSchema, type SentimentResponse } from '@/server/schemas'
 import { db } from '@/server/db'
-import { cachedFetch, readCachedUnlessMock } from '@/server/edgarCache'
+import { cachedFetch, readCachedUnlessMock } from '@/server/cacheAside'
+import { edgarNotFoundMessage } from '@/server/edgarCache'
 import type { StoreDb } from '@/server/store'
+import type { Filing } from '@/server/providers/secEdgar'
 
 // EDGAR accession numbers look like 0000320193-24-000081 (10-2-6 digits). Validating the
 // shape rejects junk before any DB/network work.
@@ -18,6 +20,33 @@ interface ResolvedFiling {
   form: string
   url: string
   accession: string
+}
+
+/** Find `accession` in an unvalidated cached filings array, or `null` if absent/malformed. */
+function matchCachedFiling(filings: unknown[], accession: string): ResolvedFiling | null {
+  for (const filing of filings) {
+    if (
+      typeof filing === 'object' &&
+      filing !== null &&
+      (filing as { accession?: unknown }).accession === accession
+    ) {
+      const f = filing as { form?: unknown; url?: unknown }
+      if (typeof f.form === 'string' && typeof f.url === 'string') {
+        return { form: f.form, url: f.url, accession }
+      }
+    }
+  }
+  return null
+}
+
+/** Find `accession` in a freshly-fetched, schema-typed filings array, or `null` if absent. */
+function matchFetchedFiling(filings: Filing[], accession: string): ResolvedFiling | null {
+  for (const filing of filings) {
+    if (filing.accession === accession) {
+      return { form: filing.form, url: filing.url, accession: filing.accession }
+    }
+  }
+  return null
 }
 
 /**
@@ -35,28 +64,15 @@ async function resolveFiling(
   const cached = await readCachedUnlessMock(storeDb, sym, 'filings')
   if (cached !== null) {
     const data = cached.data as { filings?: unknown }
-    const filings = Array.isArray(data.filings) ? data.filings : []
-    for (const filing of filings) {
-      if (
-        typeof filing === 'object' &&
-        filing !== null &&
-        (filing as { accession?: unknown }).accession === accession
-      ) {
-        const f = filing as { form?: unknown; url?: unknown }
-        if (typeof f.form === 'string' && typeof f.url === 'string') {
-          return { form: f.form, url: f.url, accession }
-        }
-      }
-    }
+    const cachedFilings = Array.isArray(data.filings) ? data.filings : []
+    const match = matchCachedFiling(cachedFilings, accession)
+    if (match !== null) return match
   }
 
-  const filings = await fetchFilings(cik)
-  if (filings) {
-    for (const filing of filings) {
-      if (filing.accession === accession) {
-        return { form: filing.form, url: filing.url, accession: filing.accession }
-      }
-    }
+  const fetchedFilings = await fetchFilings(cik)
+  if (fetchedFilings) {
+    const match = matchFetchedFiling(fetchedFilings, accession)
+    if (match !== null) return match
   }
   return null
 }
@@ -80,14 +96,11 @@ export async function getFilingSentiment(
 
     const cik = await lookupCik(sym)
     if (cik === null) {
-      throw new ApiError(
-        404,
-        `SEC filings are available for US-listed symbols only; '${sym}' was not found in SEC EDGAR.`,
-      )
+      throw new ApiError(404, edgarNotFoundMessage('SEC filings', sym))
     }
 
     const payloadType = `sentiment:${accession}`
-    // Routed through the shared edgarCache seam (like the other EDGAR-backed routes) so
+    // Routed through the shared cache-aside seam (like the other EDGAR-backed routes) so
     // this endpoint also gets a stale-cache fallback if a later fetch fails; cached with
     // no TTL since a filed document — and its computed score — never changes.
     const body = await cachedFetch<

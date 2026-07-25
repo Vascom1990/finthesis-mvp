@@ -51,7 +51,6 @@ describe('getHistory', () => {
     )
 
     await expect(getHistory('ZZZZ', '1M')).rejects.toMatchObject({
-      status: 404,
       detail: "No data found for 'ZZZZ'.",
     })
   })

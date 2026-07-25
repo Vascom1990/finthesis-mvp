@@ -59,7 +59,7 @@ describe('useNews', () => {
 
   it('reports the backend message on error', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    mockGetNews.mockRejectedValue(new ApiRequestError(500, 'Boom'))
+    mockGetNews.mockRejectedValue(new ApiRequestError('Boom'))
 
     const { result } = renderHook(() => useNews('AAPL'))
 

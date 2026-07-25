@@ -1,4 +1,6 @@
 // GET /api/search?q= — ports backend/main.py's search (API-04).
+// Stays flat (not nested under search/) unlike its $param siblings — it has no dynamic
+// path segment, so there's no sub-route to nest it alongside.
 import { createFileRoute } from '@tanstack/react-router'
 import { searchSymbols } from '@/server/providers/yahooFinance'
 import { SymbolSuggestionSchema } from '@/server/schemas'

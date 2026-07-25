@@ -41,7 +41,7 @@ describe('useResource', () => {
 
   it('maps a rejection to a user-facing message', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    const fetcher = vi.fn(() => Promise.reject(new ApiRequestError(404, 'Unsupported symbol.')))
+    const fetcher = vi.fn(() => Promise.reject(new ApiRequestError('Unsupported symbol.')))
 
     const { result } = renderHook(() => useResource(fetcher, 'NESN.SW'))
 

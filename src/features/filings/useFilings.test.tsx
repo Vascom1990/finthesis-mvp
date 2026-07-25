@@ -77,7 +77,6 @@ describe('useFilings', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     mockGetFilings.mockRejectedValue(
       new ApiRequestError(
-        404,
         "SEC filings are available for US-listed symbols only; 'NESN.SW' was not found in SEC EDGAR.",
       ),
     )

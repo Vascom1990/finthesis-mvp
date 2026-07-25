@@ -57,7 +57,7 @@ describe('useOverview', () => {
 
   it('reports a friendly error when the fetch rejects', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    mockGetOverview.mockRejectedValue(new ApiRequestError(404, "No data found for 'NOPE'."))
+    mockGetOverview.mockRejectedValue(new ApiRequestError("No data found for 'NOPE'."))
 
     const { result } = renderHook(() => useOverview('NOPE'))
 

@@ -56,7 +56,7 @@ describe('useDividends', () => {
 
   it('reports the backend message on error', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    mockGetDividends.mockRejectedValue(new ApiRequestError(500, 'Boom'))
+    mockGetDividends.mockRejectedValue(new ApiRequestError('Boom'))
 
     const { result } = renderHook(() => useDividends('AAPL'))
 

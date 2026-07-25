@@ -78,7 +78,7 @@ describe('useStockHistory', () => {
 
   it('surfaces the backend message and clears it on a successful retry', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    mockGetHistory.mockRejectedValueOnce(new ApiRequestError(404, "No data found for 'NOPE'."))
+    mockGetHistory.mockRejectedValueOnce(new ApiRequestError("No data found for 'NOPE'."))
 
     const { result } = renderHook(() => useStockHistory('1M', 'NOPE'))
 

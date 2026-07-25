@@ -20,13 +20,11 @@ export class NoDataError extends Error {
 
 /** Thrown for a non-2xx response; `detail` is the backend's `{ detail: "..." }` message. */
 export class ApiRequestError extends Error {
-  status: number
   detail: string
 
-  constructor(status: number, detail: string) {
+  constructor(detail: string) {
     super(detail)
     this.name = 'ApiRequestError'
-    this.status = status
     this.detail = detail
   }
 }
@@ -61,7 +59,7 @@ export async function getJson<T>(
     } catch {
       // Non-JSON error body: fall back to statusText.
     }
-    throw new ApiRequestError(response.status, detail)
+    throw new ApiRequestError(detail)
   }
   return response.json() as Promise<T>
 }

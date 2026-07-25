@@ -18,7 +18,7 @@
 // flaky SEC call degrades this feature instead of 500-ing the app.
 import * as cheerio from 'cheerio'
 import { settings } from '../config'
-import { fetchJson, HTTP_TIMEOUT_MS } from '../httpClient'
+import { fetchJson, fetchWithTimeout } from '../httpClient'
 import { installSecEdgarMocks } from '../mock-data/secEdgar'
 
 // SEC endpoints. The ticker→CIK map lives on www.sec.gov; XBRL facts + submissions on
@@ -310,32 +310,23 @@ async function httpGetJson(url: string): Promise<unknown | null> {
  * `null` on any transport failure. SEC filing documents are always UTF-8 in practice.
  */
 async function httpGetText(url: string): Promise<string | null> {
+  const response = await fetchWithTimeout(url, { headers: headers('text/html') })
+  if (response === null || !response.body) return null
   try {
-    const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), HTTP_TIMEOUT_MS)
-    try {
-      const response = await fetch(url, {
-        headers: headers('text/html'),
-        signal: controller.signal,
-      })
-      if (!response.ok || !response.body) return null
-      const reader = response.body.getReader()
-      const chunks: Uint8Array[] = []
-      let total = 0
-      for (;;) {
-        const { done, value } = await reader.read()
-        if (done) break
-        chunks.push(value)
-        total += value.length
-        if (total >= FILING_TEXT_MAX_BYTES) {
-          await reader.cancel()
-          break
-        }
+    const reader = response.body.getReader()
+    const chunks: Uint8Array[] = []
+    let total = 0
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      chunks.push(value)
+      total += value.length
+      if (total >= FILING_TEXT_MAX_BYTES) {
+        await reader.cancel()
+        break
       }
-      return Buffer.concat(chunks.map((chunk) => Buffer.from(chunk))).toString('utf-8')
-    } finally {
-      clearTimeout(timeout)
     }
+    return Buffer.concat(chunks.map((chunk) => Buffer.from(chunk))).toString('utf-8')
   } catch {
     return null
   }
