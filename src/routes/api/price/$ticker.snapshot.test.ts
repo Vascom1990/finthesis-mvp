@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fetchLatestPrice } from '@/server/providers/yahooFinance'
 import { writePayload } from '@/server/store'
-import { postSnapshot } from './price.$ticker.snapshot'
+import { postSnapshot } from './$ticker.snapshot'
 
 vi.mock('@/server/providers/yahooFinance', () => ({
   fetchLatestPrice: vi.fn(),

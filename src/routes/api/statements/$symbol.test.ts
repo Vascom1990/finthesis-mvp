@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fetchStatements, lookupCik } from '@/server/providers/secEdgar'
 import { readPayload, writePayload } from '@/server/store'
-import { getStatements } from './statements.$symbol'
+import { getStatements } from './$symbol'
 
 vi.mock('@/server/providers/secEdgar', () => ({
   lookupCik: vi.fn(),

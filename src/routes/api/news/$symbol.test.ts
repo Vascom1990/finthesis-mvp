@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fetchCompanyNews } from '@/server/providers/finnhub'
 import { readPayload, writePayload } from '@/server/store'
-import { getNews } from './news.$symbol'
+import { getNews } from './$symbol'
 
 vi.mock('@/server/providers/finnhub', () => ({
   fetchCompanyNews: vi.fn(),

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fetchDividends } from '@/server/providers/yahooFinance'
-import { getDividends } from './dividends.$symbol'
+import { getDividends } from './$symbol'
 
 vi.mock('@/server/providers/yahooFinance', () => ({
   fetchDividends: vi.fn(),
