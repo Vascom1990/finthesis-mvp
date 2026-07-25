@@ -1,5 +1,4 @@
-import axios from 'axios'
-import { API_URL, NoDataError } from '@/lib/http'
+import { getJson, NoDataError } from '@/lib/http'
 
 /** Chart ranges accepted by the history endpoint. Mirrors `main.Period` in the backend. */
 export const PERIODS = ['1D', '1W', '1M', '6M', '1Y', 'YTD', 'MAX'] as const
@@ -25,10 +24,9 @@ export interface HistoryPoint {
  * Rejects with NoDataError when the backend has no usable series for the symbol.
  */
 export async function getHistory(ticker: string, period: Period): Promise<HistoryPoint[]> {
-  const { data } = await axios.get<{ history?: HistoryPoint[] }>(
-    `${API_URL}/api/history/${ticker}`,
-    { params: { period } },
-  )
+  const data = await getJson<{ history?: HistoryPoint[] }>(`/api/history/${ticker}`, {
+    params: { period },
+  })
   const points = data?.history
   if (!Array.isArray(points) || points.length === 0) {
     throw new NoDataError('The backend returned no historical data for this stock.')

@@ -1,5 +1,4 @@
-import axios from 'axios'
-import { API_URL } from '@/lib/http'
+import { getJson } from '@/lib/http'
 
 /** One row of a statement, keyed by period end date. Mirrors `main.StatementLineItem`. */
 export interface StatementLineItem {
@@ -41,6 +40,5 @@ export type PeriodType = keyof StatementTable
  * explains that only US-listed symbols are supported.
  */
 export async function getStatements(symbol: string): Promise<StatementsResponse> {
-  const { data } = await axios.get<StatementsResponse>(`${API_URL}/api/statements/${symbol}`)
-  return data
+  return getJson<StatementsResponse>(`/api/statements/${symbol}`)
 }

@@ -3,6 +3,7 @@ import { renderHook, waitFor } from '@testing-library/react'
 import { useNews } from './useNews'
 import { getNews } from './api'
 import type { NewsResponse } from './api'
+import { ApiRequestError } from '@/lib/http'
 
 // Mock only the network call; keep the real toErrorMessage/NoDataError.
 vi.mock('./api', async (importActual) => ({
@@ -58,7 +59,7 @@ describe('useNews', () => {
 
   it('reports the backend message on error', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    mockGetNews.mockRejectedValue({ response: { data: { detail: 'Boom' } } })
+    mockGetNews.mockRejectedValue(new ApiRequestError(500, 'Boom'))
 
     const { result } = renderHook(() => useNews('AAPL'))
 

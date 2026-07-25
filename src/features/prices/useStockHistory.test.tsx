@@ -4,6 +4,7 @@ import { useStockHistory } from './useStockHistory'
 import { getHistory } from './api'
 import type { HistoryPoint } from './api'
 import { makeCandle } from './fixtures'
+import { ApiRequestError } from '@/lib/http'
 
 vi.mock('./api', async (importActual) => ({
   ...(await importActual()),
@@ -77,9 +78,7 @@ describe('useStockHistory', () => {
 
   it('surfaces the backend message and clears it on a successful retry', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    mockGetHistory.mockRejectedValueOnce({
-      response: { data: { detail: "No data found for 'NOPE'." } },
-    })
+    mockGetHistory.mockRejectedValueOnce(new ApiRequestError(404, "No data found for 'NOPE'."))
 
     const { result } = renderHook(() => useStockHistory('1M', 'NOPE'))
 

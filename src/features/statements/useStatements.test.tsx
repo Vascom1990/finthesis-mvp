@@ -3,6 +3,7 @@ import { renderHook, waitFor } from '@testing-library/react'
 import { useStatements } from './useStatements'
 import { getStatements } from './api'
 import type { StatementsResponse } from './api'
+import { ApiRequestError } from '@/lib/http'
 
 // Mock only the network call; keep the real toErrorMessage/NoDataError.
 vi.mock('./api', async (importActual) => ({
@@ -54,14 +55,12 @@ describe('useStatements', () => {
 
   it('reports the backend message when the symbol is unsupported', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    mockGetStatements.mockRejectedValue({
-      response: {
-        data: {
-          detail:
-            "Financial statements are available for US-listed symbols only; 'NESN.SW' was not found in SEC EDGAR.",
-        },
-      },
-    })
+    mockGetStatements.mockRejectedValue(
+      new ApiRequestError(
+        404,
+        "Financial statements are available for US-listed symbols only; 'NESN.SW' was not found in SEC EDGAR.",
+      ),
+    )
 
     const { result } = renderHook(() => useStatements('NESN.SW'))
 

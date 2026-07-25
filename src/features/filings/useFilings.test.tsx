@@ -3,6 +3,7 @@ import { renderHook, waitFor } from '@testing-library/react'
 import { useFilings } from './useFilings'
 import { getFilings } from './api'
 import type { FilingsResponse } from './api'
+import { ApiRequestError } from '@/lib/http'
 
 // Mock only the network call; keep the real toErrorMessage/NoDataError.
 vi.mock('./api', async (importActual) => ({
@@ -74,14 +75,12 @@ describe('useFilings', () => {
 
   it('reports the backend message when the symbol is unsupported', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    mockGetFilings.mockRejectedValue({
-      response: {
-        data: {
-          detail:
-            "SEC filings are available for US-listed symbols only; 'NESN.SW' was not found in SEC EDGAR.",
-        },
-      },
-    })
+    mockGetFilings.mockRejectedValue(
+      new ApiRequestError(
+        404,
+        "SEC filings are available for US-listed symbols only; 'NESN.SW' was not found in SEC EDGAR.",
+      ),
+    )
 
     const { result } = renderHook(() => useFilings('NESN.SW'))
 

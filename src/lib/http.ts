@@ -18,25 +18,57 @@ export class NoDataError extends Error {
   }
 }
 
-/**
- * The backend reports failures as `{ detail: "..." }` (FastAPI's HTTPException shape).
- *
- * Duck-typed rather than `axios.isAxiosError` on purpose: what matters is that the
- * payload carries a message, not which library threw it. That also keeps tests free to
- * reject with a plain object instead of constructing a real AxiosError.
- */
-function hasErrorDetail(err: unknown): err is { response: { data: { detail: string } } } {
-  if (typeof err !== 'object' || err === null) return false
-  const { response } = err as { response?: unknown }
-  if (typeof response !== 'object' || response === null) return false
-  const { data } = response as { data?: unknown }
-  if (typeof data !== 'object' || data === null) return false
-  return typeof (data as { detail?: unknown }).detail === 'string'
+/** Thrown for a non-2xx response; `detail` is the backend's `{ detail: "..." }` message. */
+export class ApiRequestError extends Error {
+  status: number
+  detail: string
+
+  constructor(status: number, detail: string) {
+    super(detail)
+    this.name = 'ApiRequestError'
+    this.status = status
+    this.detail = detail
+  }
+}
+
+function buildUrl(path: string, params?: Record<string, string | undefined>): string {
+  if (!params) return `${API_URL}${path}`
+  const query = new URLSearchParams()
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined) query.set(key, value)
+  }
+  const qs = query.toString()
+  return qs ? `${API_URL}${path}?${qs}` : `${API_URL}${path}`
+}
+
+/** GETs `path` as JSON. Rejects with `ApiRequestError` on a non-2xx response. */
+export async function getJson<T>(
+  path: string,
+  options: { params?: Record<string, string | undefined>; signal?: AbortSignal } = {},
+): Promise<T> {
+  const response = await fetch(buildUrl(path, options.params), { signal: options.signal })
+  if (!response.ok) {
+    let detail = response.statusText
+    try {
+      const body: unknown = await response.json()
+      if (
+        typeof body === 'object' &&
+        body !== null &&
+        typeof (body as { detail?: unknown }).detail === 'string'
+      ) {
+        detail = (body as { detail: string }).detail
+      }
+    } catch {
+      // Non-JSON error body: fall back to statusText.
+    }
+    throw new ApiRequestError(response.status, detail)
+  }
+  return response.json() as Promise<T>
 }
 
 /** Maps any rejected API call to a message that can be shown to the user. */
 export function toErrorMessage(err: unknown): string {
   if (err instanceof NoDataError) return err.message
-  if (hasErrorDetail(err)) return err.response.data.detail
+  if (err instanceof ApiRequestError) return err.detail
   return 'Could not connect to the backend.'
 }

@@ -9,8 +9,6 @@ const REQUIRED_ENV_VARS = [
   'DATABASE_URL',
   'CORS_ORIGINS',
   'FINNHUB_API_KEY',
-  'TWELVEDATA_API_KEY',
-  'MARKETAUX_API_KEY',
   'COINGECKO_API_KEY',
   'SEC_EDGAR_USER_AGENT',
   'INGEST_ENABLED',
@@ -41,8 +39,6 @@ describe('config.loadSettings — defaults (spec.md P1-CORE-4)', () => {
     expect(settings.databaseUrl).toBe('postgresql://user:pass@host/db')
     expect(settings.corsOrigins).toEqual(['http://localhost:5173'])
     expect(settings.finnhubApiKey).toBeNull()
-    expect(settings.twelvedataApiKey).toBeNull()
-    expect(settings.marketauxApiKey).toBeNull()
     expect(settings.coingeckoApiKey).toBeNull()
     expect(settings.secEdgarUserAgent).toBeNull()
     expect(settings.ingestEnabled).toBe(false)

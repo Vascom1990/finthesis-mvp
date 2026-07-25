@@ -1,5 +1,4 @@
-import axios from 'axios'
-import { API_URL } from '@/lib/http'
+import { getJson } from '@/lib/http'
 
 /** An autocomplete match. Mirrors `main.SymbolSuggestion` in the backend. */
 export interface SymbolSuggestion {
@@ -19,9 +18,6 @@ export async function searchSymbols(
 ): Promise<SymbolSuggestion[]> {
   const q = query.trim()
   if (!q) return []
-  const { data } = await axios.get<SymbolSuggestion[]>(`${API_URL}/api/search`, {
-    params: { q },
-    signal,
-  })
+  const data = await getJson<SymbolSuggestion[]>('/api/search', { params: { q }, signal })
   return Array.isArray(data) ? data : []
 }

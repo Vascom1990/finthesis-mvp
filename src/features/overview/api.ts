@@ -1,5 +1,4 @@
-import axios from 'axios'
-import { API_URL } from '@/lib/http'
+import { getJson } from '@/lib/http'
 
 /** Quote + company profile. Mirrors `main.OverviewResponse` in the backend. */
 export interface Overview {
@@ -17,6 +16,5 @@ export interface Overview {
 
 /** Fetches the normalized quote + profile for a symbol. Rejects 404 for unknown symbols. */
 export async function getOverview(symbol: string): Promise<Overview> {
-  const { data } = await axios.get<Overview>(`${API_URL}/api/overview/${symbol}`)
-  return data
+  return getJson<Overview>(`/api/overview/${symbol}`)
 }

@@ -3,6 +3,7 @@ import { renderHook, waitFor } from '@testing-library/react'
 import { useDividends } from './useDividends'
 import { getDividends } from './api'
 import type { DividendsResponse } from './api'
+import { ApiRequestError } from '@/lib/http'
 
 // Mock only the network call; keep the real toErrorMessage/NoDataError.
 vi.mock('./api', async (importActual) => ({
@@ -55,7 +56,7 @@ describe('useDividends', () => {
 
   it('reports the backend message on error', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    mockGetDividends.mockRejectedValue({ response: { data: { detail: 'Boom' } } })
+    mockGetDividends.mockRejectedValue(new ApiRequestError(500, 'Boom'))
 
     const { result } = renderHook(() => useDividends('AAPL'))
 

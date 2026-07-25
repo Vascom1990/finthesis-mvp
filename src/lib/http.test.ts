@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { NoDataError, toErrorMessage } from './http'
+import { ApiRequestError, NoDataError, toErrorMessage } from './http'
 
 describe('toErrorMessage', () => {
   it('passes a NoDataError message through verbatim', () => {
@@ -7,10 +7,8 @@ describe('toErrorMessage', () => {
     expect(toErrorMessage(new NoDataError(message))).toBe(message)
   })
 
-  it("surfaces the backend's detail from a FastAPI error response", () => {
-    const err = {
-      response: { data: { detail: 'SEC filings are available for US-listed symbols only.' } },
-    }
+  it("surfaces the backend's detail from an ApiRequestError", () => {
+    const err = new ApiRequestError(404, 'SEC filings are available for US-listed symbols only.')
     expect(toErrorMessage(err)).toBe('SEC filings are available for US-listed symbols only.')
   })
 
@@ -22,12 +20,10 @@ describe('toErrorMessage', () => {
   it.each([
     ['null', null],
     ['a string', 'boom'],
-    ['a response without data', { response: {} }],
-    ['a detail that is not a string', { response: { data: { detail: { msg: 'nope' } } } }],
-    ['a validation-style detail array', { response: { data: { detail: [{ msg: 'nope' }] } } }],
+    ['a plain object', { response: {} }],
   ])('falls back for %s rather than rendering a non-message', (_label, err) => {
-    // The message goes straight into the UI, so anything that isn't a string must not
-    // reach it — an object would render as "[object Object]".
+    // The message goes straight into the UI, so anything that isn't a recognized error
+    // type must not reach it — an object would render as "[object Object]".
     expect(toErrorMessage(err)).toBe('Could not connect to the backend.')
   })
 })

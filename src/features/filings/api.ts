@@ -1,5 +1,4 @@
-import axios from 'axios'
-import { API_URL } from '@/lib/http'
+import { getJson } from '@/lib/http'
 
 /** A single SEC filing. Mirrors `main.FilingItem` in the backend. */
 export interface FilingItem {
@@ -42,10 +41,9 @@ export interface FilingsResponse {
  * when it's absent from the newest handful of filings.
  */
 export async function getFilings(symbol: string, forms?: string): Promise<FilingsResponse> {
-  const { data } = await axios.get<FilingsResponse>(`${API_URL}/api/filings/${symbol}`, {
+  return getJson<FilingsResponse>(`/api/filings/${symbol}`, {
     params: forms ? { forms } : undefined,
   })
-  return data
 }
 
 /**
@@ -56,8 +54,5 @@ export async function getFilingSentiment(
   symbol: string,
   accession: string,
 ): Promise<FilingSentiment> {
-  const { data } = await axios.get<FilingSentiment>(
-    `${API_URL}/api/filings/${symbol}/sentiment/${accession}`,
-  )
-  return data
+  return getJson<FilingSentiment>(`/api/filings/${symbol}/sentiment/${accession}`)
 }

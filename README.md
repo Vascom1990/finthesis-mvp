@@ -117,8 +117,8 @@ missing `DATABASE_URL`). See `.env` for the full list and defaults:
 - `DATABASE_URL` — required, Postgres/Neon connection string.
 - `CORS_ORIGINS` — optional, only relevant for cross-origin consumers (same-origin `/api/...`
   calls from the bundled SPA don't need it).
-- `FINNHUB_API_KEY`, `TWELVEDATA_API_KEY`, `MARKETAUX_API_KEY`, `COINGECKO_API_KEY` — optional
-  provider keys; a missing key just leaves that provider unconfigured.
+- `FINNHUB_API_KEY`, `COINGECKO_API_KEY` — optional provider keys; a missing key just leaves
+  that provider unconfigured.
 - `SEC_EDGAR_USER_AGENT` — a descriptive User-Agent SEC EDGAR requires, e.g.
   `"finthesis you@example.com"`.
 - `INGEST_ENABLED`, `INGEST_INTERVAL_MINUTES`, `TRACKED_TICKERS` — scheduled background

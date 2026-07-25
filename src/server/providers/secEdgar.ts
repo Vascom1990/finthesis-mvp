@@ -18,6 +18,7 @@
 // flaky SEC call degrades this feature instead of 500-ing the app.
 import * as cheerio from 'cheerio'
 import { settings } from '../config'
+import { fetchJson, HTTP_TIMEOUT_MS } from '../httpClient'
 import { installSecEdgarMocks } from '../mock-data/secEdgar'
 
 // SEC endpoints. The ticker→CIK map lives on www.sec.gov; XBRL facts + submissions on
@@ -292,8 +293,6 @@ export async function fetchStatements(cik: string): Promise<Statements | null> {
 // back to a generic identifier so the feature still works in dev without config.
 const DEFAULT_USER_AGENT = 'finthesis-mvp (set SEC_EDGAR_USER_AGENT to your contact)'
 
-const HTTP_TIMEOUT_MS = 15_000 // companyfacts payloads are large but not slow.
-
 function headers(accept = 'application/json'): Record<string, string> {
   return {
     'User-Agent': settings.secEdgarUserAgent || DEFAULT_USER_AGENT,
@@ -301,20 +300,9 @@ function headers(accept = 'application/json'): Record<string, string> {
   }
 }
 
+// companyfacts payloads are large but not slow, so the shared default timeout applies.
 async function httpGetJson(url: string): Promise<unknown | null> {
-  try {
-    const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), HTTP_TIMEOUT_MS)
-    try {
-      const response = await fetch(url, { headers: headers(), signal: controller.signal })
-      if (!response.ok) return null
-      return await response.json()
-    } finally {
-      clearTimeout(timeout)
-    }
-  } catch {
-    return null
-  }
+  return fetchJson(url, { headers: headers() })
 }
 
 /**

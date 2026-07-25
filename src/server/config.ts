@@ -46,8 +46,6 @@ export interface Settings {
   // Provider credentials. All optional — a missing value simply means that provider is not
   // configured. yahoo-finance2 (Yahoo) needs no credentials.
   finnhubApiKey: string | null
-  twelvedataApiKey: string | null
-  marketauxApiKey: string | null
   coingeckoApiKey: string | null
   // SEC requires a descriptive User-Agent, e.g. "finthesis you@example.com".
   secEdgarUserAgent: string | null
@@ -86,8 +84,6 @@ export function loadSettings(): Settings {
     // In mock mode, fetchCompanyNews only needs a truthy key to proceed to the (mocked)
     // network call — no real Finnhub account is involved.
     finnhubApiKey: process.env.FINNHUB_API_KEY || (mockProviders ? 'mock-providers-key' : null),
-    twelvedataApiKey: process.env.TWELVEDATA_API_KEY || null,
-    marketauxApiKey: process.env.MARKETAUX_API_KEY || null,
     coingeckoApiKey: process.env.COINGECKO_API_KEY || null,
     secEdgarUserAgent: process.env.SEC_EDGAR_USER_AGENT || null,
     ingestEnabled: envBool('INGEST_ENABLED', false),

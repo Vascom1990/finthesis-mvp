@@ -13,11 +13,10 @@
 // duplicates (same url) are collapsed keeping the newest, and the result is sorted
 // newest-first.
 import { settings } from '../config'
+import { fetchJson } from '../httpClient'
 import { installFinnhubMocks } from '../mock-data/finnhub'
 
 const COMPANY_NEWS_URL = 'https://finnhub.io/api/v1/company-news'
-
-const HTTP_TIMEOUT_MS = 15_000
 
 // Default look-back window for the recent-news feed, in days.
 const DEFAULT_DAYS = 30
@@ -30,19 +29,7 @@ export interface NewsArticle {
 }
 
 async function httpGetJson(url: string): Promise<unknown | null> {
-  try {
-    const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), HTTP_TIMEOUT_MS)
-    try {
-      const response = await fetch(url, { signal: controller.signal })
-      if (!response.ok) return null
-      return await response.json()
-    } finally {
-      clearTimeout(timeout)
-    }
-  } catch {
-    return null
-  }
+  return fetchJson(url)
 }
 
 // The single network choke point this module calls through, held on a mutable object so

@@ -3,12 +3,12 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { normalizeTicker } from '@/server/providers'
 import { fetchFilingText, fetchFilings, lookupCik } from '@/server/providers/secEdgar'
-import { scoreText } from '@/server/sentiment'
+import { scoreText, type Sentiment } from '@/server/sentiment'
 import { ApiError, withApiErrors } from '@/server/http-errors'
-import { SentimentResponseSchema } from '@/server/schemas'
+import { SentimentResponseSchema, type SentimentResponse } from '@/server/schemas'
 import { db } from '@/server/db'
-import { settings } from '@/server/config'
-import { readPayload, writePayload, type StoreDb } from '@/server/store'
+import { cachedFetch, readCachedUnlessMock } from '@/server/edgarCache'
+import type { StoreDb } from '@/server/store'
 
 // EDGAR accession numbers look like 0000320193-24-000081 (10-2-6 digits). Validating the
 // shape rejects junk before any DB/network work.
@@ -32,9 +32,7 @@ async function resolveFiling(
   cik: string,
   accession: string,
 ): Promise<ResolvedFiling | null> {
-  // In mock mode, bypass any pre-existing cached filings list so the fixture set always
-  // wins (see e2e/README.md's "stale cache shadows mock data" note).
-  const cached = settings.mockProviders ? null : await readPayload(storeDb, sym, 'filings')
+  const cached = await readCachedUnlessMock(storeDb, sym, 'filings')
   if (cached !== null) {
     const data = cached.data as { filings?: unknown }
     const filings = Array.isArray(data.filings) ? data.filings : []
@@ -89,44 +87,49 @@ export async function getFilingSentiment(
     }
 
     const payloadType = `sentiment:${accession}`
-    // In mock mode, bypass any pre-existing cached score so the fixture's deterministic
-    // score always wins (see e2e/README.md's "stale cache shadows mock data" note).
-    const cached = settings.mockProviders ? null : await readPayload(db, sym, payloadType)
-    if (cached !== null) {
-      const rehydrated = SentimentResponseSchema.safeParse(cached.data)
-      if (rehydrated.success) return Response.json(rehydrated.data)
-    }
-
-    const filing = await resolveFiling(db, sym, cik, accession)
-    if (filing === null) {
-      throw new ApiError(404, `Filing '${accession}' not found for '${sym}'.`)
-    }
-
-    // A document-less filing resolves to its index-folder URL (trailing slash). Scoring
-    // that would score the directory listing, not the filing — refuse rather than cache
-    // a meaningless score.
-    if (filing.url.endsWith('/')) {
-      throw new ApiError(404, `Filing '${accession}' has no scorable document.`)
-    }
-
-    const text = await fetchFilingText(filing.url)
-    if (text === null) {
-      throw new ApiError(502, `Could not retrieve filing text for '${accession}'.`)
-    }
-
-    const result = scoreText(text)
-    const body = SentimentResponseSchema.parse({
+    // Routed through the shared edgarCache seam (like the other EDGAR-backed routes) so
+    // this endpoint also gets a stale-cache fallback if a later fetch fails; cached with
+    // no TTL since a filed document — and its computed score — never changes.
+    const body = await cachedFetch<
+      { filing: ResolvedFiling; result: Sentiment },
+      SentimentResponse
+    >({
+      db,
       symbol: sym,
-      accession,
-      form: filing.form,
-      score: result.score,
-      positive: result.positive,
-      negative: result.negative,
-      uncertainty: result.uncertainty,
-      total_words: result.totalWords,
+      payloadType,
+      ttlMs: null,
+      noDataDetail: `Filing '${accession}' not found for '${sym}'.`,
+      source: 'sec_edgar+lm',
+      schema: SentimentResponseSchema,
+      fetch: async () => {
+        const filing = await resolveFiling(db, sym, cik, accession)
+        if (filing === null) return null
+
+        // A document-less filing resolves to its index-folder URL (trailing slash).
+        // Scoring that would score the directory listing, not the filing — refuse
+        // rather than cache a meaningless score.
+        if (filing.url.endsWith('/')) {
+          throw new ApiError(404, `Filing '${accession}' has no scorable document.`)
+        }
+
+        const text = await fetchFilingText(filing.url)
+        if (text === null) {
+          throw new ApiError(502, `Could not retrieve filing text for '${accession}'.`)
+        }
+
+        return { filing, result: scoreText(text) }
+      },
+      build: ({ filing, result }) => ({
+        symbol: sym,
+        accession,
+        form: filing.form,
+        score: result.score,
+        positive: result.positive,
+        negative: result.negative,
+        uncertainty: result.uncertainty,
+        total_words: result.totalWords,
+      }),
     })
-    // Cached per accession with no TTL: a filed document is immutable.
-    await writePayload(db, { symbol: sym, source: 'sec_edgar+lm', payloadType, data: body })
     return Response.json(body)
   })
 }

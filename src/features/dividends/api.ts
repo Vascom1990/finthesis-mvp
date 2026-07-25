@@ -1,5 +1,4 @@
-import axios from 'axios'
-import { API_URL } from '@/lib/http'
+import { getJson } from '@/lib/http'
 
 /** A single cash dividend. Mirrors `main.DividendEvent` in the backend. */
 export interface DividendEvent {
@@ -17,6 +16,5 @@ export interface DividendsResponse {
 
 /** Fetches the dividend history for a symbol. */
 export async function getDividends(symbol: string): Promise<DividendsResponse> {
-  const { data } = await axios.get<DividendsResponse>(`${API_URL}/api/dividends/${symbol}`)
-  return data
+  return getJson<DividendsResponse>(`/api/dividends/${symbol}`)
 }

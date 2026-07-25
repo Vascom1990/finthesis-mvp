@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, waitFor } from '@testing-library/react'
 import { useResource } from './useResource'
+import { ApiRequestError } from '@/lib/http'
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -40,9 +41,7 @@ describe('useResource', () => {
 
   it('maps a rejection to a user-facing message', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    const fetcher = vi.fn(() =>
-      Promise.reject({ response: { data: { detail: 'Unsupported symbol.' } } }),
-    )
+    const fetcher = vi.fn(() => Promise.reject(new ApiRequestError(404, 'Unsupported symbol.')))
 
     const { result } = renderHook(() => useResource(fetcher, 'NESN.SW'))
 

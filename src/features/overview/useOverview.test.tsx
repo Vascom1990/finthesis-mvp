@@ -3,6 +3,7 @@ import { renderHook, waitFor } from '@testing-library/react'
 import { useOverview } from './useOverview'
 import { getOverview } from './api'
 import type { Overview } from './api'
+import { ApiRequestError } from '@/lib/http'
 
 // Mock only the network call; keep the real toErrorMessage/NoDataError.
 vi.mock('./api', async (importActual) => ({
@@ -56,9 +57,7 @@ describe('useOverview', () => {
 
   it('reports a friendly error when the fetch rejects', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    mockGetOverview.mockRejectedValue({
-      response: { data: { detail: "No data found for 'NOPE'." } },
-    })
+    mockGetOverview.mockRejectedValue(new ApiRequestError(404, "No data found for 'NOPE'."))
 
     const { result } = renderHook(() => useOverview('NOPE'))
 

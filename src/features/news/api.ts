@@ -1,5 +1,4 @@
-import axios from 'axios'
-import { API_URL } from '@/lib/http'
+import { getJson } from '@/lib/http'
 
 /** A single company-news item. Mirrors `main.NewsItem` in the backend. */
 export interface NewsItem {
@@ -24,6 +23,5 @@ export interface NewsResponse {
  * to an empty `news` array — a normal, non-error result (the backend never 404s here).
  */
 export async function getNews(symbol: string): Promise<NewsResponse> {
-  const { data } = await axios.get<NewsResponse>(`${API_URL}/api/news/${symbol}`)
-  return data
+  return getJson<NewsResponse>(`/api/news/${symbol}`)
 }

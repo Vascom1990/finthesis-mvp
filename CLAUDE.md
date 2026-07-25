@@ -136,6 +136,11 @@ npm install && npm run dev
 - `node-cron` has no native "every N minutes" trigger (unlike APScheduler's `interval`
   trigger); `src/server/ingestion.ts`'s `intervalToCronExpression` maps minutes to the closest
   cron pattern.
+- Client-side data fetching (`src/hooks/useResource.ts` and its callers in
+  `src/features/*/use*.ts`) is still hand-rolled `useEffect`/`useState`, carried over from the
+  pre-migration app rather than re-architected around TanStack Router loaders / TanStack Query.
+  Deliberate deferral (see `docs/reviews/feature-tanstack-migration/001_02646ab.md` issue #2) —
+  convert feature-by-feature rather than as one big-bang change.
 
 ## Notes for the assistant
 

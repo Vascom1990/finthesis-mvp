@@ -1,13 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import axios from 'axios'
 import { getNews } from './api'
 
-vi.mock('axios')
+const mockFetch = vi.fn()
+vi.stubGlobal('fetch', mockFetch)
 
-const mockGet = vi.mocked(axios.get)
+function jsonResponse(data: unknown) {
+  return { ok: true, status: 200, statusText: 'OK', json: async () => data }
+}
 
 beforeEach(() => {
-  vi.clearAllMocks()
+  mockFetch.mockReset()
 })
 
 describe('getNews', () => {
@@ -23,17 +25,17 @@ describe('getNews', () => {
         },
       ],
     }
-    mockGet.mockResolvedValue({ data: payload })
+    mockFetch.mockResolvedValue(jsonResponse(payload))
 
     await expect(getNews('AAPL')).resolves.toEqual(payload)
 
-    const [url] = mockGet.mock.calls[0]
+    const [url] = mockFetch.mock.calls[0]
     expect(url).toMatch(/\/api\/news\/AAPL$/)
   })
 
   it('passes an empty feed through as a normal (non-error) result', async () => {
     // A quiet/unknown symbol resolves to an empty list, not a rejection.
-    mockGet.mockResolvedValue({ data: { symbol: 'ZZZZ', news: [] } })
+    mockFetch.mockResolvedValue(jsonResponse({ symbol: 'ZZZZ', news: [] }))
 
     await expect(getNews('ZZZZ')).resolves.toEqual({ symbol: 'ZZZZ', news: [] })
   })
