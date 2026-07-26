@@ -28,7 +28,11 @@ function item(overrides: Record<string, unknown> = {}) {
 }
 
 function stubGet(payload: unknown) {
-  return vi.spyOn(_internal, 'httpGetJson').mockResolvedValue(payload)
+  return vi.spyOn(_internal, 'httpGetJson').mockResolvedValue({ status: 200, data: payload })
+}
+
+function stubGetStatus(status: number | null, data: unknown) {
+  return vi.spyOn(_internal, 'httpGetJson').mockResolvedValue({ status, data })
 }
 
 describe('fetchCompanyNews (ports test_finnhub_client.py)', () => {
@@ -107,7 +111,7 @@ describe('fetchCompanyNews (ports test_finnhub_client.py)', () => {
   })
 
   it('returns null on an HTTP error (best-effort, never throws)', async () => {
-    stubGet(null) // _internal.httpGetJson signals a failed/non-ok response with null
+    stubGetStatus(500, null) // a non-429 non-ok response
 
     await expect(fetchCompanyNews('AAPL')).resolves.toBeNull()
   })
@@ -136,5 +140,25 @@ describe('fetchCompanyNews (ports test_finnhub_client.py)', () => {
     const from = new Date(url.searchParams.get('from')!)
     const to = new Date(url.searchParams.get('to')!)
     expect(Math.round((to.getTime() - from.getTime()) / 86_400_000)).toBe(30)
+  })
+})
+
+describe('fetchCompanyNews rate-limit classification (REQ-pcrl-005)', () => {
+  it('logs a 429 as a rate-limit condition, distinct from a generic failure, and still returns null', async () => {
+    stubGetStatus(429, null)
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    await expect(fetchCompanyNews('AAPL')).resolves.toBeNull()
+
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringMatching(/rate.?limit/i))
+  })
+
+  it('does not classify a non-429 failure as a rate limit', async () => {
+    stubGetStatus(500, null)
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    await expect(fetchCompanyNews('AAPL')).resolves.toBeNull()
+
+    expect(warnSpy).not.toHaveBeenCalledWith(expect.stringMatching(/rate.?limit/i))
   })
 })

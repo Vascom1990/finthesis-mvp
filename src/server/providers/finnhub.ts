@@ -13,8 +13,9 @@
 // duplicates (same url) are collapsed keeping the newest, and the result is sorted
 // newest-first.
 import { settings } from '../config'
-import { fetchJson } from '../httpClient'
+import { fetchJsonWithStatus } from '../httpClient'
 import { installFinnhubMocks } from '../mock-data/finnhub'
+import { isRateLimitStatus } from '../rateLimit'
 
 const COMPANY_NEWS_URL = 'https://finnhub.io/api/v1/company-news'
 
@@ -28,8 +29,8 @@ export interface NewsArticle {
   published: string // publication time, ISO-8601 UTC with a "Z" suffix
 }
 
-async function httpGetJson(url: string): Promise<unknown | null> {
-  return fetchJson(url)
+async function httpGetJson(url: string): Promise<{ status: number | null; data: unknown | null }> {
+  return fetchJsonWithStatus(url)
 }
 
 // The single network choke point this module calls through, held on a mutable object so
@@ -119,10 +120,18 @@ export async function fetchCompanyNews(
     token: settings.finnhubApiKey,
   })
 
-  let raw: unknown
+  let status: number | null
+  let raw: unknown | null
   try {
-    raw = await _internal.httpGetJson(`${COMPANY_NEWS_URL}?${params.toString()}`)
+    const result = await _internal.httpGetJson(`${COMPANY_NEWS_URL}?${params.toString()}`)
+    status = result.status
+    raw = result.data
   } catch {
+    return null
+  }
+
+  if (isRateLimitStatus(status)) {
+    console.warn(`finnhub: rate limited (429) fetching company-news for ${symbol}`)
     return null
   }
   if (raw === null || !Array.isArray(raw)) return null
