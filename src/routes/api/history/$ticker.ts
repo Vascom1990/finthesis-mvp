@@ -4,12 +4,17 @@ import { normalizeTicker } from '@/server/providers'
 import { fetchPriceHistory } from '@/server/providers/yahooFinance'
 import { ApiError, withApiErrors } from '@/server/http-errors'
 import { HistoryResponseSchema } from '@/server/schemas'
+import { db } from '@/server/db'
+import { cachedFetch } from '@/server/cacheAside'
 
 // Chart ranges accepted by the history endpoint (provider-neutral tokens), mirroring
 // main.py's `Period` enum. The yfinance/yahoo-finance2 mapping lives in yahooFinance.ts.
 const VALID_PERIODS = ['1D', '1W', '1M', '6M', '1Y', 'YTD', 'MAX'] as const
 type PeriodToken = (typeof VALID_PERIODS)[number]
 const DEFAULT_PERIOD: PeriodToken = '1M'
+
+// Daily OHLC candles only close once a day, so an hour-long cache window is safe.
+const HISTORY_TTL_MS = 60 * 60 * 1000
 
 function isValidPeriod(value: string): value is PeriodToken {
   return (VALID_PERIODS as readonly string[]).includes(value)
@@ -20,6 +25,9 @@ function isValidPeriod(value: string): value is PeriodToken {
  *
  * `time` is an ISO date string (YYYY-MM-DD); `value` repeats `close` so a line or area
  * chart can plot the series without unpacking the candle.
+ *
+ * Cache-aside (`HISTORY_TTL_MS`), keyed per `period` (`history:${period}`) so one
+ * period's cached response never answers a request for a different period.
  */
 export async function getHistory(ticker: string, periodParam: string | null): Promise<Response> {
   return withApiErrors(async () => {
@@ -32,23 +40,32 @@ export async function getHistory(ticker: string, periodParam: string | null): Pr
     }
     const period = periodRaw
     const symbol = normalizeTicker(ticker)
-    const points = await fetchPriceHistory(symbol, period)
-    if (points.length === 0) {
-      throw new ApiError(404, `No data found for '${symbol}' (period '${period}').`)
-    }
 
-    const body = HistoryResponseSchema.parse({
-      ticker: symbol,
-      period,
-      history: points.map((p) => ({
-        time: p.time,
-        value: p.value,
-        open: p.open,
-        high: p.high,
-        low: p.low,
-        close: p.close,
-        volume: p.volume,
-      })),
+    const body = await cachedFetch({
+      db,
+      symbol,
+      payloadType: `history:${period}`,
+      ttlMs: HISTORY_TTL_MS,
+      noDataDetail: `No data found for '${symbol}' (period '${period}').`,
+      source: 'yfinance',
+      schema: HistoryResponseSchema,
+      fetch: async () => {
+        const points = await fetchPriceHistory(symbol, period)
+        return points.length === 0 ? null : points
+      },
+      build: (points) => ({
+        ticker: symbol,
+        period,
+        history: points.map((p) => ({
+          time: p.time,
+          value: p.value,
+          open: p.open,
+          high: p.high,
+          low: p.low,
+          close: p.close,
+          volume: p.volume,
+        })),
+      }),
     })
     return Response.json(body)
   })

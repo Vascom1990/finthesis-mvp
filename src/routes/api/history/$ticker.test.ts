@@ -1,14 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fetchPriceHistory } from '@/server/providers/yahooFinance'
+import { readPayload, writePayload } from '@/server/store'
 import { getHistory } from './$ticker'
 
 vi.mock('@/server/providers/yahooFinance', () => ({
   fetchPriceHistory: vi.fn(),
 }))
+vi.mock('@/server/store', () => ({
+  readPayload: vi.fn(),
+  writePayload: vi.fn(),
+}))
+vi.mock('@/server/db', () => ({ db: {} }))
 
 describe('GET /api/history/{ticker}?period= (ports test_api.py history cases)', () => {
   beforeEach(() => {
     vi.mocked(fetchPriceHistory).mockReset()
+    vi.mocked(readPayload).mockReset().mockResolvedValue(null)
+    vi.mocked(writePayload).mockReset()
   })
 
   it('returns ticker/period/history with `value` mirroring `close`, ticker normalized', async () => {
@@ -70,5 +78,58 @@ describe('GET /api/history/{ticker}?period= (ports test_api.py history cases)', 
     expect(response.status).toBe(404)
     const body = await response.json()
     expect(body.detail).toContain('NOPE')
+  })
+
+  it("does not let a fresh 1M cache entry answer a 1Y request (REQ-pcrl-002)", async () => {
+    vi.mocked(readPayload).mockImplementation(async (_db, _symbol, payloadType) => {
+      if (payloadType !== 'history:1M') return null
+      return {
+        id: 1,
+        symbol: 'AAPL',
+        source: 'yfinance',
+        payloadType: 'history:1M',
+        asOf: new Date(),
+        data: {
+          ticker: 'AAPL',
+          period: '1M',
+          history: [
+            { time: '2026-01-02', value: 1, open: 1, high: 1, low: 1, close: 1, volume: 1 },
+          ],
+        },
+      }
+    })
+    vi.mocked(fetchPriceHistory).mockResolvedValue([
+      { time: '2025-01-02', value: 2, open: 2, high: 2, low: 2, close: 2, volume: 2 },
+    ])
+
+    const response = await getHistory('aapl', '1Y')
+
+    expect(response.status).toBe(200)
+    expect(fetchPriceHistory).toHaveBeenCalledWith('AAPL', '1Y')
+    expect((await response.json()).period).toBe('1Y')
+    expect(readPayload).toHaveBeenCalledWith(expect.anything(), 'AAPL', 'history:1Y')
+    expect(readPayload).not.toHaveBeenCalledWith(expect.anything(), 'AAPL', 'history')
+  })
+
+  it('serves a fresh cache (< 1 hour old) without calling the provider (REQ-pcrl-002)', async () => {
+    vi.mocked(readPayload).mockResolvedValue({
+      id: 1,
+      symbol: 'AAPL',
+      source: 'yfinance',
+      payloadType: 'history:1M',
+      asOf: new Date(),
+      data: {
+        ticker: 'AAPL',
+        period: '1M',
+        history: [
+          { time: '2026-01-02', value: 1, open: 1, high: 1, low: 1, close: 1, volume: 1 },
+        ],
+      },
+    })
+
+    const response = await getHistory('aapl', '1M')
+
+    expect(response.status).toBe(200)
+    expect(fetchPriceHistory).not.toHaveBeenCalled()
   })
 })
