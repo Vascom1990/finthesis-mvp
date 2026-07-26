@@ -9,6 +9,7 @@
 import YahooFinance from 'yahoo-finance2'
 import { settings } from '../config'
 import { installYahooFinanceMocks } from '../mock-data/yahooFinance'
+import { RateLimitTracker } from '../rateLimit'
 
 export interface SymbolMatch {
   symbol: string
@@ -60,12 +61,36 @@ function maybeNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
 
+// Heuristic rate-limit detection (REQ-pcrl-006): Yahoo's unofficial API exposes no
+// formal rate-limit signal, so every exported function here shares one consecutive-
+// failure streak under the same provider key — a burst of failures across *any* of
+// them (not just one) is what actually indicates throttling in practice.
+const RATE_LIMIT_PROVIDER = 'yahooFinance'
+const rateLimitTracker = new RateLimitTracker()
+
+function recordSuccess(): void {
+  rateLimitTracker.recordSuccess(RATE_LIMIT_PROVIDER)
+}
+
+function recordFailure(): void {
+  if (rateLimitTracker.recordFailure(RATE_LIMIT_PROVIDER)) {
+    console.warn('yahooFinance: possible rate limit (3+ consecutive failures)')
+  }
+}
+
+/** Test-only: reset the in-process rate-limit streak so tests don't leak state. */
+export function resetYahooRateLimitTrackerForTests(): void {
+  rateLimitTracker.recordSuccess(RATE_LIMIT_PROVIDER)
+}
+
 /** Return the most recent closing price, or `null` if unknown/unavailable. */
 export async function fetchLatestPrice(ticker: string): Promise<number | null> {
   try {
     const quote = await _internal.client.quote(ticker)
+    recordSuccess()
     return maybeNumber(quote?.regularMarketPrice)
   } catch {
+    recordFailure()
     return null
   }
 }
@@ -129,7 +154,9 @@ export async function fetchPriceHistory(ticker: string, period: string): Promise
       interval: '1d',
     })
     quotes = result.quotes
+    recordSuccess()
   } catch {
+    recordFailure()
     return []
   }
   if (!quotes || quotes.length === 0) return []
@@ -170,7 +197,9 @@ export async function searchSymbols(query: string, limit = 7): Promise<SymbolMat
   try {
     const result = await _internal.client.search(trimmed, { quotesCount: limit })
     quotes = result.quotes
+    recordSuccess()
   } catch {
+    recordFailure()
     return []
   }
 
@@ -200,7 +229,9 @@ export async function fetchOverview(ticker: string): Promise<Overview | null> {
   let quote: Awaited<ReturnType<typeof _internal.client.quote>>
   try {
     quote = await _internal.client.quote(ticker)
+    recordSuccess()
   } catch {
+    recordFailure()
     return null
   }
   if (!quote) return null
@@ -258,7 +289,9 @@ export async function fetchDividends(ticker: string): Promise<DividendEvent[]> {
       events: 'div',
     })
     dividends = result.events?.dividends
+    recordSuccess()
   } catch {
+    recordFailure()
     return []
   }
   if (!dividends || dividends.length === 0) return []

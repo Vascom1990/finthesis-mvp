@@ -3,15 +3,20 @@
 // period tokens"), replacing yfinance's named-period assertion (the ported
 // `test_fetch_price_history_maps_app_period_to_yfinance` case) since `yahoo-finance2`'s
 // `chart()` takes an explicit `period1` start date rather than a named period.
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   _internal,
   fetchDividends,
   fetchLatestPrice,
   fetchOverview,
   fetchPriceHistory,
+  resetYahooRateLimitTrackerForTests,
   searchSymbols,
 } from './yahooFinance'
+
+beforeEach(() => {
+  resetYahooRateLimitTrackerForTests()
+})
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -277,5 +282,36 @@ describe('fetchDividends (ports test_yfinance_client.py)', () => {
     vi.spyOn(_internal.client, 'chart').mockRejectedValue(new Error('yahoo down'))
 
     await expect(fetchDividends('AAPL')).resolves.toEqual([])
+  })
+})
+
+describe('Yahoo Finance rate-limit heuristic (REQ-pcrl-006)', () => {
+  it('classifies the 3rd consecutive failure across different tickers/functions as a possible rate limit', async () => {
+    vi.spyOn(_internal.client, 'quote').mockRejectedValue(new Error('yahoo down'))
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    await fetchLatestPrice('AAPL')
+    await fetchLatestPrice('MSFT')
+    expect(warnSpy).not.toHaveBeenCalled()
+
+    await fetchLatestPrice('GOOG')
+
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringMatching(/rate.?limit/i))
+  })
+
+  it('resets the streak on a success, so a single subsequent failure is not flagged', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.spyOn(_internal.client, 'quote')
+      .mockRejectedValueOnce(new Error('down'))
+      .mockRejectedValueOnce(new Error('down'))
+      .mockResolvedValueOnce({ regularMarketPrice: 1 } as never)
+      .mockRejectedValueOnce(new Error('down'))
+
+    await fetchLatestPrice('A')
+    await fetchLatestPrice('B')
+    await fetchLatestPrice('C')
+    await fetchLatestPrice('D')
+
+    expect(warnSpy).not.toHaveBeenCalled()
   })
 })
