@@ -34,29 +34,40 @@ function PriceHistory({
   const [mode, setMode] = useState<ChartMode>('candles')
 
   return (
-    <>
-      <PeriodSelector period={period} onSelect={onSelectPeriod} disabled={loading} />
+    // The heading row and the chart hold their height while a new range loads. If they
+    // collapse to a single line of loading text the document loses ~400px, and since the
+    // chart is the last thing on the page the browser clamps the scroll position to the
+    // new maximum — the page lurches upward under the user mid-click. Reserving the space
+    // keeps the viewport still across the swap.
+    <div className="flex w-full max-w-panel flex-col items-center">
+      {/* Title first, range picker beside it — not a button row above the title, which
+          read like a control bar with no heading. A dropdown here (not a full segmented
+          row like ChartModeSelector below) keeps it compact next to the title; see
+          PeriodSelector.tsx for why range specifically gets a dropdown. Rendered
+          unconditionally (even during an error) so the selector — how the user recovers
+          from a bad range — never disappears with the chart. The period itself isn't
+          repeated in the title since the selector right next to it already shows it. */}
+      <div className="mb-3 flex w-full flex-wrap items-center justify-between gap-3">
+        <p className="text-lg">
+          {loading ? (
+            <span className="text-sm text-muted-foreground">Loading {ticker} history…</span>
+          ) : history ? (
+            <>
+              Stock: <strong>{ticker}</strong> — {history.length} days
+            </>
+          ) : (
+            <span className="text-sm text-muted-foreground">{ticker}</span>
+          )}
+        </p>
+        <PeriodSelector period={period} onSelect={onSelectPeriod} disabled={loading} />
+      </div>
 
       {error && !loading ? (
         <Alert variant="destructive" className="w-full max-w-panel">
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       ) : (
-        // The caption and the chart hold their height while a new range loads. If they
-        // collapse to a single line of loading text the document loses ~400px, and since
-        // the chart is the last thing on the page the browser clamps the scroll position
-        // to the new maximum — the page lurches upward under the user mid-click.
-        // Reserving the space keeps the viewport still across the swap.
-        <div className="flex w-full max-w-panel flex-col items-center">
-          <p className="mb-2 text-center text-lg">
-            {history && !loading ? (
-              <>
-                Stock: <strong>{ticker}</strong> — {history.length} days ({period})
-              </>
-            ) : (
-              <span className="text-sm text-muted-foreground">Loading {ticker} history…</span>
-            )}
-          </p>
+        <>
           <ChartModeSelector mode={mode} onSelect={setMode} />
           {/* Reserves the chart's height but doesn't cap it: the stacked chart type is
               taller than a single pane, and a fixed height would clip it. */}
@@ -67,9 +78,9 @@ function PriceHistory({
               </Suspense>
             )}
           </div>
-        </div>
+        </>
       )}
-    </>
+    </div>
   )
 }
 

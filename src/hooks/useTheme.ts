@@ -26,9 +26,17 @@ function applyTheme(theme: Theme) {
  * explicitly; from then on the stored choice wins even if the OS preference changes.
  */
 export function useTheme() {
-  const [theme, setTheme] = useState<Theme>(() =>
-    typeof document === 'undefined' ? 'dark' : currentTheme(),
-  )
+  // Always starts at 'dark' (matching the server's only possible guess) rather than
+  // reading currentTheme() immediately: `document` already exists client-side during
+  // hydration too, so reading the *actual* (possibly 'light') class right away made the
+  // client's first render disagree with the server-rendered HTML — a hydration mismatch
+  // whenever the resolved theme wasn't 'dark'. Correcting in an effect below runs only
+  // after hydration completes, so it's a one-time client-only update, not a mismatch.
+  const [theme, setTheme] = useState<Theme>('dark')
+
+  useEffect(() => {
+    setTheme(currentTheme())
+  }, [])
 
   useEffect(() => {
     if (localStorage.getItem(STORAGE_KEY)) return

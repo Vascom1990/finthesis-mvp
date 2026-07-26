@@ -3,25 +3,26 @@ import { render, screen, fireEvent } from '@testing-library/react'
 import PeriodSelector from './PeriodSelector'
 
 describe('PeriodSelector', () => {
-  it('marks the active period as pressed', () => {
+  it('reflects the active period', () => {
     render(<PeriodSelector period="1M" onSelect={() => {}} />)
 
-    expect(screen.getByRole('button', { name: '1M' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByRole('button', { name: '1Y' })).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByRole('combobox', { name: /chart range/i })).toHaveValue('1M')
   })
 
   it('calls onSelect with the picked period', () => {
     const onSelect = vi.fn()
     render(<PeriodSelector period="1M" onSelect={onSelect} />)
 
-    fireEvent.click(screen.getByRole('button', { name: '6M' }))
+    fireEvent.change(screen.getByRole('combobox', { name: /chart range/i }), {
+      target: { value: '6M' },
+    })
 
     expect(onSelect).toHaveBeenCalledWith('6M')
   })
 
-  it('disables the buttons while loading', () => {
+  it('disables the selector while loading', () => {
     render(<PeriodSelector period="1M" onSelect={() => {}} disabled />)
 
-    expect(screen.getByRole('button', { name: '1D' })).toBeDisabled()
+    expect(screen.getByRole('combobox', { name: /chart range/i })).toBeDisabled()
   })
 })
