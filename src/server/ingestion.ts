@@ -1,0 +1,94 @@
+// Scheduled ingestion jobs — ports backend/ingestion.py.
+//
+// Each job pulls the tracked-ticker set from its source, normalizes, and writes to the
+// cache store. Per-ticker errors are logged and skipped so one bad symbol/source can't
+// fail the batch.
+//
+// Only the yfinance job exists today (the only implemented provider); more jobs are
+// added alongside their provider modules. The scheduler is started only when
+// `settings.ingestEnabled` (see `scheduleIngestion`), so local dev / tests never hit
+// providers on a timer.
+import cron, { type ScheduledTask } from 'node-cron'
+import { normalizeTicker } from './providers'
+import { fetchLatestPrice } from './providers/yahooFinance'
+import { writePayload, type StoreDb } from './store'
+import { db } from './db'
+import { settings } from './config'
+
+export interface IngestResult {
+  written: number
+  skipped: number
+}
+
+/**
+ * Cache the latest yfinance price for each ticker. Returns `{written, skipped}`.
+ *
+ * One ticker failing (no data or an unexpected error) is logged and skipped; the rest of
+ * the batch still runs.
+ */
+export async function ingestYfinancePrices(
+  tickers: readonly string[],
+  database: StoreDb = db,
+): Promise<IngestResult> {
+  let written = 0
+  let skipped = 0
+  for (const raw of tickers) {
+    const symbol = normalizeTicker(raw)
+    try {
+      const price = await fetchLatestPrice(symbol)
+      if (price === null) {
+        console.warn(`ingest[yfinance]: no price for ${symbol}, skipping`)
+        skipped++
+        continue
+      }
+      await writePayload(database, {
+        symbol,
+        source: 'yfinance',
+        payloadType: 'price',
+        data: { price },
+      })
+      written++
+    } catch (err) {
+      console.error(`ingest[yfinance]: failed for ${symbol}`, err)
+      skipped++
+    }
+  }
+  console.info(`ingest[yfinance]: wrote ${written}, skipped ${skipped}`)
+  return { written, skipped }
+}
+
+/**
+ * Translate an interval in minutes to the closest node-cron expression.
+ *
+ * node-cron has no native "every N minutes" trigger (unlike APScheduler's
+ * `trigger="interval"`), so an interval under an hour maps to a minutes-field step
+ * (a "star-slash-N" minutes pattern); an exact multiple of an hour maps to an
+ * hours-field step (matching the default 60-minute interval to "every hour on the hour").
+ */
+export function intervalToCronExpression(minutes: number): string {
+  if (minutes < 60) return `*/${minutes} * * * *`
+  if (minutes % 60 === 0) return `0 */${Math.floor(minutes / 60)} * * *`
+  return `*/${minutes % 60} * * * *`
+}
+
+/**
+ * Start the yfinance-prices ingestion job on a node-cron schedule, gated by
+ * `settings.ingestEnabled`. Single-instance (`noOverlap`), started once from the Nitro
+ * startup plugin (server/plugins/ingestion.ts). Returns `null` when disabled, so no
+ * timer runs in dev/tests by default.
+ */
+export function scheduleIngestion(): ScheduledTask | null {
+  if (!settings.ingestEnabled) return null
+
+  const task = cron.schedule(
+    intervalToCronExpression(settings.ingestIntervalMinutes),
+    () => {
+      void ingestYfinancePrices(settings.trackedTickers)
+    },
+    { name: 'yfinance-prices', noOverlap: true },
+  )
+  console.info(
+    `Ingestion scheduler started: ${settings.trackedTickers.length} ticker(s) every ${settings.ingestIntervalMinutes} min`,
+  )
+  return task
+}

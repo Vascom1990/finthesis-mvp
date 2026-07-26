@@ -25,38 +25,25 @@ install_pkg() {
 
 echo "=== finthesis-mvp setup ==="
 
-if ! have python3; then install_pkg python3 "Python 3"; fi
-if ! have node;    then install_pkg node "Node.js"; fi
-if ! have git;     then install_pkg git "Git"; fi
+if ! have node; then install_pkg node "Node.js"; fi
+if ! have git;  then install_pkg git "Git"; fi
 
-# ---- 2. Backend ----
-echo "==> Setting up backend..."
-cd "$ROOT/backend"
-
-if [ ! -d venv ]; then
-  python3 -m venv venv
-fi
-
-./venv/bin/python -m pip install --upgrade pip
-./venv/bin/python -m pip install -r requirements.txt
-
-if [ ! -f .env ]; then
-  cp .env.example .env
-  echo "   Created backend/.env from template — EDIT IT and set your real DATABASE_URL."
-else
-  echo "   backend/.env already exists, leaving it untouched."
-fi
-
-# ---- 3. Frontend ----
-echo "==> Setting up frontend..."
-cd "$ROOT/frontend"
+# ---- 2. Install dependencies ----
+echo "==> Installing dependencies..."
+cd "$ROOT"
 npm install
 
+# ---- 3. Environment ----
+if [ ! -f .env ]; then
+  cp .env.example .env
+  echo "   Created .env from template — EDIT IT and set your real DATABASE_URL."
+else
+  echo "   .env already exists, leaving it untouched."
+fi
+
 # ---- Done ----
-cd "$ROOT"
 echo ""
 echo "=== Setup complete! ==="
 echo "Next steps:"
-echo "  1. Edit backend/.env and set your DATABASE_URL (Neon/Postgres connection string)."
-echo "  2. Start the backend:   cd backend && source venv/bin/activate && uvicorn main:app --reload"
-echo "  3. Start the frontend:  cd frontend && npm run dev"
+echo "  1. Edit .env and set your DATABASE_URL (Neon/Postgres connection string)."
+echo "  2. Start the app:  npm run dev"

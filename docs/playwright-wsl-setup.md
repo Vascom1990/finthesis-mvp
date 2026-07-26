@@ -1,7 +1,7 @@
 # Installing Playwright on WSL
 
-Getting `npm run test:e2e` (see [`frontend/e2e/README.md`](../frontend/e2e/README.md))
-running on Windows Subsystem for Linux.
+Getting `npm run test:e2e` (see [`e2e/README.md`](../e2e/README.md)) running on Windows
+Subsystem for Linux.
 
 Playwright ships its own browser binaries, but those binaries are dynamically linked
 against system libraries that a WSL image does not carry — WSL distros are minimal and
@@ -9,6 +9,11 @@ have no desktop stack. Installing the npm package is never enough on its own.
 
 Verified on **Ubuntu 26.04 LTS (WSL2)**, Playwright **1.61.1**, Chromium **1228**.
 Ubuntu 22.04 / 24.04 / 26.04 and Debian 12 / 13 are the officially supported Linux targets.
+
+This doc's library list (step 1 below) was built against Chromium only. Firefox and WebKit
+pull in a different, longer set — WebKit especially (gstreamer, libflite, libmanette, and
+more) — so repeat the same `ldd`-and-map process per browser rather than assuming Chromium's
+list covers them too.
 
 ---
 

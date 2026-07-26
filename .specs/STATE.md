@@ -51,12 +51,78 @@ count soft-capped at 200; **custom queries uncached** (cache serves only the def
 so pagination is client-side and the calendar is clamped; live custom queries avoid multiplying
 cache-key cardinality.
 
+### AD-009 — TanStack Start migration: framework, layout, deploy
+Migrate React+FastAPI → a **single TanStack Start** app (Vite + Nitro + TanStack Router),
+**Nitro Node preset**, long-lived process. **Root-replace** layout: new app at repo root; a
+**`pre-migration` git tag** is the live parity reference; old `frontend/`+`backend/` removed
+progressively (backend last, after Phase 4 sign-off). **Why:** only option hitting all goals —
+full-TS, one deploy, keep Vite, working scheduler (docs/migration-estimate.md §0). TanStack Start chosen
+over the React Router v7 / NestJS fallbacks (user-confirmed); RC status accepted, reversible late
+since the ~14-day backend core is framework-agnostic.
+
+### AD-010 — Parity is the migration's primary, testable goal
+Success = **behavioral parity** across all **10 endpoints / 3 providers** (yfinance, SEC EDGAR,
+**Finnhub news** — the estimate's "9 endpoints / 2 providers" predates #38). Ported Vitest suites
+assert **exact values** vs copied Python fixtures; a live diff vs the `pre-migration` tag asserts
+**shape/key-order/type** (values drift with live data). Field order + key names + the news "Z"-suffix
+datetime are observable and thus part of parity. **Why:** "migration" only means anything if outputs
+match; must be expressed as tests, not vibes.
+
+### AD-011 — Dependency + design choices for the port
+`yahoo-finance2` (Node 22+) replaces yfinance (`pandas` disappears); native `fetch`+`cheerio` for
+EDGAR; `fetch` for Finnhub; **Drizzle** over pooled `pg`; **zod** env module replaces `config.py`;
+**node-cron** in a Nitro startup plugin replaces APScheduler (1:1, `INGEST_ENABLED`-gated,
+single-instance). Store upsert simplifies to Drizzle `insert().onConflictDoUpdate()` — one atomic
+statement, **same last-write-wins guarantee** as the Python read-then-catch. **Why:** est. §4 map;
+all High-confidence, no blocking gap.
+
+### AD-012 — EDGAR ported test-first, before anything depends on it
+SEC EDGAR XBRL normalization (~400 LOC: duration-vs-instant, 10-K/10-Q span heuristics, restatement
+ordering) is the highest-variance component (est. §7.3). Phase 1 ports it **test-first** against the
+existing `test_sec_edgar` fixtures to lock behavioral parity before Phase 2 routes use it. **Why:**
+de-risk the hard part first; the fixtures are the parity oracle.
+
+### AD-013 — Open item deferred to Design/Phase 0: hermetic test DB
+The Drizzle test-DB mechanism (**pglite** [leaning] vs testcontainers vs sqlite-dialect) is unresolved;
+it affects only test infra, not any requirement's outcome, so it's safe to pick at Phase 0. **Why:**
+tests must stay hermetic like today's pytest (no real Neon), but the choice doesn't change parity.
+
+### AD-015 — Hermetic test DB: pglite (resolved at Phase 0 / T7)
+Ported Vitest suites use `@electric-sql/pglite` (in-process Postgres WASM) via
+`drizzle-orm/pglite`, with the real generated migration (`drizzle/*.sql`) applied through
+`drizzle-orm/pglite/migrator`'s `migrate()` — `src/test/db.ts`'s `createTestDb()` gives each
+test a fresh, isolated database. Chosen over testcontainers (heavier/CI-dependent) and a
+sqlite dialect (dialect drift on `onConflict`/`jsonb`, which this schema depends on).
+Verified: insert/read round-trip, the `(symbol, payload_type)` unique constraint rejects a
+duplicate insert, and two harness instances don't share state. This also closes T2's deferred
+"migration applies cleanly" criterion — T2 had nothing to apply the migration against until
+T7's harness existed. **Why:** real Postgres semantics without a container, matching how
+`backend/conftest.py`'s in-memory SQLite keeps pytest hermetic today, but without the
+dialect-drift risk SQLite would introduce for `jsonb`/`ON CONFLICT`.
+
+### AD-014 — Execute approach: sub-agent batching + T7 reorder confirmed
+User confirmed (2026-07-23): execute via 4 sequential phase-batch sub-agents (Batch1=Phase0[T1,T2,T7,
+T3,T4,T5,T6]; Batch2=Phase1+2a[T8-T15]; Batch3=Phase2b+3[T16-T25]; Batch4=Phase4[T26-T30]), each doing
+implement→gate→atomic-commit per task, reporting a compact summary before the next batch starts. Also
+confirmed: resolve the flagged T4→T7 cross-phase dependency by moving T7 (fixtures + hermetic test-DB
+harness) into Phase 0 ahead of T4, rather than merging the harness inline into T4. tasks.md updated
+accordingly. **Why:** tasks.md's default resolution for both; user picked the "(Recommended)" options.
+A fresh Verifier sub-agent runs automatically after T30 per the skill's Critical Rules.
+
 ---
 
 ## Handoff
 
-**Feature:** company-news (#38) — P1 default cached news feed (P2 browsing = follow-up ticket).
-**Branch:** `feature/38-company-news` (off `develop`).
-**Phase:** DONE — P1 complete, Verifier PASS (validation.md). Pushed; PR #78 → develop (reviewer Khinse6). P2 follow-up filed as issue #79.
-**Gates:** backend `pytest` 87 passed; frontend lint+typecheck clean, `npm test` 150 passed / 1 failed (pre-existing Dividends lazy-chart flake, documented in context.md — not from #38).
-**Next step:** Await PR #78 review/merge. Optional: separate ticket for the flaky Dividends chart test. P2 browsing controls tracked in #79.
+**Feature:** tanstack-migration — full React+FastAPI → single TanStack Start app (est. ~26–31 ideal days, 6 phases).
+**Branch:** `feature/tanstack-migration` (current).
+**Phase:** PLANNING COMPLETE — spec.md + design.md + tasks.md written under `.specs/features/tanstack-migration/`. **No code written this session** (user chose "full spec only, no code"). Status in tasks.md = Draft (not yet approved for Execute).
+**Artifacts:** spec (41 P1 ACs / 9 P1 stories + P2-DOCS, P3-RPC), design (component map, target root-replace layout, 7 design decisions), tasks (30 tasks / 6 phases, coverage matrix, gate commands, 3 validation tables all ✅ except flagged items).
+**Decisions:** AD-009..AD-013 above.
+**Open items for Execute:** (1) resolve TanStack Start/Nitro exact API via Context7 in Phase-0 spike (T1, `[verify]` tags in design.md); (2) pick hermetic test-DB mechanism (AD-013 / T7); (3) resolve the flagged T4→T7 cross-phase dependency (move T7 into Phase 0, or merge harness into T4).
+**Next step:** User reviews the three spec artifacts. On approval, begin Execute at Phase 0 (T1) — the estimate recommends dispatching phases as ~7-task batches (~6 workers) with a fresh Verifier after T30.
+
+---
+
+## Prior feature (archived)
+
+**company-news (#38):** DONE — P1 shipped, Verifier PASS, PR #78 → develop. P2 browsing tracked in #79. (See AD-001..AD-008.)

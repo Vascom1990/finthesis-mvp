@@ -1,0 +1,99 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * The finthesis palette, expressed as the design tokens shadcn/ui components read.
+ * The app is dark-only today, so the dark values live directly on :root.
+ *
+ * This is the single source of truth for colour — the charts read these same variables
+ * through their ChartConfig, so nothing has to be kept in sync by hand.
+ */
+:root {
+  --radius: 0.5rem;
+
+  --background: #1c2030;
+  --foreground: #d1d4dc;
+
+  /* Panels/cards sit slightly darker than the page, matching the chart surface. */
+  --card: #131722;
+  --card-foreground: #d1d4dc;
+  --popover: #131722;
+  --popover-foreground: #d1d4dc;
+
+  --primary: #2962ff;
+  --primary-foreground: #ffffff;
+
+  --secondary: #232838;
+  --secondary-foreground: #d1d4dc;
+
+  --muted: #232838;
+  --muted-foreground: #8a90a6;
+
+  /* Hover/highlight tone for menu options and ghost buttons. */
+  --accent: #232838;
+  --accent-foreground: #d1d4dc;
+
+  --destructive: #ff4a4a;
+  --destructive-foreground: #ffffff;
+
+  --border: #2b2b43;
+  --input: #2b2b43;
+  --ring: #2962ff;
+
+  /* Price movement — used by quote/change indicators, not by shadcn itself. */
+  --up: #26a69a;
+  --down: #ef5350;
+}
+
+@theme inline {
+  /*
+   * The app is a single centred column. Everything that spans it — panels, the search
+   * form, the chart, page-level alerts — uses `max-w-panel`, so the column width is
+   * defined once here rather than repeated as a magic number at each call site.
+   */
+  --container-panel: 37.5rem;
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-up: var(--up);
+  --color-down: var(--down);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    font-family:
+      system-ui,
+      -apple-system,
+      'Segoe UI',
+      sans-serif;
+  }
+}

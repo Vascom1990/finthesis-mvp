@@ -26,5 +26,4 @@ assignees: ''
 ## Environment
 
 - OS:
-- Backend running? (y/n):
-- Browser (if frontend):
+- Browser:
