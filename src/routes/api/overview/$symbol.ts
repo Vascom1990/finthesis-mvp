@@ -2,32 +2,46 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { normalizeTicker } from '@/server/providers'
 import { fetchOverview } from '@/server/providers/yahooFinance'
-import { ApiError, withApiErrors } from '@/server/http-errors'
+import { withApiErrors } from '@/server/http-errors'
 import { OverviewResponseSchema } from '@/server/schemas'
+import { db } from '@/server/db'
+import { cachedFetch } from '@/server/cacheAside'
+
+// Blends a fast-moving quote with slow-moving profile fields; splits the difference.
+const OVERVIEW_TTL_MS = 15 * 60 * 1000
 
 /**
  * Return a normalized quote + company profile for a symbol.
  *
- * An unknown symbol yields a clean 404, never a 500.
+ * Cache-aside (`OVERVIEW_TTL_MS`): a fresh cache is served without calling the
+ * provider; a stale cache triggers a refetch; a provider failure falls back to the
+ * stale cache when one exists. An unknown symbol with no usable cache yields a clean
+ * 404, never a 500.
  */
 export async function getOverview(symbol: string): Promise<Response> {
   return withApiErrors(async () => {
     const sym = normalizeTicker(symbol)
-    const overview = await fetchOverview(sym)
-    if (overview === null) {
-      throw new ApiError(404, `No data found for '${sym}'.`)
-    }
-    const body = OverviewResponseSchema.parse({
+    const body = await cachedFetch({
+      db,
       symbol: sym,
-      name: overview.name,
-      exchange: overview.exchange,
-      sector: overview.sector,
-      currency: overview.currency,
-      price: overview.price,
-      change: overview.change,
-      change_percent: overview.changePercent,
-      day_low: overview.dayLow,
-      day_high: overview.dayHigh,
+      payloadType: 'overview',
+      ttlMs: OVERVIEW_TTL_MS,
+      noDataDetail: `No data found for '${sym}'.`,
+      source: 'yfinance',
+      schema: OverviewResponseSchema,
+      fetch: () => fetchOverview(sym),
+      build: (overview) => ({
+        symbol: sym,
+        name: overview.name,
+        exchange: overview.exchange,
+        sector: overview.sector,
+        currency: overview.currency,
+        price: overview.price,
+        change: overview.change,
+        change_percent: overview.changePercent,
+        day_low: overview.dayLow,
+        day_high: overview.dayHigh,
+      }),
     })
     return Response.json(body)
   })
