@@ -5,7 +5,9 @@
 
 /*
  * The finthesis palette, expressed as the design tokens shadcn/ui components read.
- * The app is dark-only today, so the dark values live directly on :root.
+ * :root holds the light theme; .dark overrides it when that class is set on <html>
+ * (toggled by useTheme, applied pre-hydration by the inline script in __root.tsx so
+ * there's no flash of the wrong theme).
  *
  * This is the single source of truth for colour — the charts read these same variables
  * through their ChartConfig, so nothing has to be kept in sync by hand.
@@ -13,6 +15,41 @@
 :root {
   --radius: 0.5rem;
 
+  --background: #ffffff;
+  --foreground: #1c2030;
+
+  /* Panels/cards sit slightly off-white from the page. */
+  --card: #f7f8fa;
+  --card-foreground: #1c2030;
+  --popover: #ffffff;
+  --popover-foreground: #1c2030;
+
+  --primary: #2962ff;
+  --primary-foreground: #ffffff;
+
+  --secondary: #eef0f4;
+  --secondary-foreground: #1c2030;
+
+  --muted: #eef0f4;
+  --muted-foreground: #5b6178;
+
+  /* Hover/highlight tone for menu options and ghost buttons. */
+  --accent: #eef0f4;
+  --accent-foreground: #1c2030;
+
+  --destructive: #d93025;
+  --destructive-foreground: #ffffff;
+
+  --border: #e2e4ea;
+  --input: #e2e4ea;
+  --ring: #2962ff;
+
+  /* Price movement — used by quote/change indicators, not by shadcn itself. */
+  --up: #0e8a74;
+  --down: #d64545;
+}
+
+.dark {
   --background: #1c2030;
   --foreground: #d1d4dc;
 
@@ -54,6 +91,9 @@
    * defined once here rather than repeated as a magic number at each call site.
    */
   --container-panel: 37.5rem;
+  /* Two panel columns + the grid gap between them (gap-4 = 1rem), so the responsive
+     panel grid in -Home.tsx caps out exactly where two full-width panels would touch. */
+  --container-grid: 76rem;
 
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);

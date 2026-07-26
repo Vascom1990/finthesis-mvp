@@ -4,6 +4,7 @@
 // letting it code-split. The "-" prefix keeps the router's file-based generator from
 // treating this as a route of its own.
 import { useState } from 'react'
+import { ThemeToggle } from '@/components/ThemeToggle'
 import { useStockHistory } from '@/features/prices/useStockHistory'
 import { useOverview } from '@/features/overview/useOverview'
 import { useStatements } from '@/features/statements/useStatements'
@@ -51,34 +52,45 @@ export function Home() {
 
   return (
     <div className="flex min-h-screen flex-col items-center bg-background px-4 py-8 text-foreground">
-      <h1 className="mb-6 text-3xl font-bold">Finthesis MVP 📈</h1>
+      <div className="mb-6 flex w-full max-w-panel items-center justify-between lg:max-w-grid">
+        <h1 className="text-3xl font-bold">Finthesis MVP 📈</h1>
+        <ThemeToggle />
+      </div>
 
       <TickerSearch defaultTicker={DEFAULT_TICKER} loading={loading} onSubmit={load} />
 
-      <Overview overview={overview} loading={overviewLoading} error={overviewError} />
+      {/* CSS multi-column, not grid: a 2-col grid pads every row to its tallest cell,
+          leaving large gaps under short panels (e.g. Overview next to Statements). Columns
+          pack each panel by actual height instead, so two short panels can share a column
+          slot instead of leaving a paired tall one's height wasted. Single column on
+          narrow screens; each panel keeps its own max-w-panel cap. */}
+      <div className="w-full columns-1 lg:max-w-grid lg:columns-2 lg:gap-4">
+        <Overview overview={overview} loading={overviewLoading} error={overviewError} />
 
-      <Statements statements={statements} loading={statementsLoading} error={statementsError} />
+        <Statements statements={statements} loading={statementsLoading} error={statementsError} />
 
-      <Dividends
-        dividends={dividends}
-        loading={dividendsLoading}
-        error={dividendsError}
-        currency={overview?.currency}
-      />
+        <Dividends
+          dividends={dividends}
+          loading={dividendsLoading}
+          error={dividendsError}
+          currency={overview?.currency}
+        />
 
-      <Filings
-        filings={filings}
-        loading={filingsLoading}
-        error={filingsError}
-        formFilter={filingsForm}
-        onFormFilterChange={setFilingsForm}
-        sentiments={sentiments}
-        onScoreAll={scoreAll}
-        scoringAll={scoringAll}
-        remainingCount={sentimentRemaining}
-      />
+        <Filings
+          filings={filings}
+          loading={filingsLoading}
+          error={filingsError}
+          symbol={ticker}
+          formFilter={filingsForm}
+          onFormFilterChange={setFilingsForm}
+          sentiments={sentiments}
+          onScoreAll={scoreAll}
+          scoringAll={scoringAll}
+          remainingCount={sentimentRemaining}
+        />
 
-      <News news={news} loading={newsLoading} error={newsError} />
+        <News news={news} loading={newsLoading} error={newsError} />
+      </div>
 
       <PriceHistory
         ticker={ticker}

@@ -92,6 +92,51 @@ describe('Filings', () => {
     expect(onFormFilterChange).toHaveBeenCalledWith('10-K,10-Q,8-K')
   })
 
+  it('keeps showing the previous table (dimmed) while a same-symbol filter change refetches', () => {
+    const { rerender } = render(
+      <Filings
+        filings={sample}
+        loading={false}
+        error={null}
+        symbol="AAPL"
+        formFilter=""
+        onFormFilterChange={() => {}}
+      />,
+    )
+    expect(screen.getAllByRole('link', { name: /view/i })).toHaveLength(3)
+
+    // Selecting a different form filter refetches: useFilings reports `filings: null`
+    // immediately, but the same symbol means the old rows should stay on screen (dimmed),
+    // not collapse to a bare "Loading filings…" line.
+    rerender(
+      <Filings
+        filings={null}
+        loading
+        error={null}
+        symbol="AAPL"
+        formFilter="10-K"
+        onFormFilterChange={() => {}}
+      />,
+    )
+
+    expect(screen.queryByText(/loading filings/i)).not.toBeInTheDocument()
+    const rows = screen.getAllByRole('link', { name: /view/i })
+    expect(rows).toHaveLength(3)
+    expect(rows[0].closest('[aria-busy]')).toHaveAttribute('aria-busy', 'true')
+  })
+
+  it('does not leak the previous symbol filings when the symbol itself changes', () => {
+    const { rerender } = render(
+      <Filings filings={sample} loading={false} error={null} symbol="AAPL" formFilter="" />,
+    )
+    expect(screen.getAllByRole('link', { name: /view/i })).toHaveLength(3)
+
+    rerender(<Filings filings={null} loading error={null} symbol="MSFT" formFilter="" />)
+
+    expect(screen.queryByRole('link', { name: /view/i })).not.toBeInTheDocument()
+    expect(screen.getByText(/loading filings/i)).toBeInTheDocument()
+  })
+
   it('keeps the form selector visible while a filter change refetches', () => {
     // loading with no data yet (mid-refetch) must still show the controls, not just a spinner.
     render(
