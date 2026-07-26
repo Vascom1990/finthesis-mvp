@@ -80,7 +80,7 @@ describe('GET /api/history/{ticker}?period= (ports test_api.py history cases)', 
     expect(body.detail).toContain('NOPE')
   })
 
-  it("does not let a fresh 1M cache entry answer a 1Y request (REQ-pcrl-002)", async () => {
+  it('does not let a fresh 1M cache entry answer a 1Y request (REQ-pcrl-002)', async () => {
     vi.mocked(readPayload).mockImplementation(async (_db, _symbol, payloadType) => {
       if (payloadType !== 'history:1M') return null
       return {
@@ -121,9 +121,7 @@ describe('GET /api/history/{ticker}?period= (ports test_api.py history cases)', 
       data: {
         ticker: 'AAPL',
         period: '1M',
-        history: [
-          { time: '2026-01-02', value: 1, open: 1, high: 1, low: 1, close: 1, volume: 1 },
-        ],
+        history: [{ time: '2026-01-02', value: 1, open: 1, high: 1, low: 1, close: 1, volume: 1 }],
       },
     })
 
