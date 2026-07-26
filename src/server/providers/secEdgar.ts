@@ -20,6 +20,29 @@ import * as cheerio from 'cheerio'
 import { settings } from '../config'
 import { fetchJson, fetchWithTimeout } from '../httpClient'
 import { installSecEdgarMocks } from '../mock-data/secEdgar'
+import { RateLimitTracker } from '../rateLimit'
+
+// Heuristic rate-limit detection (REQ-pcrl-006): SEC EDGAR has no hard rate limit (fair-
+// use User-Agent policy only), so a streak of consecutive failures across this module's
+// functions is treated as a possible rate-limit condition — shares the `RateLimitTracker`
+// class with `yahooFinance.ts`, tracked under its own `secEdgar` provider key.
+const RATE_LIMIT_PROVIDER = 'secEdgar'
+const rateLimitTracker = new RateLimitTracker()
+
+function recordSuccess(): void {
+  rateLimitTracker.recordSuccess(RATE_LIMIT_PROVIDER)
+}
+
+function recordFailure(): void {
+  if (rateLimitTracker.recordFailure(RATE_LIMIT_PROVIDER)) {
+    console.warn('secEdgar: possible rate limit (3+ consecutive failures)')
+  }
+}
+
+/** Test-only: reset the in-process rate-limit streak so tests don't leak state. */
+export function resetSecEdgarRateLimitTrackerForTests(): void {
+  rateLimitTracker.recordSuccess(RATE_LIMIT_PROVIDER)
+}
 
 // SEC endpoints. The ticker→CIK map lives on www.sec.gov; XBRL facts + submissions on
 // data.sec.gov; filing documents are served from the www.sec.gov Archives.
@@ -273,7 +296,11 @@ export async function fetchStatements(cik: string): Promise<Statements | null> {
   const facts = (await _internal.httpGetJson(COMPANYFACTS_URL.replace('{cik}', cik))) as {
     facts?: { 'us-gaap'?: UsGaapFacts }
   } | null
-  if (!facts) return null
+  if (!facts) {
+    recordFailure()
+    return null
+  }
+  recordSuccess()
 
   const usGaap = facts.facts?.['us-gaap']
   if (!usGaap || Object.keys(usGaap).length === 0) return null
@@ -354,7 +381,11 @@ async function loadTickerCikMap(): Promise<Map<string, string>> {
     string,
     { ticker?: unknown; cik_str?: unknown }
   > | null
-  if (!raw) throw new TransientEmptyMapError()
+  if (!raw) {
+    recordFailure()
+    throw new TransientEmptyMapError()
+  }
+  recordSuccess()
   const mapping = new Map<string, string>()
   for (const entry of Object.values(raw)) {
     const ticker = String(entry?.ticker ?? '').toUpperCase()
@@ -444,7 +475,11 @@ export async function fetchFilings(cik: string): Promise<Filing[] | null> {
       }
     }
   } | null
-  if (!data) return null
+  if (!data) {
+    recordFailure()
+    return null
+  }
+  recordSuccess()
 
   const recent = data.filings?.recent ?? {}
   const forms = recent.form
@@ -486,7 +521,11 @@ export async function fetchFilings(cik: string): Promise<Filing[] | null> {
  */
 export async function fetchFilingText(url: string): Promise<string | null> {
   const html = await _internal.httpGetText(url)
-  if (!html) return null
+  if (!html) {
+    recordFailure()
+    return null
+  }
+  recordSuccess()
 
   try {
     const $ = cheerio.load(html)
