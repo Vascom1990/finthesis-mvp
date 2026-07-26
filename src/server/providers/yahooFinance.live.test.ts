@@ -74,12 +74,14 @@ describe('yahooFinance (live)', () => {
 
   it('fetchDividends resolves events matching DividendsResponseSchema', async () => {
     const events = await fetchDividends(TICKER)
-    // AAPL pays dividends, so this must be a real, non-empty history — an empty result
-    // here would mean the provider silently degraded rather than that AAPL doesn't pay.
-    expect(events.length).toBeGreaterThan(0)
+    // AAPL pays dividends, so this must be a real, non-empty history — null or an empty
+    // result here would mean the provider silently degraded rather than that AAPL
+    // doesn't pay.
+    expect(events).not.toBeNull()
+    expect(events!.length).toBeGreaterThan(0)
     const body = {
       symbol: TICKER,
-      dividends: events.map((e) => ({ ex_date: e.exDate, amount: e.amount })),
+      dividends: events!.map((e) => ({ ex_date: e.exDate, amount: e.amount })),
     }
     expect(DividendsResponseSchema.safeParse(body).success).toBe(true)
   })

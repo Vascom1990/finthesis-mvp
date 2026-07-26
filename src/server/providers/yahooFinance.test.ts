@@ -278,10 +278,10 @@ describe('fetchDividends (ports test_yfinance_client.py)', () => {
     await expect(fetchDividends('GOOG')).resolves.toEqual([])
   })
 
-  it('is best-effort: a provider error degrades to [], never throws', async () => {
+  it('returns null (not []) on a provider failure, distinguishable from a genuine empty result', async () => {
     vi.spyOn(_internal.client, 'chart').mockRejectedValue(new Error('yahoo down'))
 
-    await expect(fetchDividends('AAPL')).resolves.toEqual([])
+    await expect(fetchDividends('AAPL')).resolves.toBeNull()
   })
 })
 

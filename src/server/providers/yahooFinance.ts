@@ -273,14 +273,16 @@ export async function fetchOverview(ticker: string): Promise<Overview | null> {
 }
 
 /**
- * Return ex-dividend events oldest-first, or `[]` if none/unavailable.
+ * Return ex-dividend events oldest-first, `[]` for a genuinely dividend-free symbol, or
+ * `null` on a provider failure.
  *
- * An empty list is ambiguous on purpose: it covers both an unknown ticker and a valid
- * company that simply pays no dividends. The caller treats "no dividends" as a normal
- * (non-error) result rather than a 404. Best-effort like the rest of this module: any
- * provider failure degrades to an empty list.
+ * `null` (failure) is distinct from `[]` (a successful fetch that found no dividend
+ * events, e.g. an unknown ticker or a valid company that simply pays no dividends) —
+ * matching the `null`-on-failure convention `fetchLatestPrice`/`fetchOverview` already
+ * use. This is what lets `cachedFetch` fall back to a stale cache on failure instead of
+ * silently overwriting good cached data with an empty list.
  */
-export async function fetchDividends(ticker: string): Promise<DividendEvent[]> {
+export async function fetchDividends(ticker: string): Promise<DividendEvent[] | null> {
   let dividends: Array<{ date: Date; amount: number }> | undefined
   try {
     const result = await _internal.client.chart(ticker, {
@@ -292,7 +294,7 @@ export async function fetchDividends(ticker: string): Promise<DividendEvent[]> {
     recordSuccess()
   } catch {
     recordFailure()
-    return []
+    return null
   }
   if (!dividends || dividends.length === 0) return []
 

@@ -84,4 +84,38 @@ describe('GET /api/dividends/{symbol} (ports test_api.py dividends cases)', () =
       }),
     )
   })
+
+  it('falls back to a stale (non-empty) cache on a provider failure instead of caching empty (REQ-pcrl-004)', async () => {
+    vi.mocked(readPayload).mockResolvedValue({
+      id: 1,
+      symbol: 'AAPL',
+      source: 'yfinance',
+      payloadType: 'dividends',
+      asOf: new Date(Date.now() - 25 * 60 * 60 * 1000), // > 24h old, so stale
+      data: {
+        symbol: 'AAPL',
+        dividends: [{ ex_date: '2023-02-10', amount: 0.23 }],
+      },
+    })
+    vi.mocked(fetchDividends).mockResolvedValue(null) // provider failure
+
+    const response = await getDividends('aapl')
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({
+      symbol: 'AAPL',
+      dividends: [{ ex_date: '2023-02-10', amount: 0.23 }],
+    })
+    expect(writePayload).not.toHaveBeenCalled()
+  })
+
+  it('returns 200 {dividends: []} on a provider failure with no cache, never a 404 (REQ-pcrl-004)', async () => {
+    vi.mocked(fetchDividends).mockResolvedValue(null) // provider failure
+
+    const response = await getDividends('nope')
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ symbol: 'NOPE', dividends: [] })
+    expect(writePayload).not.toHaveBeenCalled()
+  })
 })

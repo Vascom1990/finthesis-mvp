@@ -17,7 +17,9 @@ const DIVIDENDS_TTL_MS = 24 * 60 * 60 * 1000
  * provider. An empty list is a valid, non-error result — a company that pays no
  * dividends is indistinguishable upstream from an unknown symbol, so this always
  * returns 200 with `dividends: []` rather than a 404, and that empty result is itself
- * cached like any other.
+ * cached like any other. A provider *failure* (`fetchDividends` returning `null`) is
+ * distinct from that genuine emptiness: it falls back to a stale cache when one exists,
+ * so a transient failure never overwrites good cached data with an empty list.
  */
 export async function getDividends(symbol: string): Promise<Response> {
   return withApiErrors(async () => {
@@ -27,7 +29,7 @@ export async function getDividends(symbol: string): Promise<Response> {
       symbol: sym,
       payloadType: 'dividends',
       ttlMs: DIVIDENDS_TTL_MS,
-      noDataDetail: '', // unreachable: fetchDividends never returns null (empty list on failure too)
+      noDataDetail: '', // unreachable: onMiss below runs instead of the 404 path
       source: 'yfinance',
       schema: DividendsResponseSchema,
       fetch: () => fetchDividends(sym),
@@ -35,6 +37,7 @@ export async function getDividends(symbol: string): Promise<Response> {
         symbol: sym,
         dividends: events.map((e) => ({ ex_date: e.exDate, amount: e.amount })),
       }),
+      onMiss: () => DividendsResponseSchema.parse({ symbol: sym, dividends: [] }),
     })
     return Response.json(body)
   })
