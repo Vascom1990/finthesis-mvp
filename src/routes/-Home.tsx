@@ -59,15 +59,19 @@ export function Home() {
 
       <TickerSearch defaultTicker={DEFAULT_TICKER} loading={loading} onSubmit={load} />
 
-      {/* CSS multi-column, not grid: a 2-col grid pads every row to its tallest cell,
-          leaving large gaps under short panels (e.g. Overview next to Statements). Columns
-          pack each panel by actual height instead, so two short panels can share a column
-          slot instead of leaving a paired tall one's height wasted. Single column on
-          narrow screens; each panel keeps its own max-w-panel cap. */}
-      <div className="w-full columns-1 lg:max-w-grid lg:columns-2 lg:gap-4">
+      {/* CSS multi-column (`columns-2`), not grid: a 2-col grid pads every row to its
+          tallest cell, leaving large gaps under short panels. Columns pack by actual
+          height instead — but the browser rebalances that packing whenever any panel's
+          height changes, which can move a *later* panel to the other column. Statements is
+          the one panel whose height changes at runtime (switching its Income/Balance/Cash
+          Flow or Annual/Quarterly tabs), so it's ordered last here: nothing in the flow
+          comes after it, so its resizing can no longer shift any other panel's column.
+          Single column on narrow screens; each panel keeps its own max-w-panel cap. */}
+      {/* mb-4: each panel's own mb-4 spaces it from its next column-mate, but doesn't
+          reliably add a trailing gap after the container itself in a `columns` layout —
+          without it, the taller column's last panel sits right up against PriceHistory. */}
+      <div className="mb-4 w-full columns-1 lg:max-w-grid lg:columns-2 lg:gap-4">
         <Overview overview={overview} loading={overviewLoading} error={overviewError} />
-
-        <Statements statements={statements} loading={statementsLoading} error={statementsError} />
 
         <Dividends
           dividends={dividends}
@@ -90,6 +94,8 @@ export function Home() {
         />
 
         <News news={news} loading={newsLoading} error={newsError} />
+
+        <Statements statements={statements} loading={statementsLoading} error={statementsError} />
       </div>
 
       <PriceHistory

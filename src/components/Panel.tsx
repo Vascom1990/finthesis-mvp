@@ -34,10 +34,17 @@ export function Panel({ children, className, loading, error }: PanelProps) {
   )
 
   return (
-    // break-inside-avoid keeps a panel from being sliced across columns in -Home.tsx's
-    // multi-column layout — harmless outside that context (single-column flow ignores it).
+    // mx-auto: in -Home.tsx's `columns-2` panel layout, panels are block children of a
+    // full-width column container rather than direct children of the page's centering
+    // flexbox, so they no longer auto-center themselves — this replaces that. Harmless
+    // wherever a panel already fills its container (e.g. each column at the lg breakpoint).
+    // break-inside-avoid keeps a panel from being sliced across columns there too;
+    // harmless outside that context (single-column flow ignores it).
     <Card
-      className={cn('mb-4 w-full max-w-panel break-inside-avoid gap-4 py-4 text-left', className)}
+      className={cn(
+        'mx-auto mb-4 w-full max-w-panel break-inside-avoid gap-4 py-4 text-left',
+        className,
+      )}
     >
       <CardContent className="px-4">{body}</CardContent>
     </Card>
