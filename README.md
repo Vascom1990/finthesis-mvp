@@ -136,7 +136,20 @@ npm run test:e2e   # Playwright e2e (spins up the dev server itself; needs a rea
 
 ---
 
-## 8. Troubleshooting
+## 8. Legacy version
+
+A historical two-part Python/FastAPI + React/Vite version of this app existed before the
+TanStack Start migration. It's preserved at the `pre-migration` git tag for reference (not
+in the working tree):
+
+```bash
+git checkout pre-migration          # detached HEAD, browse the old app
+git switch -c old-app pre-migration # or check it out onto its own branch
+```
+
+---
+
+## 9. Troubleshooting
 
 - **Errors about `DATABASE_URL` / boot failure:** the `.env.local` file is missing, in the
   wrong folder (it must be at the repo root), or the connection string is invalid.

@@ -21,10 +21,6 @@ same-origin — no CORS, no axios base-URL plumbing.
 - Nitro startup plugin (node-cron ingestion): `server/plugins/`
 - Entry points: `src/routes/__root.tsx` (SPA shell), `src/routes/index.tsx` (dashboard)
 
-A historical two-part Python/FastAPI + React/Vite version of this app existed before the
-TanStack Start migration; it's preserved at the `pre-migration` git tag for reference (not
-in the working tree).
-
 ## Tech stack
 
 - Node 22.12+, TypeScript, TanStack Start (Vite + Nitro Node preset), TanStack Router
@@ -116,9 +112,7 @@ npm install && npm run dev
 - Colour lives only in `src/index.css` as CSS variables; components reference it through
   Tailwind tokens (`bg-card`, `text-muted-foreground`) and charts through their `ChartConfig`.
   Don't reintroduce a parallel JS palette.
-- API response shapes are defined once as zod schemas in `src/server/schemas.ts`, mirroring
-  the historical Python API's field order/key names (a parity contract from the TanStack
-  migration, now cut over — see `.specs/features/tanstack-migration/` for that history);
+- API response shapes are defined once as zod schemas in `src/server/schemas.ts`;
   `ApiError`/`withApiErrors` in `src/server/http-errors.ts` map failures to the right status
   code (404/422/502/200-empty per route).
 - **Follow the installed best-practices skills when writing or refactoring code**, so the
@@ -137,10 +131,9 @@ npm install && npm run dev
   trigger); `src/server/ingestion.ts`'s `intervalToCronExpression` maps minutes to the closest
   cron pattern.
 - Client-side data fetching (`src/hooks/useResource.ts` and its callers in
-  `src/features/*/use*.ts`) is still hand-rolled `useEffect`/`useState`, carried over from the
-  pre-migration app rather than re-architected around TanStack Router loaders / TanStack Query.
-  Deliberate deferral (see `docs/reviews/feature-tanstack-migration/001_02646ab.md` issue #2) —
-  convert feature-by-feature rather than as one big-bang change.
+  `src/features/*/use*.ts`) is still hand-rolled `useEffect`/`useState`, not yet re-architected
+  around TanStack Router loaders / TanStack Query. Deliberate deferral — convert feature-by-feature
+  rather than as one big-bang change.
 
 ## Notes for the assistant
 
