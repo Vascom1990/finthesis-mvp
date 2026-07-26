@@ -8,6 +8,8 @@
 // and mapped to a generic 500 rather than leaking a stack trace, but per spec.md API-11
 // every provider-backed code path is expected to degrade to a specific ApiError (404 /
 // 422 / 502) or a 200-empty result before reaching this fallback.
+import { logger } from './logger'
+
 export class ApiError extends Error {
   readonly status: number
   readonly detail: string
@@ -34,7 +36,9 @@ export async function withApiErrors(fn: () => Promise<Response>): Promise<Respon
     return await fn()
   } catch (err) {
     if (err instanceof ApiError) return errorResponse(err.status, err.detail)
-    console.error(err)
+    logger.error('Unhandled route error', {
+      error: err instanceof Error ? err.message : String(err),
+    })
     return errorResponse(500, 'Internal server error')
   }
 }

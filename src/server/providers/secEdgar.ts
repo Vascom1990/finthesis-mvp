@@ -20,6 +20,9 @@ import * as cheerio from 'cheerio'
 import { settings } from '../config'
 import { fetchJson, fetchWithTimeout } from '../httpClient'
 import { installSecEdgarMocks } from '../mock-data/secEdgar'
+import { logProviderError } from '../logger'
+
+const PROVIDER = 'secEdgar'
 
 // SEC endpoints. The ticker→CIK map lives on www.sec.gov; XBRL facts + submissions on
 // data.sec.gov; filing documents are served from the www.sec.gov Archives.
@@ -327,7 +330,8 @@ async function httpGetText(url: string): Promise<string | null> {
       }
     }
     return Buffer.concat(chunks.map((chunk) => Buffer.from(chunk))).toString('utf-8')
-  } catch {
+  } catch (err) {
+    logProviderError(PROVIDER, 'httpGetText failed', err)
     return null
   }
 }
@@ -388,7 +392,8 @@ export async function lookupCik(symbol: string): Promise<string | null> {
   try {
     const mapping = await tickerCikMap()
     return mapping.get(symbol.trim().toUpperCase()) ?? null
-  } catch {
+  } catch (err) {
+    logProviderError(PROVIDER, 'lookupCik failed', err)
     return null
   }
 }
@@ -508,7 +513,8 @@ export async function fetchFilingText(url: string): Promise<string | null> {
     })
     const text = parts.join(' ')
     return text || null
-  } catch {
+  } catch (err) {
+    logProviderError(PROVIDER, 'fetchFilingText parse failed', err)
     return null
   }
 }

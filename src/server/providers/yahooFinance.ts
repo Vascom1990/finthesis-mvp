@@ -9,6 +9,9 @@
 import YahooFinance from 'yahoo-finance2'
 import { settings } from '../config'
 import { installYahooFinanceMocks } from '../mock-data/yahooFinance'
+import { logProviderError } from '../logger'
+
+const PROVIDER = 'yahooFinance'
 
 export interface SymbolMatch {
   symbol: string
@@ -65,7 +68,8 @@ export async function fetchLatestPrice(ticker: string): Promise<number | null> {
   try {
     const quote = await _internal.client.quote(ticker)
     return maybeNumber(quote?.regularMarketPrice)
-  } catch {
+  } catch (err) {
+    logProviderError(PROVIDER, 'fetchLatestPrice failed', err)
     return null
   }
 }
@@ -129,7 +133,8 @@ export async function fetchPriceHistory(ticker: string, period: string): Promise
       interval: '1d',
     })
     quotes = result.quotes
-  } catch {
+  } catch (err) {
+    logProviderError(PROVIDER, 'fetchPriceHistory failed', err)
     return []
   }
   if (!quotes || quotes.length === 0) return []
@@ -170,7 +175,8 @@ export async function searchSymbols(query: string, limit = 7): Promise<SymbolMat
   try {
     const result = await _internal.client.search(trimmed, { quotesCount: limit })
     quotes = result.quotes
-  } catch {
+  } catch (err) {
+    logProviderError(PROVIDER, 'searchSymbols failed', err)
     return []
   }
 
@@ -200,7 +206,8 @@ export async function fetchOverview(ticker: string): Promise<Overview | null> {
   let quote: Awaited<ReturnType<typeof _internal.client.quote>>
   try {
     quote = await _internal.client.quote(ticker)
-  } catch {
+  } catch (err) {
+    logProviderError(PROVIDER, 'fetchOverview failed', err)
     return null
   }
   if (!quote) return null
@@ -224,8 +231,9 @@ export async function fetchOverview(ticker: string): Promise<Overview | null> {
   try {
     const summary = await _internal.client.quoteSummary(ticker, { modules: ['assetProfile'] })
     sector = summary.assetProfile?.sector ?? null
-  } catch {
+  } catch (err) {
     // Best-effort: sector is a nice-to-have; leave it null rather than failing the overview.
+    logProviderError(PROVIDER, 'fetchOverview sector lookup failed', err)
   }
 
   return {
@@ -258,7 +266,8 @@ export async function fetchDividends(ticker: string): Promise<DividendEvent[]> {
       events: 'div',
     })
     dividends = result.events?.dividends
-  } catch {
+  } catch (err) {
+    logProviderError(PROVIDER, 'fetchDividends failed', err)
     return []
   }
   if (!dividends || dividends.length === 0) return []

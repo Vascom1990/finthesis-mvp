@@ -6,7 +6,7 @@
 //
 // No vendor-specific JSON shape leaks past this layer. `data` is opaque JSON whose shape
 // is owned by whichever caller writes that `payload_type`.
-import { and, eq } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core'
 import { cachedPayloads } from './db'
 
@@ -76,4 +76,10 @@ export async function writePayload(db: StoreDb, input: WritePayloadInput): Promi
     })
     .returning()
   return rows[0]
+}
+
+/** True if `db` can round-trip a trivial query — used by `GET /health` (F51). */
+export async function pingDb(db: StoreDb): Promise<boolean> {
+  await db.execute(sql`select 1`)
+  return true
 }
