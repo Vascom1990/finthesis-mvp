@@ -14,11 +14,21 @@ import { fetchLatestPrice } from './providers/yahooFinance'
 import { writePayload, type StoreDb } from './store'
 import { db } from './db'
 import { settings } from './config'
+import { withBackoff } from './rateLimit'
 
 export interface IngestResult {
   written: number
   skipped: number
 }
+
+// Bounded backoff/retry for a per-ticker price fetch (REQ-pcrl-007): unlike live routes
+// (which fail fast per context.md's "Retry/backoff scope" decision), this batch job has
+// no request-latency deadline, so a rate-limited/failed fetch gets a few exponentially-
+// spaced retries before the ticker counts as skipped. Yahoo exposes no formal per-call
+// rate-limit signal (REQ-pcrl-006's heuristic), so any failed attempt (`null`) here is a
+// retry candidate.
+export const INGEST_PRICE_RETRY_COUNT = 2
+export const INGEST_PRICE_RETRY_BASE_DELAY_MS = 500
 
 /**
  * Cache the latest yfinance price for each ticker. Returns `{written, skipped}`.
@@ -35,7 +45,11 @@ export async function ingestYfinancePrices(
   for (const raw of tickers) {
     const symbol = normalizeTicker(raw)
     try {
-      const price = await fetchLatestPrice(symbol)
+      const price = await withBackoff(
+        () => fetchLatestPrice(symbol),
+        (result) => result === null,
+        { retries: INGEST_PRICE_RETRY_COUNT, baseDelayMs: INGEST_PRICE_RETRY_BASE_DELAY_MS },
+      )
       if (price === null) {
         console.warn(`ingest[yfinance]: no price for ${symbol}, skipping`)
         skipped++

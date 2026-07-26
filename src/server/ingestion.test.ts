@@ -3,7 +3,13 @@ import cron from 'node-cron'
 import { fetchLatestPrice } from './providers/yahooFinance'
 import { writePayload, readPayload } from './store'
 import { settings } from './config'
-import { ingestYfinancePrices, intervalToCronExpression, scheduleIngestion } from './ingestion'
+import {
+  INGEST_PRICE_RETRY_BASE_DELAY_MS,
+  INGEST_PRICE_RETRY_COUNT,
+  ingestYfinancePrices,
+  intervalToCronExpression,
+  scheduleIngestion,
+} from './ingestion'
 
 vi.mock('./providers/yahooFinance', () => ({
   fetchLatestPrice: vi.fn(),
@@ -58,13 +64,19 @@ describe('ingestYfinancePrices (ports test_ingestion.py)', () => {
     expect((await readPayload({} as never, 'MSFT', 'price'))?.data).toEqual({ price: 150.0 })
   })
 
-  it('skips a ticker without a price and writes nothing for it', async () => {
+  it('skips a ticker without a price and writes nothing for it (exhausting retries)', async () => {
+    vi.useFakeTimers()
     vi.mocked(fetchLatestPrice).mockResolvedValue(null)
 
-    const result = await ingestYfinancePrices(['aapl'])
+    const promise = ingestYfinancePrices(['aapl'])
+    for (let attempt = 0; attempt < INGEST_PRICE_RETRY_COUNT; attempt++) {
+      await vi.advanceTimersByTimeAsync(INGEST_PRICE_RETRY_BASE_DELAY_MS * 2 ** attempt)
+    }
+    const result = await promise
 
     expect(result).toEqual({ written: 0, skipped: 1 })
     expect(await readPayload({} as never, 'AAPL', 'price')).toBeNull()
+    vi.useRealTimers()
   })
 
   it('one bad ticker does not stop the batch', async () => {
@@ -77,6 +89,36 @@ describe('ingestYfinancePrices (ports test_ingestion.py)', () => {
 
     expect(result).toEqual({ written: 1, skipped: 1 })
     expect((await readPayload({} as never, 'GOOD', 'price'))?.data).toEqual({ price: 100.0 })
+  })
+
+  it('retries a rate-limited ticker with backoff and writes it once the retry succeeds (REQ-pcrl-007)', async () => {
+    vi.useFakeTimers()
+    vi.mocked(fetchLatestPrice).mockResolvedValueOnce(null).mockResolvedValueOnce(150.0)
+
+    const promise = ingestYfinancePrices(['msft'])
+    await vi.advanceTimersByTimeAsync(INGEST_PRICE_RETRY_BASE_DELAY_MS)
+    const result = await promise
+
+    expect(result).toEqual({ written: 1, skipped: 0 })
+    expect(fetchLatestPrice).toHaveBeenCalledTimes(2)
+    expect((await readPayload({} as never, 'MSFT', 'price'))?.data).toEqual({ price: 150.0 })
+    vi.useRealTimers()
+  })
+
+  it('exhausts the bounded retry count and still counts the ticker as skipped (REQ-pcrl-007)', async () => {
+    vi.useFakeTimers()
+    vi.mocked(fetchLatestPrice).mockResolvedValue(null)
+
+    const promise = ingestYfinancePrices(['msft'])
+    for (let attempt = 0; attempt < INGEST_PRICE_RETRY_COUNT; attempt++) {
+      await vi.advanceTimersByTimeAsync(INGEST_PRICE_RETRY_BASE_DELAY_MS * 2 ** attempt)
+    }
+    const result = await promise
+
+    expect(result).toEqual({ written: 0, skipped: 1 })
+    // 1 initial attempt + INGEST_PRICE_RETRY_COUNT retries.
+    expect(fetchLatestPrice).toHaveBeenCalledTimes(1 + INGEST_PRICE_RETRY_COUNT)
+    vi.useRealTimers()
   })
 })
 
