@@ -4,6 +4,7 @@
 // letting it code-split. The "-" prefix keeps the router's file-based generator from
 // treating this as a route of its own.
 import { useState } from 'react'
+import { ThemeToggle } from '@/components/ThemeToggle'
 import { useStockHistory } from '@/features/prices/useStockHistory'
 import { useOverview } from '@/features/overview/useOverview'
 import { useStatements } from '@/features/statements/useStatements'
@@ -51,34 +52,51 @@ export function Home() {
 
   return (
     <div className="flex min-h-screen flex-col items-center bg-background px-4 py-8 text-foreground">
-      <h1 className="mb-6 text-3xl font-bold">Finthesis MVP 📈</h1>
+      <div className="mb-6 flex w-full max-w-panel items-center justify-between lg:max-w-grid">
+        <h1 className="text-3xl font-bold">Finthesis MVP 📈</h1>
+        <ThemeToggle />
+      </div>
 
       <TickerSearch defaultTicker={DEFAULT_TICKER} loading={loading} onSubmit={load} />
 
-      <Overview overview={overview} loading={overviewLoading} error={overviewError} />
+      {/* CSS multi-column (`columns-2`), not grid: a 2-col grid pads every row to its
+          tallest cell, leaving large gaps under short panels. Columns pack by actual
+          height instead — but the browser rebalances that packing whenever any panel's
+          height changes, which can move a *later* panel to the other column. Statements is
+          the one panel whose height changes at runtime (switching its Income/Balance/Cash
+          Flow or Annual/Quarterly tabs), so it's ordered last here: nothing in the flow
+          comes after it, so its resizing can no longer shift any other panel's column.
+          Single column on narrow screens; each panel keeps its own max-w-panel cap. */}
+      {/* mb-4: each panel's own mb-4 spaces it from its next column-mate, but doesn't
+          reliably add a trailing gap after the container itself in a `columns` layout —
+          without it, the taller column's last panel sits right up against PriceHistory. */}
+      <div className="mb-4 w-full columns-1 lg:max-w-grid lg:columns-2 lg:gap-4">
+        <Overview overview={overview} loading={overviewLoading} error={overviewError} />
 
-      <Statements statements={statements} loading={statementsLoading} error={statementsError} />
+        <Dividends
+          dividends={dividends}
+          loading={dividendsLoading}
+          error={dividendsError}
+          currency={overview?.currency}
+        />
 
-      <Dividends
-        dividends={dividends}
-        loading={dividendsLoading}
-        error={dividendsError}
-        currency={overview?.currency}
-      />
+        <Filings
+          filings={filings}
+          loading={filingsLoading}
+          error={filingsError}
+          symbol={ticker}
+          formFilter={filingsForm}
+          onFormFilterChange={setFilingsForm}
+          sentiments={sentiments}
+          onScoreAll={scoreAll}
+          scoringAll={scoringAll}
+          remainingCount={sentimentRemaining}
+        />
 
-      <Filings
-        filings={filings}
-        loading={filingsLoading}
-        error={filingsError}
-        formFilter={filingsForm}
-        onFormFilterChange={setFilingsForm}
-        sentiments={sentiments}
-        onScoreAll={scoreAll}
-        scoringAll={scoringAll}
-        remainingCount={sentimentRemaining}
-      />
+        <News news={news} loading={newsLoading} error={newsError} />
 
-      <News news={news} loading={newsLoading} error={newsError} />
+        <Statements statements={statements} loading={statementsLoading} error={statementsError} />
+      </div>
 
       <PriceHistory
         ticker={ticker}

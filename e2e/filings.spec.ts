@@ -38,12 +38,19 @@ test('a filing settles out of its loading state without falling into an error st
 test('the form filter narrows to fewer rows and back', async ({ page }) => {
   // Filings.tsx's `forms` filter is server-side (a refetch, not a client-side slice), so
   // it's the one control on this panel that a component test genuinely cannot prove.
+  //
+  // waitForPanelsLoaded() waits for "Loading …" text to disappear, but Filings.tsx keeps
+  // showing the previous (stale, dimmed) table during a same-symbol filter refetch rather
+  // than collapsing to that loading text — so that text never appears here at all. Wait
+  // on the table's own aria-busy instead, which *does* track the in-flight refetch.
   const formFilter = page.getByRole('combobox', { name: 'Filter by form type' })
+  const waitForFreshFilings = () => expect(page.locator('[aria-busy="true"]')).toHaveCount(0)
+
   await expect(formFilter).toHaveValue('')
   const originalRowCount = await filingsTable(page).getByRole('row').count()
 
   await formFilter.selectOption('10-K')
-  await waitForPanelsLoaded(page)
+  await waitForFreshFilings()
   await expect(formFilter).toHaveValue('10-K')
 
   const rows = await filingsTable(page).getByRole('row').all()
@@ -60,11 +67,11 @@ test('the form filter narrows to fewer rows and back', async ({ page }) => {
   }
 
   await formFilter.selectOption('8-K')
-  await waitForPanelsLoaded(page)
+  await waitForFreshFilings()
   await expect(formFilter).toHaveValue('8-K')
 
   await formFilter.selectOption('')
-  await waitForPanelsLoaded(page)
+  await waitForFreshFilings()
   await expect(formFilter).toHaveValue('')
   expect(await filingsTable(page).getByRole('row').count()).toBe(originalRowCount)
 })

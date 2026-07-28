@@ -95,7 +95,7 @@ function Statements({ statements, loading, error }: StatementsProps) {
 
   return (
     <Panel>
-      <h2 className="sr-only">Financial statements</h2>
+      <h2 className="mb-3 text-base font-semibold">Financial statements</h2>
       <div className="flex flex-wrap justify-between gap-3">
         <SegmentedControl options={TABS} value={tab} onSelect={setTab} ariaLabel="Statement type" />
         <SegmentedControl

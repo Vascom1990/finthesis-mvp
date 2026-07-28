@@ -33,12 +33,15 @@ function renderSection(overrides: Partial<React.ComponentProps<typeof PriceHisto
 }
 
 describe('PriceHistory', () => {
-  it('captions the chart with the ticker, point count and range', async () => {
+  it('captions the chart with the ticker and point count, and reflects the range in the selector', async () => {
     renderSection()
 
     expect(await screen.findByTestId('price-chart')).toHaveTextContent('2 points, candles')
-    expect(screen.getByText(/2 days \(1M\)/)).toBeInTheDocument()
+    expect(screen.getByText(/2 days/)).toBeInTheDocument()
     expect(screen.getByText('AAPL')).toBeInTheDocument()
+    // The period isn't repeated in the title — the selector right next to it already shows it.
+    expect(screen.queryByText(/\(1M\)/)).not.toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: /chart range/i })).toHaveValue('1M')
   })
 
   it('reports the error as an alert instead of the chart', () => {
@@ -53,7 +56,7 @@ describe('PriceHistory', () => {
     // with the chart.
     renderSection({ error: 'Could not connect to the backend.', history: null })
 
-    expect(screen.getByRole('button', { name: '1D' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: /chart range/i })).toBeInTheDocument()
   })
 
   it('shows the loading caption and hides the chart while a new range loads', () => {
@@ -77,13 +80,15 @@ describe('PriceHistory', () => {
   it('disables the range selector while loading', () => {
     renderSection({ loading: true })
 
-    expect(screen.getByRole('button', { name: '6M' })).toBeDisabled()
+    expect(screen.getByRole('combobox', { name: /chart range/i })).toBeDisabled()
   })
 
   it('reports the picked range', () => {
     const { onSelectPeriod } = renderSection()
 
-    fireEvent.click(screen.getByRole('button', { name: '1Y' }))
+    fireEvent.change(screen.getByRole('combobox', { name: /chart range/i }), {
+      target: { value: '1Y' },
+    })
 
     expect(onSelectPeriod).toHaveBeenCalledWith('1Y')
   })
