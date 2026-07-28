@@ -15,7 +15,9 @@
 import { settings } from '../config'
 import { fetchJson } from '../httpClient'
 import { installFinnhubMocks } from '../mock-data/finnhub'
+import { logProviderError } from '../logger'
 
+const PROVIDER = 'finnhub'
 const COMPANY_NEWS_URL = 'https://finnhub.io/api/v1/company-news'
 
 // Default look-back window for the recent-news feed, in days.
@@ -122,7 +124,8 @@ export async function fetchCompanyNews(
   let raw: unknown
   try {
     raw = await _internal.httpGetJson(`${COMPANY_NEWS_URL}?${params.toString()}`)
-  } catch {
+  } catch (err) {
+    logProviderError(PROVIDER, 'fetchCompanyNews failed', err)
     return null
   }
   if (raw === null || !Array.isArray(raw)) return null
