@@ -45,14 +45,9 @@ test.describe('charts', () => {
   // The single biggest blind spot in jsdom: Recharts measures its container to decide
   // what to draw, and jsdom reports every element as 0x0. A chart can "render" in a unit
   // test and still paint nothing in a browser.
-  test('both lazy-loaded charts paint a non-empty SVG', async ({ page }) => {
+  test('the lazy-loaded price chart paints a non-empty SVG', async ({ page }) => {
     await page.goto('/')
     await waitForPanelsLoaded(page)
-
-    const dividends = page.getByRole('img', { name: 'Recent dividend amounts' })
-    await expect(dividends.locator('svg')).toBeVisible()
-    // Bars only exist if Recharts resolved a real width and height.
-    await expect(dividends.locator('.recharts-bar-rectangle').first()).toBeVisible()
 
     // The price chart defaults to candles (PriceChart.tsx `defaultMode = 'candles'`),
     // which renders one <g class="candle"> per point via a custom Bar shape — not the
@@ -81,8 +76,7 @@ test.describe('charts', () => {
     await waitForPanelsLoaded(page)
 
     // Scoped to PriceHistory's own root div, which wraps both ChartModeSelector and the
-    // chart itself — the page also has a dividends chart, so unscoped
-    // `.recharts-surface`/`.candle` queries would count both charts' elements together.
+    // chart itself.
     const priceChart = page.locator('div.flex.w-full.max-w-panel.flex-col.items-center')
     const selector = priceChart.getByRole('group', { name: 'Chart type' })
     const candleButton = selector.getByRole('button', { name: 'Candles' })
@@ -130,17 +124,14 @@ test.describe('charts', () => {
       return Number(text.match(/(\d+) days/)?.[1])
     }
 
-    const oneMonthButton = page.getByRole('button', { name: '1M', exact: true })
-    const oneYearButton = page.getByRole('button', { name: '1Y', exact: true })
+    const rangeSelect = page.getByRole('combobox', { name: 'Chart range' })
 
-    await expect(oneMonthButton).toHaveAttribute('aria-pressed', 'true')
+    await expect(rangeSelect).toHaveValue('1M')
     const oneMonthDays = await readDays()
     expect(oneMonthDays).toBeGreaterThan(0)
 
-    await oneYearButton.click()
-    await expect(oneYearButton).toHaveAttribute('aria-pressed', 'true')
-    await expect(oneMonthButton).toHaveAttribute('aria-pressed', 'false')
-    await expect(caption()).toHaveText(/\(1Y\)$/)
+    await rangeSelect.selectOption('1Y')
+    await expect(rangeSelect).toHaveValue('1Y')
 
     const oneYearDays = await readDays()
     expect(oneYearDays).toBeGreaterThan(oneMonthDays!)
@@ -162,9 +153,7 @@ test.describe('charts', () => {
     // waitForPanelsLoaded only tracks the panels' own data fetches, not the lazy chart
     // chunk's request — that can still be in flight a moment after panels report loaded,
     // so poll rather than checking the array synchronously.
-    await expect
-      .poll(() => chunks.some((url) => /recharts|PriceChart|DividendsChart/i.test(url)))
-      .toBe(true)
+    await expect.poll(() => chunks.some((url) => /recharts|PriceChart/i.test(url))).toBe(true)
   })
 })
 
@@ -222,7 +211,7 @@ test.describe('layout', () => {
     }))
     expect(before.scrollY).toBeGreaterThan(0) // the page must actually be scrollable
 
-    await page.getByRole('button', { name: '1Y', exact: true }).click()
+    await page.getByRole('combobox', { name: 'Chart range' }).selectOption('1Y')
     await expect(page.getByText(/^Loading .* history/)).toBeVisible()
 
     const during = await page.evaluate(() => ({

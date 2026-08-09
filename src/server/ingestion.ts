@@ -14,6 +14,7 @@ import { fetchLatestPrice } from './providers/yahooFinance'
 import { writePayload, type StoreDb } from './store'
 import { db } from './db'
 import { settings } from './config'
+import { logger } from './logger'
 import { withBackoff } from './rateLimit'
 
 export interface IngestResult {
@@ -51,7 +52,7 @@ export async function ingestYfinancePrices(
         { retries: INGEST_PRICE_RETRY_COUNT, baseDelayMs: INGEST_PRICE_RETRY_BASE_DELAY_MS },
       )
       if (price === null) {
-        console.warn(`ingest[yfinance]: no price for ${symbol}, skipping`)
+        logger.warn('ingest[yfinance]: no price, skipping', { symbol })
         skipped++
         continue
       }
@@ -63,11 +64,14 @@ export async function ingestYfinancePrices(
       })
       written++
     } catch (err) {
-      console.error(`ingest[yfinance]: failed for ${symbol}`, err)
+      logger.error('ingest[yfinance]: failed', {
+        symbol,
+        error: err instanceof Error ? err.message : String(err),
+      })
       skipped++
     }
   }
-  console.info(`ingest[yfinance]: wrote ${written}, skipped ${skipped}`)
+  logger.info('ingest[yfinance]: batch complete', { written, skipped })
   return { written, skipped }
 }
 
@@ -101,8 +105,9 @@ export function scheduleIngestion(): ScheduledTask | null {
     },
     { name: 'yfinance-prices', noOverlap: true },
   )
-  console.info(
-    `Ingestion scheduler started: ${settings.trackedTickers.length} ticker(s) every ${settings.ingestIntervalMinutes} min`,
-  )
+  logger.info('Ingestion scheduler started', {
+    tickers: settings.trackedTickers.length,
+    intervalMinutes: settings.ingestIntervalMinutes,
+  })
   return task
 }

@@ -20,28 +20,30 @@ import * as cheerio from 'cheerio'
 import { settings } from '../config'
 import { fetchJson, fetchWithTimeout } from '../httpClient'
 import { installSecEdgarMocks } from '../mock-data/secEdgar'
+import { logger, logProviderError } from '../logger'
 import { RateLimitTracker } from '../rateLimit'
+
+const PROVIDER = 'secEdgar'
 
 // Heuristic rate-limit detection (REQ-pcrl-006): SEC EDGAR has no hard rate limit (fair-
 // use User-Agent policy only), so a streak of consecutive failures across this module's
 // functions is treated as a possible rate-limit condition — shares the `RateLimitTracker`
 // class with `yahooFinance.ts`, tracked under its own `secEdgar` provider key.
-const RATE_LIMIT_PROVIDER = 'secEdgar'
 const rateLimitTracker = new RateLimitTracker()
 
 function recordSuccess(): void {
-  rateLimitTracker.recordSuccess(RATE_LIMIT_PROVIDER)
+  rateLimitTracker.recordSuccess(PROVIDER)
 }
 
 function recordFailure(): void {
-  if (rateLimitTracker.recordFailure(RATE_LIMIT_PROVIDER)) {
-    console.warn('secEdgar: possible rate limit (3+ consecutive failures)')
+  if (rateLimitTracker.recordFailure(PROVIDER)) {
+    logger.warn('secEdgar: possible rate limit (3+ consecutive failures)', { provider: PROVIDER })
   }
 }
 
 /** Test-only: reset the in-process rate-limit streak so tests don't leak state. */
 export function resetSecEdgarRateLimitTrackerForTests(): void {
-  rateLimitTracker.recordSuccess(RATE_LIMIT_PROVIDER)
+  rateLimitTracker.recordSuccess(PROVIDER)
 }
 
 // SEC endpoints. The ticker→CIK map lives on www.sec.gov; XBRL facts + submissions on
@@ -354,7 +356,8 @@ async function httpGetText(url: string): Promise<string | null> {
       }
     }
     return Buffer.concat(chunks.map((chunk) => Buffer.from(chunk))).toString('utf-8')
-  } catch {
+  } catch (err) {
+    logProviderError(PROVIDER, 'httpGetText failed', err)
     return null
   }
 }
@@ -419,7 +422,8 @@ export async function lookupCik(symbol: string): Promise<string | null> {
   try {
     const mapping = await tickerCikMap()
     return mapping.get(symbol.trim().toUpperCase()) ?? null
-  } catch {
+  } catch (err) {
+    logProviderError(PROVIDER, 'lookupCik failed', err)
     return null
   }
 }
@@ -547,7 +551,8 @@ export async function fetchFilingText(url: string): Promise<string | null> {
     })
     const text = parts.join(' ')
     return text || null
-  } catch {
+  } catch (err) {
+    logProviderError(PROVIDER, 'fetchFilingText parse failed', err)
     return null
   }
 }

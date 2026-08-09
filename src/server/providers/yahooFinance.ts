@@ -9,7 +9,10 @@
 import YahooFinance from 'yahoo-finance2'
 import { settings } from '../config'
 import { installYahooFinanceMocks } from '../mock-data/yahooFinance'
+import { logger, logProviderError } from '../logger'
 import { RateLimitTracker } from '../rateLimit'
+
+const PROVIDER = 'yahooFinance'
 
 export interface SymbolMatch {
   symbol: string
@@ -65,22 +68,23 @@ function maybeNumber(value: unknown): number | null {
 // formal rate-limit signal, so every exported function here shares one consecutive-
 // failure streak under the same provider key — a burst of failures across *any* of
 // them (not just one) is what actually indicates throttling in practice.
-const RATE_LIMIT_PROVIDER = 'yahooFinance'
 const rateLimitTracker = new RateLimitTracker()
 
 function recordSuccess(): void {
-  rateLimitTracker.recordSuccess(RATE_LIMIT_PROVIDER)
+  rateLimitTracker.recordSuccess(PROVIDER)
 }
 
 function recordFailure(): void {
-  if (rateLimitTracker.recordFailure(RATE_LIMIT_PROVIDER)) {
-    console.warn('yahooFinance: possible rate limit (3+ consecutive failures)')
+  if (rateLimitTracker.recordFailure(PROVIDER)) {
+    logger.warn('yahooFinance: possible rate limit (3+ consecutive failures)', {
+      provider: PROVIDER,
+    })
   }
 }
 
 /** Test-only: reset the in-process rate-limit streak so tests don't leak state. */
 export function resetYahooRateLimitTrackerForTests(): void {
-  rateLimitTracker.recordSuccess(RATE_LIMIT_PROVIDER)
+  rateLimitTracker.recordSuccess(PROVIDER)
 }
 
 /** Return the most recent closing price, or `null` if unknown/unavailable. */
@@ -89,7 +93,8 @@ export async function fetchLatestPrice(ticker: string): Promise<number | null> {
     const quote = await _internal.client.quote(ticker)
     recordSuccess()
     return maybeNumber(quote?.regularMarketPrice)
-  } catch {
+  } catch (err) {
+    logProviderError(PROVIDER, 'fetchLatestPrice failed', err)
     recordFailure()
     return null
   }
@@ -155,7 +160,8 @@ export async function fetchPriceHistory(ticker: string, period: string): Promise
     })
     quotes = result.quotes
     recordSuccess()
-  } catch {
+  } catch (err) {
+    logProviderError(PROVIDER, 'fetchPriceHistory failed', err)
     recordFailure()
     return []
   }
@@ -198,7 +204,8 @@ export async function searchSymbols(query: string, limit = 7): Promise<SymbolMat
     const result = await _internal.client.search(trimmed, { quotesCount: limit })
     quotes = result.quotes
     recordSuccess()
-  } catch {
+  } catch (err) {
+    logProviderError(PROVIDER, 'searchSymbols failed', err)
     recordFailure()
     return []
   }
@@ -230,7 +237,8 @@ export async function fetchOverview(ticker: string): Promise<Overview | null> {
   try {
     quote = await _internal.client.quote(ticker)
     recordSuccess()
-  } catch {
+  } catch (err) {
+    logProviderError(PROVIDER, 'fetchOverview failed', err)
     recordFailure()
     return null
   }
@@ -255,8 +263,9 @@ export async function fetchOverview(ticker: string): Promise<Overview | null> {
   try {
     const summary = await _internal.client.quoteSummary(ticker, { modules: ['assetProfile'] })
     sector = summary.assetProfile?.sector ?? null
-  } catch {
+  } catch (err) {
     // Best-effort: sector is a nice-to-have; leave it null rather than failing the overview.
+    logProviderError(PROVIDER, 'fetchOverview sector lookup failed', err)
   }
 
   return {
@@ -292,7 +301,8 @@ export async function fetchDividends(ticker: string): Promise<DividendEvent[] | 
     })
     dividends = result.events?.dividends
     recordSuccess()
-  } catch {
+  } catch (err) {
+    logProviderError(PROVIDER, 'fetchDividends failed', err)
     recordFailure()
     return null
   }

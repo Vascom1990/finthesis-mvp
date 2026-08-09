@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Panel } from '@/components/Panel'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -74,6 +74,9 @@ interface FilingsProps {
   filings: FilingsResponse | null
   loading: boolean
   error: string | null
+  /** Active ticker, so a symbol switch never shows the previous symbol's stale filings
+   * (see the `displayFilings` comment below) — only a form-filter refetch should. */
+  symbol?: string
   /** Selected server-side form filter (`forms` query; '' = all forms), owned by App. */
   formFilter?: string
   onFormFilterChange?: (forms: string) => void
@@ -94,6 +97,7 @@ function Filings({
   filings,
   loading,
   error,
+  symbol,
   formFilter = '',
   onFormFilterChange,
   sentiments = {},
@@ -101,23 +105,38 @@ function Filings({
   scoringAll = false,
   remainingCount = 0,
 }: FilingsProps) {
+  // useFilings reports `filings: null` the instant a refetch starts (symbol or form-filter
+  // change), so rendering it directly would collapse the table down to a one-line loading
+  // message on every filter change — a jarring height drop that (worse, in the masonry
+  // panel layout) reflows every panel after it. Keep the last response around and keep
+  // rendering it (dimmed) while a refetch is in flight, but only when it's still the same
+  // symbol — a symbol switch must never flash the previous ticker's filings, so that case
+  // falls through to the plain loading message below same as before.
+  const [lastFilings, setLastFilings] = useState(filings)
+  useEffect(() => {
+    if (filings) setLastFilings(filings)
+  }, [filings])
+  const staleIsSameSymbol = !symbol || lastFilings?.symbol === symbol
+  const displayFilings = filings ?? (staleIsSameSymbol ? lastFilings : null)
+  const isRevalidating = loading && !!displayFilings
+
   // Held in a memo so the render path shares one stable array (a fresh `[]` fallback each
   // render would churn the memo dependency). The backend has already applied the filter,
   // so the rows are rendered as-is — no client-side filtering.
-  const items = useMemo(() => filings?.filings ?? [], [filings])
+  const items = useMemo(() => displayFilings?.filings ?? [], [displayFilings])
 
   // A hard error hides the controls entirely; return early so it renders like the sibling
   // panels (an Alert, no heading).
   if (error) return <Panel error={error} />
   // Nothing loaded and nothing in flight: render nothing rather than an empty framed panel.
-  if (!loading && !filings) return null
+  if (!loading && !displayFilings) return null
 
   // Past the guards, we're either loading or holding filings — so the controls (and their
   // form selector) always render, staying visible while a filter change refetches.
   const canScoreAll = remainingCount > 0 && !scoringAll
 
   let body: ReactNode
-  if (loading) {
+  if (loading && !displayFilings) {
     body = <p className="text-sm text-muted-foreground">Loading filings…</p>
   } else if (items.length === 0) {
     body = (
@@ -129,7 +148,10 @@ function Filings({
     )
   } else {
     body = (
-      <div className="max-h-65 overflow-y-auto">
+      <div
+        className={cn('max-h-65 overflow-y-auto', isRevalidating && 'opacity-50')}
+        aria-busy={isRevalidating}
+      >
         <Table>
           <TableCaption className="sr-only">Recent SEC filings</TableCaption>
           <TableHeader>

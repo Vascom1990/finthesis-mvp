@@ -15,8 +15,10 @@
 import { settings } from '../config'
 import { fetchJsonWithStatus } from '../httpClient'
 import { installFinnhubMocks } from '../mock-data/finnhub'
+import { logger, logProviderError } from '../logger'
 import { isRateLimitStatus } from '../rateLimit'
 
+const PROVIDER = 'finnhub'
 const COMPANY_NEWS_URL = 'https://finnhub.io/api/v1/company-news'
 
 // Default look-back window for the recent-news feed, in days.
@@ -126,12 +128,15 @@ export async function fetchCompanyNews(
     const result = await _internal.httpGetJson(`${COMPANY_NEWS_URL}?${params.toString()}`)
     status = result.status
     raw = result.data
-  } catch {
+  } catch (err) {
+    logProviderError(PROVIDER, 'fetchCompanyNews failed', err)
     return null
   }
 
   if (isRateLimitStatus(status)) {
-    console.warn(`finnhub: rate limited (429) fetching company-news for ${symbol}`)
+    logger.warn(`finnhub: rate limited (429) fetching company-news for ${symbol}`, {
+      provider: PROVIDER,
+    })
     return null
   }
   if (raw === null || !Array.isArray(raw)) return null
