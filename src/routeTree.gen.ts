@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as HealthRouteImport } from './routes/health'
 import { Route as ApiSearchRouteImport } from './routes/api/search'
+import { Route as ApiWatchlistRouteImport } from './routes/api/watchlist'
 import { Route as ApiDividendsSymbolRouteImport } from './routes/api/dividends/$symbol'
 import { Route as ApiFilingsSymbolRouteImport } from './routes/api/filings/$symbol'
 import { Route as ApiHistoryTickerRouteImport } from './routes/api/history/$ticker'
@@ -35,6 +36,11 @@ const HealthRoute = HealthRouteImport.update({
 const ApiSearchRoute = ApiSearchRouteImport.update({
   id: '/api/search',
   path: '/api/search',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiWatchlistRoute = ApiWatchlistRouteImport.update({
+  id: '/api/watchlist',
+  path: '/api/watchlist',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiDividendsSymbolRoute = ApiDividendsSymbolRouteImport.update({
@@ -88,6 +94,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/health': typeof HealthRoute
   '/api/search': typeof ApiSearchRoute
+  '/api/watchlist': typeof ApiWatchlistRoute
   '/api/dividends/$symbol': typeof ApiDividendsSymbolRoute
   '/api/filings/$symbol': typeof ApiFilingsSymbolRouteWithChildren
   '/api/history/$ticker': typeof ApiHistoryTickerRoute
@@ -102,6 +109,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/health': typeof HealthRoute
   '/api/search': typeof ApiSearchRoute
+  '/api/watchlist': typeof ApiWatchlistRoute
   '/api/dividends/$symbol': typeof ApiDividendsSymbolRoute
   '/api/filings/$symbol': typeof ApiFilingsSymbolRouteWithChildren
   '/api/history/$ticker': typeof ApiHistoryTickerRoute
@@ -117,6 +125,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/health': typeof HealthRoute
   '/api/search': typeof ApiSearchRoute
+  '/api/watchlist': typeof ApiWatchlistRoute
   '/api/dividends/$symbol': typeof ApiDividendsSymbolRoute
   '/api/filings/$symbol': typeof ApiFilingsSymbolRouteWithChildren
   '/api/history/$ticker': typeof ApiHistoryTickerRoute
@@ -133,6 +142,7 @@ export interface FileRouteTypes {
     | '/'
     | '/health'
     | '/api/search'
+    | '/api/watchlist'
     | '/api/dividends/$symbol'
     | '/api/filings/$symbol'
     | '/api/history/$ticker'
@@ -147,6 +157,7 @@ export interface FileRouteTypes {
     | '/'
     | '/health'
     | '/api/search'
+    | '/api/watchlist'
     | '/api/dividends/$symbol'
     | '/api/filings/$symbol'
     | '/api/history/$ticker'
@@ -161,6 +172,7 @@ export interface FileRouteTypes {
     | '/'
     | '/health'
     | '/api/search'
+    | '/api/watchlist'
     | '/api/dividends/$symbol'
     | '/api/filings/$symbol'
     | '/api/history/$ticker'
@@ -176,6 +188,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   HealthRoute: typeof HealthRoute
   ApiSearchRoute: typeof ApiSearchRoute
+  ApiWatchlistRoute: typeof ApiWatchlistRoute
   ApiDividendsSymbolRoute: typeof ApiDividendsSymbolRoute
   ApiFilingsSymbolRoute: typeof ApiFilingsSymbolRouteWithChildren
   ApiHistoryTickerRoute: typeof ApiHistoryTickerRoute
@@ -206,6 +219,13 @@ declare module '@tanstack/react-router' {
       path: '/api/search'
       fullPath: '/api/search'
       preLoaderRoute: typeof ApiSearchRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/watchlist': {
+      id: '/api/watchlist'
+      path: '/api/watchlist'
+      fullPath: '/api/watchlist'
+      preLoaderRoute: typeof ApiWatchlistRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/dividends/$symbol': {
@@ -302,6 +322,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   HealthRoute: HealthRoute,
   ApiSearchRoute: ApiSearchRoute,
+  ApiWatchlistRoute: ApiWatchlistRoute,
   ApiDividendsSymbolRoute: ApiDividendsSymbolRoute,
   ApiFilingsSymbolRoute: ApiFilingsSymbolRouteWithChildren,
   ApiHistoryTickerRoute: ApiHistoryTickerRoute,
