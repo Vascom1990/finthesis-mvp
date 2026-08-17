@@ -39,14 +39,22 @@ vi.mock('@/features/news/api', async (importActual) => ({
   ...(await importActual()),
   getNews: () => new Promise(() => {}),
 }))
+// Unlike the panels above, this one resolves: the dashboard renders only once the active
+// ticker resolves from the watchlist, and an empty list resolves it to the AAPL default.
+vi.mock('@/features/watchlist/api', async (importActual) => ({
+  ...(await importActual()),
+  getWatchlist: () => Promise.resolve({ symbols: [] }),
+}))
 
 describe('/ dashboard route', () => {
-  it('renders the title and the ticker search input', () => {
+  it('renders the title and the ticker search input', async () => {
     render(<Home />)
 
     expect(screen.getByRole('heading', { name: /finthesis mvp/i })).toBeInTheDocument()
     // The filings panel keeps its form <select> (a combobox) mounted during load, so query
     // the ticker input by its placeholder rather than by the now-ambiguous combobox role.
-    expect(screen.getByPlaceholderText(/enter a ticker/i)).toBeInTheDocument()
+    // Awaited rather than synchronous: the dashboard mounts once the active ticker
+    // resolves from the watchlist (design.md A1), which is a tick after the first render.
+    expect(await screen.findByPlaceholderText(/enter a ticker/i)).toBeInTheDocument()
   })
 })

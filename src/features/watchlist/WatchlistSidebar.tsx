@@ -4,9 +4,15 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { toErrorMessage } from '@/lib/http'
 import { cn } from '@/lib/utils'
-import { useWatchlist } from './useWatchlist'
+import type { Watchlist } from './useWatchlist'
 
 interface WatchlistSidebarProps {
+  /**
+   * The watchlist, owned by the dashboard rather than by this component: the active
+   * ticker resolves from the same list, and the search's add-shortcut mutates it, so one
+   * shared instance means one GET and one source of truth.
+   */
+  watchlist: Watchlist
   /** The symbol the dashboard is currently showing, or `null` before it resolves. */
   activeTicker: string | null
   onSelect: (symbol: string) => void
@@ -21,8 +27,8 @@ interface WatchlistSidebarProps {
  * (the dashboard still works, falling back to AAPL); a failed *add* renders inline so the
  * existing list stays usable.
  */
-export function WatchlistSidebar({ activeTicker, onSelect }: WatchlistSidebarProps) {
-  const { symbols, loading, error, add, remove } = useWatchlist()
+export function WatchlistSidebar({ watchlist, activeTicker, onSelect }: WatchlistSidebarProps) {
+  const { symbols, loading, error, add, remove } = watchlist
   const [draft, setDraft] = useState('')
   const [addError, setAddError] = useState<string | null>(null)
 

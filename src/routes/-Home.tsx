@@ -3,8 +3,10 @@
 // anything else: that extra export pulls the whole module into the main bundle instead of
 // letting it code-split. The "-" prefix keeps the router's file-based generator from
 // treating this as a route of its own.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ThemeToggle } from '@/components/ThemeToggle'
+import { WatchlistSidebar } from '@/features/watchlist/WatchlistSidebar'
+import { useWatchlist } from '@/features/watchlist/useWatchlist'
 import { useStockHistory } from '@/features/prices/useStockHistory'
 import { useOverview } from '@/features/overview/useOverview'
 import { useStatements } from '@/features/statements/useStatements'
@@ -27,11 +29,75 @@ const DEFAULT_PERIOD: Period = '1M'
 
 // Composes the page: owns the selected ticker and hands it to each feature. Every
 // section renders its own loading and error states, so there is none of that here.
+//
+// The active ticker resolves from the watchlist (design.md A1): it starts unresolved
+// rather than seeded with AAPL, so a watchlist whose first symbol isn't AAPL never
+// fetches AAPL first and flashes it. `Dashboard` renders only once it resolves, which is
+// why the panels live there — every feature hook then receives a real symbol and none of
+// them needs a null case.
 export function Home() {
+  // The user's explicit choice (sidebar row or search). Null until they pick one, so the
+  // watchlist default below applies only while they haven't.
+  const [selectedTicker, setSelectedTicker] = useState<string | null>(null)
+  // Owned here, not in the sidebar: the default-ticker resolver below and the search's
+  // add-shortcut both read and mutate the same list, so one instance means one GET and
+  // one source of truth.
+  const watchlist = useWatchlist()
+  const { symbols, loaded } = watchlist
+
+  // Derived, not stored: computing this during render (instead of setting state from an
+  // effect once `loaded` flips) keeps the one-shot resolver from needing an effect at all
+  // — the same reason the data hooks here derive `loading` rather than setting it.
+  const activeTicker = selectedTicker ?? (loaded ? (symbols[0] ?? DEFAULT_TICKER) : null)
+
+  return (
+    <div className="flex min-h-screen flex-col items-center bg-background px-4 py-8 text-foreground">
+      <div className="mb-6 flex w-full max-w-panel items-center justify-between lg:max-w-grid">
+        <h1 className="text-3xl font-bold">Finthesis MVP 📈</h1>
+        <ThemeToggle />
+      </div>
+
+      {/* Sidebar beside the dashboard from `lg` up, stacked above it on narrow screens. */}
+      <div className="flex w-full max-w-panel flex-col gap-4 lg:max-w-grid lg:flex-row lg:items-start">
+        <aside className="w-full lg:w-56 lg:shrink-0">
+          <WatchlistSidebar
+            watchlist={watchlist}
+            activeTicker={activeTicker}
+            onSelect={setSelectedTicker}
+          />
+        </aside>
+
+        <main className="flex w-full min-w-0 flex-col items-center">
+          {activeTicker === null ? (
+            <p className="text-sm text-muted-foreground">Loading watchlist…</p>
+          ) : (
+            <Dashboard ticker={activeTicker} onSelectTicker={setSelectedTicker} />
+          )}
+        </main>
+      </div>
+    </div>
+  )
+}
+
+interface DashboardProps {
+  /** Always resolved — Home renders this only once the active ticker is known. */
+  ticker: string
+  onSelectTicker: (symbol: string) => void
+}
+
+function Dashboard({ ticker: activeTicker, onSelectTicker }: DashboardProps) {
   const { ticker, period, history, loading, error, load, selectPeriod } = useStockHistory(
     DEFAULT_PERIOD,
-    DEFAULT_TICKER,
+    activeTicker,
   )
+
+  // useStockHistory seeds its ticker once and then owns it (its `load` also drives the
+  // retry nonce), so selecting a different symbol upstream has to be pushed into it.
+  // The guard makes this a no-op on every other render, and it settles in one.
+  useEffect(() => {
+    if (ticker !== activeTicker) load(activeTicker)
+  }, [ticker, activeTicker, load])
+
   const { overview, loading: overviewLoading, error: overviewError } = useOverview(ticker)
   const { statements, loading: statementsLoading, error: statementsError } = useStatements(ticker)
   const { dividends, loading: dividendsLoading, error: dividendsError } = useDividends(ticker)
@@ -51,13 +117,11 @@ export function Home() {
   const { news, loading: newsLoading, error: newsError } = useNews(ticker)
 
   return (
-    <div className="flex min-h-screen flex-col items-center bg-background px-4 py-8 text-foreground">
-      <div className="mb-6 flex w-full max-w-panel items-center justify-between lg:max-w-grid">
-        <h1 className="text-3xl font-bold">Finthesis MVP 📈</h1>
-        <ThemeToggle />
-      </div>
-
-      <TickerSearch defaultTicker={DEFAULT_TICKER} loading={loading} onSubmit={load} />
+    <>
+      {/* Loads any symbol, whether or not it's tracked — deliberately distinct from the
+          sidebar's add control, which manages the list (design.md "Add control"). The
+          loaded symbol becomes the active one, so the sidebar marks it when tracked. */}
+      <TickerSearch defaultTicker={activeTicker} loading={loading} onSubmit={onSelectTicker} />
 
       {/* CSS multi-column (`columns-2`), not grid: a 2-col grid pads every row to its
           tallest cell, leaving large gaps under short panels. Columns pack by actual
@@ -106,6 +170,6 @@ export function Home() {
         error={error}
         onSelectPeriod={selectPeriod}
       />
-    </div>
+    </>
   )
 }
