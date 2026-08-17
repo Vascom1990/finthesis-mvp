@@ -6,7 +6,8 @@
 import { useEffect, useState } from 'react'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { WatchlistSidebar } from '@/features/watchlist/WatchlistSidebar'
-import { useWatchlist } from '@/features/watchlist/useWatchlist'
+import { WatchlistToggle } from '@/features/watchlist/WatchlistToggle'
+import { useWatchlist, type Watchlist } from '@/features/watchlist/useWatchlist'
 import { useStockHistory } from '@/features/prices/useStockHistory'
 import { useOverview } from '@/features/overview/useOverview'
 import { useStatements } from '@/features/statements/useStatements'
@@ -71,7 +72,11 @@ export function Home() {
           {activeTicker === null ? (
             <p className="text-sm text-muted-foreground">Loading watchlist…</p>
           ) : (
-            <Dashboard ticker={activeTicker} onSelectTicker={setSelectedTicker} />
+            <Dashboard
+              ticker={activeTicker}
+              onSelectTicker={setSelectedTicker}
+              watchlist={watchlist}
+            />
           )}
         </main>
       </div>
@@ -83,9 +88,10 @@ interface DashboardProps {
   /** Always resolved — Home renders this only once the active ticker is known. */
   ticker: string
   onSelectTicker: (symbol: string) => void
+  watchlist: Watchlist
 }
 
-function Dashboard({ ticker: activeTicker, onSelectTicker }: DashboardProps) {
+function Dashboard({ ticker: activeTicker, onSelectTicker, watchlist }: DashboardProps) {
   const { ticker, period, history, loading, error, load, selectPeriod } = useStockHistory(
     DEFAULT_PERIOD,
     activeTicker,
@@ -121,7 +127,10 @@ function Dashboard({ ticker: activeTicker, onSelectTicker }: DashboardProps) {
       {/* Loads any symbol, whether or not it's tracked — deliberately distinct from the
           sidebar's add control, which manages the list (design.md "Add control"). The
           loaded symbol becomes the active one, so the sidebar marks it when tracked. */}
-      <TickerSearch defaultTicker={activeTicker} loading={loading} onSubmit={onSelectTicker} />
+      <div className="flex w-full max-w-panel items-center justify-center gap-2">
+        <TickerSearch defaultTicker={activeTicker} loading={loading} onSubmit={onSelectTicker} />
+        <WatchlistToggle watchlist={watchlist} symbol={activeTicker} />
+      </div>
 
       {/* CSS multi-column (`columns-2`), not grid: a 2-col grid pads every row to its
           tallest cell, leaving large gaps under short panels. Columns pack by actual

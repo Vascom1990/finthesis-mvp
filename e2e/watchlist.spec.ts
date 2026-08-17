@@ -1,5 +1,5 @@
 import { test, expect, type APIRequestContext } from '@playwright/test'
-import { waitForPanelsLoaded } from './helpers'
+import { loadTicker, waitForPanelsLoaded } from './helpers'
 
 // Runs against MOCK_PROVIDERS=true (see e2e/README.md), but the watchlist is *real*
 // persisted state in a shared table — there is no per-user list. So this file:
@@ -90,6 +90,27 @@ test.describe('watchlist', () => {
     await expect(page.getByRole('button', { name: TEST_SYMBOL, exact: true })).toHaveCount(0)
     // The symbol that was not removed is still there — the delete was targeted.
     await expect(page.getByRole('button', { name: 'AAPL', exact: true })).toBeVisible()
+  })
+
+  test('the star beside the search tracks the shown symbol without retyping it', async ({
+    page,
+    request,
+  }) => {
+    await setWatchlist(request, ['AAPL'])
+    await page.goto('/')
+    await waitForPanelsLoaded(page)
+
+    // Find a symbol through search, then track it from the search bar itself.
+    await loadTicker(page, 'MSFT')
+    await page.getByRole('button', { name: 'Add MSFT to the watchlist' }).click()
+
+    await expect(page.getByRole('button', { name: 'MSFT', exact: true })).toBeVisible()
+    // The control flips to its tracked state rather than offering to add it again.
+    const star = page.getByRole('button', { name: 'Remove MSFT from the watchlist' })
+    await expect(star).toHaveAttribute('aria-pressed', 'true')
+
+    await page.reload()
+    await expect(page.getByRole('button', { name: 'MSFT', exact: true })).toBeVisible()
   })
 
   test('an empty watchlist falls back to AAPL, and its first symbol wins otherwise', async ({

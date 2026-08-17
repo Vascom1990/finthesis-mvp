@@ -310,6 +310,34 @@ browser, so the e2e lands with the wiring it verifies.)
 
 ---
 
+### T10: Watchlist toggle beside the ticker search
+
+**What**: A star toggle next to `TickerSearch` that adds the symbol on screen to the watchlist
+(or removes it when tracked), so a searched symbol never has to be retyped into the sidebar.
+Requires `useWatchlist` to be owned by `-Home.tsx` and passed to `WatchlistSidebar` as a prop —
+one shared instance for the resolver, the sidebar and this control (previously two GETs).
+**Where**: `src/features/watchlist/WatchlistToggle.tsx`, `src/features/watchlist/WatchlistToggle.test.tsx`,
+`src/features/watchlist/WatchlistSidebar.tsx` (+ its test), `src/routes/-Home.tsx`, `e2e/watchlist.spec.ts`
+**Depends on**: T9
+**Reuses**: `Watchlist` type from `useWatchlist`; shadcn `Button` (`variant="ghost"`, `size="icon"`)
+**Requirement**: WATCH-14 (added mid-Execute — see spec.md traceability note)
+
+**Tools**: MCP: NONE · Skill: `vercel-react-best-practices`
+
+**Done when**:
+
+- [ ] `useWatchlist` is called once, in `-Home.tsx`; the sidebar takes it as a prop
+- [ ] Toggle adds the shown symbol when untracked, removes it when tracked
+- [ ] Tracked state exposed as `aria-pressed`, not by the glyph alone
+- [ ] Symbol compared and sent normalized (trim + uppercase), so ` aapl ` matches stored `AAPL`
+- [ ] Gate check passes: `npm run lint && npm run typecheck && npm test && npm run test:e2e`
+- [ ] Test count: ≥ 6 unit tests + ≥ 1 e2e assertion
+
+**Tests**: unit + e2e · **Gate**: full
+**Commit**: `feat(watchlist): add a star shortcut to track the searched symbol (#45)`
+
+---
+
 ## Phase Execution Map
 
 ```

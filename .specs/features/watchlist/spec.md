@@ -84,6 +84,10 @@ the view. It's a complete vertical slice (DB → API → UI).
     history, statements, dividends, filings, news) SHALL load data for that symbol.
 11. WHEN the app first renders THEN the active ticker SHALL default to the first watchlist symbol,
     or to `AAPL` when the watchlist is empty.
+12. WHEN a symbol is loaded via the ticker search THEN a toggle control beside the search SHALL
+    add it to the watchlist without it being retyped, and SHALL remove it when it is already
+    tracked; the control SHALL reflect the tracked state, comparing the symbol normalized
+    (trim + uppercase) against the stored list.
 
 **Independent Test**: With a fresh DB, add `MSFT` and `AAPL` via the sidebar, reload the page →
 both persist and appear; click `MSFT` → all panels show MSFT; remove `AAPL` → it disappears and
@@ -148,11 +152,18 @@ watchlist and assert it read the env list.
 | WATCH-11 | P1 (AC11) Active ticker defaults to first item / AAPL | Design | Pending |
 | WATCH-12 | P2 (AC1) Ingestion reads watchlist symbols | Follow-up PR | Deferred |
 | WATCH-13 | P2 (AC2) Ingestion falls back to env when empty | Follow-up PR | Deferred |
+| WATCH-14 | P1 (AC12) Star toggle beside the search adds/removes the shown symbol | Tasks | Implementing |
 
 **ID format:** `WATCH-NN`
 **Status values:** Pending → In Design → In Tasks → Implementing → Verified
-**Coverage:** 13 total; **11 in scope for #45 (WATCH-01…11, P1)**, WATCH-12/13 deferred to the
-P2 follow-up PR. 0 mapped to tasks yet, 0 unmapped.
+**Coverage:** 14 total; **12 in scope for #45 (WATCH-01…11 + WATCH-14, P1)**, WATCH-12/13 deferred
+to the P2 follow-up PR. 0 unmapped.
+
+> **WATCH-14 added mid-Execute (2026-08-17, user request).** Retyping a symbol into the sidebar
+> after finding it via search was the obvious friction once the feature was usable. Folded into
+> #45 rather than a follow-up because the feature had not shipped yet. It also motivated lifting
+> `useWatchlist` into `-Home.tsx` (one shared instance, one GET) — the search shortcut and the
+> sidebar mutate the same list, and the dashboard was previously issuing two identical requests.
 
 ---
 
