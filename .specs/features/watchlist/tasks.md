@@ -12,8 +12,25 @@ Verifier, discrimination sensor).
 ---
 
 **Design**: `.specs/features/watchlist/design.md`
-**Status**: Draft
-**Scope**: P1 only (WATCH-01…11). P2 (WATCH-12/13, ingestion) is a separate follow-up PR (AD-016).
+**Status**: Executed 2026-08-17 — T1…T10 implemented, each gated and committed on
+`feature/45-watchlist`. Gates at completion: `lint` clean, `typecheck` clean, **382 unit tests**,
+**89 e2e tests** (3 browsers + the isolated watchlist project). Awaiting feature-level validation.
+**Scope**: P1 (WATCH-01…11) **+ WATCH-14** (star shortcut, added mid-Execute — see spec.md).
+P2 (WATCH-12/13, ingestion) remains a separate follow-up PR (AD-016).
+
+| Task | Commit | Tests added |
+| ---- | ------ | ----------- |
+| T1 watchlist table + migration | `bbc7391` | — (build gate) |
+| T2 data module | `f70ffa9` | 8 |
+| T3 GET/POST route + schema | `14d9573` | 9 |
+| T4 DELETE route | `1713541` | 3 |
+| T5 http helpers | `9720014` | 5 |
+| T6 feature api | `38fee51` | 4 |
+| T7 useWatchlist hook | `9cd2a04` | 6 |
+| T8 WatchlistSidebar | `c3a56a7` | 9 |
+| T9 dashboard wiring + e2e | `4174dda` | 4 e2e |
+| T10 star shortcut | `b0032a9` | 6 + 1 e2e |
+| (e2e isolation, infra) | `d88ca53` | — |
 
 ---
 
