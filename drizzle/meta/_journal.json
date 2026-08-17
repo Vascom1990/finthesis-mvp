@@ -8,6 +8,13 @@
       "when": 1784837328017,
       "tag": "0000_modern_jimmy_woo",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1786928780450,
+      "tag": "0001_little_the_hood",
+      "breakpoints": true
     }
   ]
 }
