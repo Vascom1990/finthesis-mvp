@@ -109,6 +109,17 @@ harness) into Phase 0 ahead of T4, rather than merging the harness inline into T
 accordingly. **Why:** tasks.md's default resolution for both; user picked the "(Recommended)" options.
 A fresh Verifier sub-agent runs automatically after T30 per the skill's Critical Rules.
 
+### AD-016 — Watchlist (#45): global shared list; P2 ingestion split to a follow-up
+Watchlist is **one global shared list** (no auth/user concept — app has none). Four locked
+decisions (context.md D1–D4): (D1) global shared table; (D2) ingestion reads the watchlist,
+env `TRACKED_TICKERS` as fallback; (D3) membership persisted, active ticker is client-side
+state defaulting to first item / `AAPL`; (D4) accept any normalized (trim+upper) symbol, no
+provider validation, dedupe, soft-cap 50. **Packaging:** #45 ships **P1 only** (WATCH-01…11 —
+CRUD API + sidebar + selection drives dashboard); **P2 (WATCH-12/13, ingestion coupling) is a
+separate follow-up ticket/PR** (user-confirmed 2026-08-10), mirroring the news #38 → #79 split
+(AD-007) and keeping ingestion changes clear of the in-flight provider PR #87. Mutations return
+`200 { symbols }`; add-race safe via a unique `symbol` constraint + `onConflictDoNothing`.
+
 ---
 
 ## Handoff
