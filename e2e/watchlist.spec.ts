@@ -65,12 +65,24 @@ test.describe('watchlist', () => {
     await waitForPanelsLoaded(page)
     await expect(page.getByRole('heading', { name: 'Apple Inc.' })).toBeVisible()
 
+    // AC10 names all six panels, but Statements and Dividends render no symbol-bearing
+    // markup to assert on, and this suite asserts structure rather than values. What each
+    // panel *does* expose is its own request, so record them across the selection.
+    const requested = new Set<string>()
+    page.on('request', (request) => {
+      const { pathname } = new URL(request.url())
+      if (pathname.startsWith('/api/')) requested.add(pathname)
+    })
+
     await page.getByRole('button', { name: 'MSFT', exact: true }).click()
     await waitForPanelsLoaded(page)
 
     // Every panel follows the selection, not just the one that was clicked.
     await expect(page.getByRole('heading', { name: 'Microsoft Corporation' })).toBeVisible()
     await expect(page.getByText(/^Stock: MSFT —/)).toBeVisible()
+    for (const feature of ['overview', 'history', 'statements', 'dividends', 'filings', 'news']) {
+      expect([...requested]).toContain(`/api/${feature}/MSFT`)
+    }
     // ...and the sidebar marks the row the dashboard is showing.
     await expect(page.getByRole('button', { name: 'MSFT', exact: true })).toHaveAttribute(
       'aria-current',

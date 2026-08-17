@@ -69,9 +69,12 @@ the view. It's a complete vertical slice (DB → API → UI).
    the system SHALL make no change (no duplicate row) and return `200` with the unchanged list.
 4. WHEN `POST /api/watchlist` is called with a symbol that is empty/whitespace after
    normalization, or longer than 32 characters THEN the system SHALL reject it with `422` and not
-   persist anything.
+   persist anything. A symbol of exactly 32 characters SHALL be accepted (the limit is
+   *longer than* 32, matching the column width). A missing or non-string `symbol` field SHALL
+   likewise be rejected with `422`.
 5. WHEN `POST /api/watchlist` is called with a new symbol while the watchlist already holds 50
-   entries THEN the system SHALL reject it with `422` and not persist it.
+   entries THEN the system SHALL reject it with `422` and not persist it. The cap rejects
+   *growth* only: re-adding an already-tracked symbol at capacity SHALL still return `200`.
 6. WHEN `DELETE /api/watchlist/{symbol}` is called THEN the system SHALL remove that (normalized)
    symbol if present and return `200` with the updated `symbols` list; removing an absent symbol
    SHALL be a no-op returning `200` with the unchanged list.

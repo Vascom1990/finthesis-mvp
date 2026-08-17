@@ -72,6 +72,18 @@ describe('GET/POST /api/watchlist', () => {
     expect(addToWatchlist).not.toHaveBeenCalled()
   })
 
+  it('POST accepts a symbol of exactly 32 characters (AC4 boundary)', async () => {
+    // The limit is "longer than 32", so 32 itself must pass — without this, widening the
+    // check to `>= 32` would go unnoticed, and 32 is the `symbol` column's width.
+    const symbol = 'A'.repeat(32)
+    vi.mocked(addToWatchlist).mockResolvedValue([symbol])
+
+    const response = await postWatchlist({ symbol })
+
+    expect(response.status).toBe(200)
+    expect(addToWatchlist).toHaveBeenCalledWith(expect.anything(), symbol)
+  })
+
   it('POST rejects a missing symbol field with 422 and persists nothing (AC4)', async () => {
     const response = await postWatchlist(null)
 
