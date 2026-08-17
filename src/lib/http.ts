@@ -39,28 +39,52 @@ function buildUrl(path: string, params?: Record<string, string | undefined>): st
   return qs ? `${API_URL}${path}?${qs}` : `${API_URL}${path}`
 }
 
+/**
+ * Reject with the backend's `{ detail }` message for a non-2xx response, falling back to
+ * `statusText`. Shared by every verb so they map failures identically.
+ */
+async function throwForStatus(response: Response): Promise<never> {
+  let detail = response.statusText
+  try {
+    const body: unknown = await response.json()
+    if (
+      typeof body === 'object' &&
+      body !== null &&
+      typeof (body as { detail?: unknown }).detail === 'string'
+    ) {
+      detail = (body as { detail: string }).detail
+    }
+  } catch {
+    // Non-JSON error body: fall back to statusText.
+  }
+  throw new ApiRequestError(detail)
+}
+
 /** GETs `path` as JSON. Rejects with `ApiRequestError` on a non-2xx response. */
 export async function getJson<T>(
   path: string,
   options: { params?: Record<string, string | undefined>; signal?: AbortSignal } = {},
 ): Promise<T> {
   const response = await fetch(buildUrl(path, options.params), { signal: options.signal })
-  if (!response.ok) {
-    let detail = response.statusText
-    try {
-      const body: unknown = await response.json()
-      if (
-        typeof body === 'object' &&
-        body !== null &&
-        typeof (body as { detail?: unknown }).detail === 'string'
-      ) {
-        detail = (body as { detail: string }).detail
-      }
-    } catch {
-      // Non-JSON error body: fall back to statusText.
-    }
-    throw new ApiRequestError(detail)
-  }
+  if (!response.ok) await throwForStatus(response)
+  return response.json() as Promise<T>
+}
+
+/** POSTs `body` as JSON to `path`. Rejects with `ApiRequestError` on a non-2xx response. */
+export async function postJson<T>(path: string, body: unknown): Promise<T> {
+  const response = await fetch(buildUrl(path), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  if (!response.ok) await throwForStatus(response)
+  return response.json() as Promise<T>
+}
+
+/** DELETEs `path`, parsing the JSON response. Rejects with `ApiRequestError` on a non-2xx. */
+export async function deleteJson<T>(path: string): Promise<T> {
+  const response = await fetch(buildUrl(path), { method: 'DELETE' })
+  if (!response.ok) await throwForStatus(response)
   return response.json() as Promise<T>
 }
 
