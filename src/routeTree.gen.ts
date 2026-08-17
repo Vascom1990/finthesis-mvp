@@ -20,6 +20,7 @@ import { Route as ApiNewsSymbolRouteImport } from './routes/api/news/$symbol'
 import { Route as ApiOverviewSymbolRouteImport } from './routes/api/overview/$symbol'
 import { Route as ApiPriceTickerRouteImport } from './routes/api/price/$ticker'
 import { Route as ApiStatementsSymbolRouteImport } from './routes/api/statements/$symbol'
+import { Route as ApiWatchlistSymbolRouteImport } from './routes/api/watchlist/$symbol'
 import { Route as ApiPriceTickerSnapshotRouteImport } from './routes/api/price/$ticker.snapshot'
 import { Route as ApiFilingsSymbolSentimentAccessionRouteImport } from './routes/api/filings/$symbol/sentiment.$accession'
 
@@ -78,6 +79,11 @@ const ApiStatementsSymbolRoute = ApiStatementsSymbolRouteImport.update({
   path: '/api/statements/$symbol',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiWatchlistSymbolRoute = ApiWatchlistSymbolRouteImport.update({
+  id: '/$symbol',
+  path: '/$symbol',
+  getParentRoute: () => ApiWatchlistRoute,
+} as any)
 const ApiPriceTickerSnapshotRoute = ApiPriceTickerSnapshotRouteImport.update({
   id: '/snapshot',
   path: '/snapshot',
@@ -94,7 +100,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/health': typeof HealthRoute
   '/api/search': typeof ApiSearchRoute
-  '/api/watchlist': typeof ApiWatchlistRoute
+  '/api/watchlist': typeof ApiWatchlistRouteWithChildren
   '/api/dividends/$symbol': typeof ApiDividendsSymbolRoute
   '/api/filings/$symbol': typeof ApiFilingsSymbolRouteWithChildren
   '/api/history/$ticker': typeof ApiHistoryTickerRoute
@@ -102,6 +108,7 @@ export interface FileRoutesByFullPath {
   '/api/overview/$symbol': typeof ApiOverviewSymbolRoute
   '/api/price/$ticker': typeof ApiPriceTickerRouteWithChildren
   '/api/statements/$symbol': typeof ApiStatementsSymbolRoute
+  '/api/watchlist/$symbol': typeof ApiWatchlistSymbolRoute
   '/api/price/$ticker/snapshot': typeof ApiPriceTickerSnapshotRoute
   '/api/filings/$symbol/sentiment/$accession': typeof ApiFilingsSymbolSentimentAccessionRoute
 }
@@ -109,7 +116,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/health': typeof HealthRoute
   '/api/search': typeof ApiSearchRoute
-  '/api/watchlist': typeof ApiWatchlistRoute
+  '/api/watchlist': typeof ApiWatchlistRouteWithChildren
   '/api/dividends/$symbol': typeof ApiDividendsSymbolRoute
   '/api/filings/$symbol': typeof ApiFilingsSymbolRouteWithChildren
   '/api/history/$ticker': typeof ApiHistoryTickerRoute
@@ -117,6 +124,7 @@ export interface FileRoutesByTo {
   '/api/overview/$symbol': typeof ApiOverviewSymbolRoute
   '/api/price/$ticker': typeof ApiPriceTickerRouteWithChildren
   '/api/statements/$symbol': typeof ApiStatementsSymbolRoute
+  '/api/watchlist/$symbol': typeof ApiWatchlistSymbolRoute
   '/api/price/$ticker/snapshot': typeof ApiPriceTickerSnapshotRoute
   '/api/filings/$symbol/sentiment/$accession': typeof ApiFilingsSymbolSentimentAccessionRoute
 }
@@ -125,7 +133,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/health': typeof HealthRoute
   '/api/search': typeof ApiSearchRoute
-  '/api/watchlist': typeof ApiWatchlistRoute
+  '/api/watchlist': typeof ApiWatchlistRouteWithChildren
   '/api/dividends/$symbol': typeof ApiDividendsSymbolRoute
   '/api/filings/$symbol': typeof ApiFilingsSymbolRouteWithChildren
   '/api/history/$ticker': typeof ApiHistoryTickerRoute
@@ -133,6 +141,7 @@ export interface FileRoutesById {
   '/api/overview/$symbol': typeof ApiOverviewSymbolRoute
   '/api/price/$ticker': typeof ApiPriceTickerRouteWithChildren
   '/api/statements/$symbol': typeof ApiStatementsSymbolRoute
+  '/api/watchlist/$symbol': typeof ApiWatchlistSymbolRoute
   '/api/price/$ticker/snapshot': typeof ApiPriceTickerSnapshotRoute
   '/api/filings/$symbol/sentiment/$accession': typeof ApiFilingsSymbolSentimentAccessionRoute
 }
@@ -150,6 +159,7 @@ export interface FileRouteTypes {
     | '/api/overview/$symbol'
     | '/api/price/$ticker'
     | '/api/statements/$symbol'
+    | '/api/watchlist/$symbol'
     | '/api/price/$ticker/snapshot'
     | '/api/filings/$symbol/sentiment/$accession'
   fileRoutesByTo: FileRoutesByTo
@@ -165,6 +175,7 @@ export interface FileRouteTypes {
     | '/api/overview/$symbol'
     | '/api/price/$ticker'
     | '/api/statements/$symbol'
+    | '/api/watchlist/$symbol'
     | '/api/price/$ticker/snapshot'
     | '/api/filings/$symbol/sentiment/$accession'
   id:
@@ -180,6 +191,7 @@ export interface FileRouteTypes {
     | '/api/overview/$symbol'
     | '/api/price/$ticker'
     | '/api/statements/$symbol'
+    | '/api/watchlist/$symbol'
     | '/api/price/$ticker/snapshot'
     | '/api/filings/$symbol/sentiment/$accession'
   fileRoutesById: FileRoutesById
@@ -188,7 +200,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   HealthRoute: typeof HealthRoute
   ApiSearchRoute: typeof ApiSearchRoute
-  ApiWatchlistRoute: typeof ApiWatchlistRoute
+  ApiWatchlistRoute: typeof ApiWatchlistRouteWithChildren
   ApiDividendsSymbolRoute: typeof ApiDividendsSymbolRoute
   ApiFilingsSymbolRoute: typeof ApiFilingsSymbolRouteWithChildren
   ApiHistoryTickerRoute: typeof ApiHistoryTickerRoute
@@ -277,6 +289,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiStatementsSymbolRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/watchlist/$symbol': {
+      id: '/api/watchlist/$symbol'
+      path: '/$symbol'
+      fullPath: '/api/watchlist/$symbol'
+      preLoaderRoute: typeof ApiWatchlistSymbolRouteImport
+      parentRoute: typeof ApiWatchlistRoute
+    }
     '/api/price/$ticker/snapshot': {
       id: '/api/price/$ticker/snapshot'
       path: '/snapshot'
@@ -293,6 +312,18 @@ declare module '@tanstack/react-router' {
     }
   }
 }
+
+interface ApiWatchlistRouteChildren {
+  ApiWatchlistSymbolRoute: typeof ApiWatchlistSymbolRoute
+}
+
+const ApiWatchlistRouteChildren: ApiWatchlistRouteChildren = {
+  ApiWatchlistSymbolRoute: ApiWatchlistSymbolRoute,
+}
+
+const ApiWatchlistRouteWithChildren = ApiWatchlistRoute._addFileChildren(
+  ApiWatchlistRouteChildren,
+)
 
 interface ApiFilingsSymbolRouteChildren {
   ApiFilingsSymbolSentimentAccessionRoute: typeof ApiFilingsSymbolSentimentAccessionRoute
@@ -322,7 +353,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   HealthRoute: HealthRoute,
   ApiSearchRoute: ApiSearchRoute,
-  ApiWatchlistRoute: ApiWatchlistRoute,
+  ApiWatchlistRoute: ApiWatchlistRouteWithChildren,
   ApiDividendsSymbolRoute: ApiDividendsSymbolRoute,
   ApiFilingsSymbolRoute: ApiFilingsSymbolRouteWithChildren,
   ApiHistoryTickerRoute: ApiHistoryTickerRoute,
