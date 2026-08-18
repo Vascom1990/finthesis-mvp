@@ -142,20 +142,20 @@ watchlist and assert it read the env list.
 
 | Requirement ID | Story | Phase | Status |
 | -------------- | ----- | ----- | ------ |
-| WATCH-01 | P1 (AC1) GET list, insertion order, empty→[] | Design | Pending |
-| WATCH-02 | P1 (AC2) POST adds normalized symbol, returns list | Design | Pending |
-| WATCH-03 | P1 (AC3) POST idempotent dedupe | Design | Pending |
-| WATCH-04 | P1 (AC4) POST rejects empty / >32 chars → 422 | Design | Pending |
-| WATCH-05 | P1 (AC5) POST rejects at soft-cap 50 → 422 | Design | Pending |
-| WATCH-06 | P1 (AC6) DELETE removes, idempotent, returns list | Design | Pending |
-| WATCH-07 | P1 (AC7) Sidebar lists symbols + empty state | Design | Pending |
-| WATCH-08 | P1 (AC8) Add via sidebar reflects in list | Design | Pending |
-| WATCH-09 | P1 (AC9) Remove via sidebar reflects in list | Design | Pending |
-| WATCH-10 | P1 (AC10) Selecting a symbol drives all panels | Design | Pending |
-| WATCH-11 | P1 (AC11) Active ticker defaults to first item / AAPL | Design | Pending |
+| WATCH-01 | P1 (AC1) GET list, insertion order, empty→[] | Executed | Verified |
+| WATCH-02 | P1 (AC2) POST adds normalized symbol, returns list | Executed | Verified |
+| WATCH-03 | P1 (AC3) POST idempotent dedupe | Executed | Verified |
+| WATCH-04 | P1 (AC4) POST rejects empty / >32 chars → 422 | Executed | Verified |
+| WATCH-05 | P1 (AC5) POST rejects at soft-cap 50 → 422 | Executed | Verified |
+| WATCH-06 | P1 (AC6) DELETE removes, idempotent, returns list | Executed | Verified |
+| WATCH-07 | P1 (AC7) Sidebar lists symbols + empty state | Executed | Verified |
+| WATCH-08 | P1 (AC8) Add via sidebar reflects in list | Executed | Verified |
+| WATCH-09 | P1 (AC9) Remove via sidebar reflects in list | Executed | Verified |
+| WATCH-10 | P1 (AC10) Selecting a symbol drives all panels | Executed | Verified |
+| WATCH-11 | P1 (AC11) Active ticker defaults to first item / AAPL | Executed | Verified |
 | WATCH-12 | P2 (AC1) Ingestion reads watchlist symbols | Follow-up PR | Deferred |
 | WATCH-13 | P2 (AC2) Ingestion falls back to env when empty | Follow-up PR | Deferred |
-| WATCH-14 | P1 (AC12) Star toggle beside the search adds/removes the shown symbol | Tasks | Implementing |
+| WATCH-14 | P1 (AC12) Star toggle beside the search adds/removes the shown symbol | Executed | Verified |
 
 **ID format:** `WATCH-NN`
 **Status values:** Pending → In Design → In Tasks → Implementing → Verified
