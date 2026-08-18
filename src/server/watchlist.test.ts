@@ -5,12 +5,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { count } from 'drizzle-orm'
 import { watchlist } from './db'
-import {
-  addToWatchlist,
-  countWatchlist,
-  listWatchlist,
-  removeFromWatchlist,
-} from './watchlist'
+import { addToWatchlist, countWatchlist, listWatchlist, removeFromWatchlist } from './watchlist'
 import { createTestDb, type TestDb } from '../test/db'
 
 describe('watchlist store', () => {

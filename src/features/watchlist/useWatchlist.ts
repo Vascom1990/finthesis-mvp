@@ -59,10 +59,7 @@ export function useWatchlist(): Watchlist {
     }
   }, [])
 
-  const add = useCallback(
-    async (symbol: string) => mutate(() => addWatchlist(symbol)),
-    [mutate],
-  )
+  const add = useCallback(async (symbol: string) => mutate(() => addWatchlist(symbol)), [mutate])
 
   const remove = useCallback(
     async (symbol: string) => mutate(() => removeWatchlist(symbol)),
