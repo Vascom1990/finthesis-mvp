@@ -6,6 +6,7 @@ import { withApiErrors } from '@/server/http-errors'
 import { PriceResponseSchema } from '@/server/schemas'
 import { db } from '@/server/db'
 import { cachedFetch } from '@/server/cacheAside'
+import { PRICE_PAYLOAD_TYPE, PRICE_SOURCE } from '@/server/priceCache'
 
 // Quotes move continuously, so the cache window is short — long enough to absorb
 // bursty page views, short enough that "latest price" stays honest.
@@ -24,10 +25,10 @@ export async function getPrice(ticker: string): Promise<Response> {
     const body = await cachedFetch({
       db,
       symbol,
-      payloadType: 'price',
+      payloadType: PRICE_PAYLOAD_TYPE,
       ttlMs: PRICE_TTL_MS,
       noDataDetail: `No data found for '${symbol}'.`,
-      source: 'yfinance',
+      source: PRICE_SOURCE,
       schema: PriceResponseSchema,
       fetch: () => fetchLatestPrice(symbol),
       build: (price) => ({ ticker: symbol, price }),

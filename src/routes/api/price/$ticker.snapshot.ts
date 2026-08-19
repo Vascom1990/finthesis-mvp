@@ -5,7 +5,7 @@ import { fetchLatestPrice } from '@/server/providers/yahooFinance'
 import { ApiError, withApiErrors } from '@/server/http-errors'
 import { SnapshotResponseSchema } from '@/server/schemas'
 import { db } from '@/server/db'
-import { writePayload } from '@/server/store'
+import { writePricePayload } from '@/server/priceCache'
 
 /** Fetch the latest price and cache it in the normalized store (upsert per symbol). */
 export async function postSnapshot(ticker: string): Promise<Response> {
@@ -16,12 +16,9 @@ export async function postSnapshot(ticker: string): Promise<Response> {
       throw new ApiError(404, `No data found for '${symbol}'.`)
     }
 
-    const cached = await writePayload(db, {
-      symbol,
-      source: 'yfinance',
-      payloadType: 'price',
-      data: { price },
-    })
+    // Written through the shared price writer so this row stays readable by
+    // `GET /api/price/{ticker}`'s cache-aside path (see priceCache.ts).
+    const cached = await writePricePayload(db, symbol, price)
 
     const body = SnapshotResponseSchema.parse({
       ticker: symbol,

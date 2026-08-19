@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fetchLatestPrice } from '@/server/providers/yahooFinance'
 import { readPayload, writePayload } from '@/server/store'
+import { writePricePayload } from '@/server/priceCache'
 import { getPrice } from './$ticker'
 
 vi.mock('@/server/providers/yahooFinance', () => ({
@@ -95,5 +96,31 @@ describe('GET /api/price/{ticker} (ports test_api.py price cases)', () => {
 
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual({ ticker: 'AAPL', price: 149.5 })
+  })
+
+  it('serves a row written by the ingestion job (shared `price` payloadType)', async () => {
+    // Regression: ingestion, POST /snapshot and this route all write (symbol, 'price').
+    // When ingestion wrote a bare {price}, PriceResponseSchema.safeParse failed here, so
+    // the pre-warmed row could neither serve a fresh hit nor act as the stale fallback —
+    // the ingestion job warmed nothing. All three now write through writePricePayload.
+    const ingested = writePricePayload({} as never, 'AAPL', 149.5)
+    const written = vi.mocked(writePayload).mock.calls[0]?.[1]
+    expect(written?.data).toEqual({ ticker: 'AAPL', price: 149.5 })
+    await ingested
+
+    vi.mocked(readPayload).mockResolvedValue({
+      id: 1,
+      symbol: 'AAPL',
+      source: 'yfinance',
+      payloadType: 'price',
+      asOf: new Date(),
+      data: written?.data,
+    })
+
+    const response = await getPrice('aapl')
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ ticker: 'AAPL', price: 149.5 })
+    expect(fetchLatestPrice).not.toHaveBeenCalled()
   })
 })
