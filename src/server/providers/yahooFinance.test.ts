@@ -10,6 +10,7 @@ import {
   fetchLatestPrice,
   fetchOverview,
   fetchPriceHistory,
+  isYahooLikelyRateLimited,
   resetYahooRateLimitTrackerForTests,
   searchSymbols,
 } from './yahooFinance'
@@ -44,10 +45,10 @@ describe('fetchLatestPrice (ports test_yfinance_client.py)', () => {
 })
 
 describe('fetchPriceHistory (ports test_yfinance_client.py)', () => {
-  it('is best-effort: a provider error degrades to [], never throws', async () => {
+  it('is best-effort: a provider error degrades to null, never throws', async () => {
     vi.spyOn(_internal.client, 'chart').mockRejectedValue(new Error('yahoo down'))
 
-    await expect(fetchPriceHistory('AAPL', '1M')).resolves.toEqual([])
+    await expect(fetchPriceHistory('AAPL', '1M')).resolves.toBeNull()
   })
 
   it('maps every app period token to the expected chart lookback window', async () => {
@@ -130,7 +131,7 @@ describe('fetchPriceHistory (ports test_yfinance_client.py)', () => {
 
     const points = await fetchPriceHistory('AAPL', '1M')
 
-    expect(points.map((p) => p.time)).toEqual(['2026-01-02'])
+    expect(points?.map((p) => p.time)).toEqual(['2026-01-02'])
   })
 
   it('defaults missing volume to 0 (indices/FX pairs lack a Volume column)', async () => {
@@ -149,13 +150,19 @@ describe('fetchPriceHistory (ports test_yfinance_client.py)', () => {
 
     const points = await fetchPriceHistory('AAPL', '1M')
 
-    expect(points[0].volume).toBe(0)
+    expect(points?.[0].volume).toBe(0)
   })
 
-  it('returns [] when the chart result has no quotes', async () => {
+  it('returns [] when the chart result has no quotes (successful fetch, empty window)', async () => {
     vi.spyOn(_internal.client, 'chart').mockResolvedValue({ quotes: [] } as never)
 
     await expect(fetchPriceHistory('AAPL', '1M')).resolves.toEqual([])
+  })
+
+  it('returns null (not []) on a provider failure, distinguishable from an empty window', async () => {
+    vi.spyOn(_internal.client, 'chart').mockRejectedValue(new Error('yahoo down'))
+
+    await expect(fetchPriceHistory('AAPL', '1M')).resolves.toBeNull()
   })
 })
 
@@ -286,7 +293,7 @@ describe('fetchDividends (ports test_yfinance_client.py)', () => {
 })
 
 describe('Yahoo Finance rate-limit heuristic (REQ-pcrl-006)', () => {
-  it('classifies the 3rd consecutive failure across different tickers/functions as a possible rate limit', async () => {
+  it('classifies the 3rd consecutive failure across different tickers as a possible rate limit', async () => {
     vi.spyOn(_internal.client, 'quote').mockRejectedValue(new Error('yahoo down'))
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
@@ -313,5 +320,50 @@ describe('Yahoo Finance rate-limit heuristic (REQ-pcrl-006)', () => {
     await fetchLatestPrice('D')
 
     expect(warnSpy).not.toHaveBeenCalled()
+  })
+
+  it('still flags quote failures when interleaved with successful searches', async () => {
+    // Regression: search backs autocomplete and is uncached, so it is by far the busiest
+    // Yahoo caller. On a single provider-wide streak, one successful keystroke between
+    // price failures reset the streak and the detector never fired.
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.spyOn(_internal.client, 'quote').mockRejectedValue(new Error('yahoo down'))
+    vi.spyOn(_internal.client, 'search').mockResolvedValue({ quotes: [] } as never)
+
+    await fetchLatestPrice('AAPL')
+    await searchSymbols('app')
+    await fetchLatestPrice('MSFT')
+    await searchSymbols('mic')
+    await fetchLatestPrice('GOOG')
+
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringMatching(/rate.?limit/i))
+  })
+
+  it('records a failed sector lookup, so a quoteSummary-only throttle is still visible', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.spyOn(_internal.client, 'quote').mockResolvedValue({ regularMarketPrice: 1 } as never)
+    vi.spyOn(_internal.client, 'quoteSummary').mockRejectedValue(new Error('throttled'))
+
+    await fetchOverview('AAPL')
+    await fetchOverview('MSFT')
+    expect(warnSpy).not.toHaveBeenCalled()
+
+    await fetchOverview('GOOG')
+
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringMatching(/quoteSummary/))
+  })
+
+  it('exposes the classification so callers can react, not just log', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.spyOn(_internal.client, 'quote').mockRejectedValue(new Error('yahoo down'))
+
+    expect(isYahooLikelyRateLimited('quote')).toBe(false)
+
+    await fetchLatestPrice('A')
+    await fetchLatestPrice('B')
+    await fetchLatestPrice('C')
+
+    expect(isYahooLikelyRateLimited('quote')).toBe(true)
+    expect(isYahooLikelyRateLimited()).toBe(true)
   })
 })

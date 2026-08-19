@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { isRateLimitStatus, RateLimitTracker, withBackoff } from './rateLimit'
+import {
+  createProviderRateLimit,
+  isRateLimitStatus,
+  RATE_LIMIT_STREAK_THRESHOLD,
+  RateLimitTracker,
+  withBackoff,
+} from './rateLimit'
 
 describe('isRateLimitStatus', () => {
   it('classifies 429 as a rate limit', () => {
@@ -51,6 +57,119 @@ describe('RateLimitTracker (REQ-pcrl-006: a burst of consecutive failures is fla
     // secEdgar's streak is independent — its 1st failure is not yet classified.
     expect(tracker.recordFailure('secEdgar')).toBe(false)
     expect(tracker.recordFailure('yahooFinance')).toBe(true)
+  })
+})
+
+describe('RateLimitTracker classification reads', () => {
+  it('reports a key as rate-limited only once the streak crosses the threshold', () => {
+    const tracker = new RateLimitTracker()
+
+    for (let i = 1; i < RATE_LIMIT_STREAK_THRESHOLD; i++) {
+      tracker.recordFailure('k')
+      expect(tracker.isLikelyRateLimited('k')).toBe(false)
+    }
+    tracker.recordFailure('k')
+
+    expect(tracker.isLikelyRateLimited('k')).toBe(true)
+    expect(tracker.isAnyLikelyRateLimited()).toBe(true)
+  })
+
+  it('does not record anything when read', () => {
+    const tracker = new RateLimitTracker()
+
+    tracker.isLikelyRateLimited('k')
+    tracker.isLikelyRateLimited('k')
+    tracker.isLikelyRateLimited('k')
+
+    expect(tracker.isLikelyRateLimited('k')).toBe(false)
+  })
+
+  it('clear() drops every streak', () => {
+    const tracker = new RateLimitTracker()
+    for (let i = 0; i < RATE_LIMIT_STREAK_THRESHOLD; i++) tracker.recordFailure('k')
+
+    tracker.clear()
+
+    expect(tracker.isLikelyRateLimited('k')).toBe(false)
+    expect(tracker.isAnyLikelyRateLimited()).toBe(false)
+  })
+})
+
+describe('createProviderRateLimit (REQ-pcrl-006)', () => {
+  let warnSpy: ReturnType<typeof vi.spyOn>
+
+  beforeEach(() => {
+    warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('flags a streak concentrated on one operation', () => {
+    const rl = createProviderRateLimit('acme')
+
+    rl.recordFailure('quote')
+    rl.recordFailure('quote')
+    expect(warnSpy).not.toHaveBeenCalled()
+
+    rl.recordFailure('quote')
+
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.stringMatching(/acme: possible rate limit on quote/i),
+    )
+    expect(rl.isLikelyRateLimited('quote')).toBe(true)
+  })
+
+  it('keeps flagging one op even when a busier op keeps succeeding', () => {
+    // The masking case: `search` backs autocomplete and is uncached, so on a single
+    // provider-wide streak one successful keystroke resets the streak that quote
+    // failures were building and the detector never fires.
+    const rl = createProviderRateLimit('acme')
+
+    rl.recordFailure('quote')
+    rl.recordSuccess('search')
+    rl.recordFailure('quote')
+    rl.recordSuccess('search')
+    rl.recordFailure('quote')
+
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringMatching(/rate limit/i))
+    expect(rl.isLikelyRateLimited('quote')).toBe(true)
+    expect(rl.isLikelyRateLimited('search')).toBe(false)
+  })
+
+  it('flags a throttle spread thinly across several operations', () => {
+    // The complementary case: no single op reaches the threshold, but the provider is
+    // clearly pushing back. This is the normal shape for a multi-endpoint walk.
+    const rl = createProviderRateLimit('acme')
+
+    rl.recordFailure('tickers')
+    rl.recordFailure('submissions')
+    rl.recordFailure('filingDocument')
+
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringMatching(/rate limit/i))
+  })
+
+  it('resets both streaks on a success', () => {
+    const rl = createProviderRateLimit('acme')
+
+    rl.recordFailure('quote')
+    rl.recordFailure('quote')
+    rl.recordSuccess('quote')
+    rl.recordFailure('quote')
+
+    expect(warnSpy).not.toHaveBeenCalled()
+    expect(rl.isLikelyRateLimited()).toBe(false)
+  })
+
+  it('resetForTests clears every op', () => {
+    const rl = createProviderRateLimit('acme')
+    for (let i = 0; i < RATE_LIMIT_STREAK_THRESHOLD; i++) rl.recordFailure('quote')
+
+    rl.resetForTests()
+
+    expect(rl.isLikelyRateLimited('quote')).toBe(false)
+    expect(rl.isLikelyRateLimited()).toBe(false)
   })
 })
 
@@ -119,6 +238,50 @@ describe('withBackoff', () => {
     const result = await withBackoff(thunk, isRateLimited, { retries: 3, baseDelayMs: 100 })
 
     expect(result).toBe('ok')
+    expect(thunk).toHaveBeenCalledTimes(1)
+  })
+
+  it('waits at least half the exponential ceiling (jitter floor)', async () => {
+    const thunk = vi.fn().mockResolvedValue(null)
+    const isRateLimited = (result: null) => result === null
+
+    const promise = withBackoff(thunk, isRateLimited, { retries: 1, baseDelayMs: 100 })
+
+    expect(thunk).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(49) // below the 50ms floor of 100 * [0.5, 1)
+    expect(thunk).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(51) // past the 100ms ceiling
+    expect(thunk).toHaveBeenCalledTimes(2)
+
+    await promise
+  })
+
+  it('stops retrying once the signal aborts, without waiting out the delay', async () => {
+    const thunk = vi.fn().mockResolvedValue(null)
+    const isRateLimited = (result: null) => result === null
+    const controller = new AbortController()
+
+    const promise = withBackoff(thunk, isRateLimited, {
+      retries: 5,
+      baseDelayMs: 60_000,
+      signal: controller.signal,
+    })
+    controller.abort()
+
+    await expect(promise).resolves.toBeNull()
+    expect(thunk).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not start a retry when the signal is already aborted', async () => {
+    const thunk = vi.fn().mockResolvedValue(null)
+
+    const result = await withBackoff(thunk, () => true, {
+      retries: 5,
+      baseDelayMs: 100,
+      signal: AbortSignal.abort(),
+    })
+
+    expect(result).toBeNull()
     expect(thunk).toHaveBeenCalledTimes(1)
   })
 })

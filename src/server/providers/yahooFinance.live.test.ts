@@ -29,11 +29,12 @@ describe('yahooFinance (live)', () => {
 
   it('fetchPriceHistory resolves candles matching HistoryResponseSchema', async () => {
     const history = await fetchPriceHistory(TICKER, '1M')
-    expect(history.length).toBeGreaterThan(0)
+    expect(history).not.toBeNull()
+    expect(history!.length).toBeGreaterThan(0)
     const body = {
       ticker: TICKER,
       period: '1M',
-      history: history.map((p) => ({
+      history: history!.map((p) => ({
         time: p.time,
         value: p.value,
         open: p.open,

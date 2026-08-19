@@ -9,8 +9,8 @@
 import YahooFinance from 'yahoo-finance2'
 import { settings } from '../config'
 import { installYahooFinanceMocks } from '../mock-data/yahooFinance'
-import { logger, logProviderError } from '../logger'
-import { RateLimitTracker } from '../rateLimit'
+import { logProviderError } from '../logger'
+import { createProviderRateLimit } from '../rateLimit'
 
 const PROVIDER = 'yahooFinance'
 
@@ -64,38 +64,42 @@ function maybeNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
 
-// Heuristic rate-limit detection (REQ-pcrl-006): Yahoo's unofficial API exposes no
-// formal rate-limit signal, so every exported function here shares one consecutive-
-// failure streak under the same provider key — a burst of failures across *any* of
-// them (not just one) is what actually indicates throttling in practice.
-const rateLimitTracker = new RateLimitTracker()
+// Heuristic rate-limit detection (REQ-pcrl-006): Yahoo's unofficial API exposes no formal
+// rate-limit signal, so a streak of consecutive failures stands in for one. Streaks are
+// keyed per underlying Yahoo operation rather than per provider — `search` backs
+// autocomplete and is deliberately uncached, so it runs far more often than `quote`, and
+// a shared streak would let one successful keystroke reset the streak that price failures
+// were accumulating. See `createProviderRateLimit`.
+const OP_QUOTE = 'quote'
+const OP_CHART = 'chart'
+const OP_SEARCH = 'search'
+const OP_QUOTE_SUMMARY = 'quoteSummary'
 
-function recordSuccess(): void {
-  rateLimitTracker.recordSuccess(PROVIDER)
+const rateLimit = createProviderRateLimit(PROVIDER)
+
+/**
+ * Whether Yahoo currently looks throttled — for `op` if given, else across every op.
+ * Read by `ingestion.ts` to widen its retry spacing rather than hammering a provider
+ * that is already pushing back.
+ */
+export function isYahooLikelyRateLimited(op?: string): boolean {
+  return rateLimit.isLikelyRateLimited(op)
 }
 
-function recordFailure(): void {
-  if (rateLimitTracker.recordFailure(PROVIDER)) {
-    logger.warn('yahooFinance: possible rate limit (3+ consecutive failures)', {
-      provider: PROVIDER,
-    })
-  }
-}
-
-/** Test-only: reset the in-process rate-limit streak so tests don't leak state. */
+/** Test-only: reset the in-process rate-limit streaks so tests don't leak state. */
 export function resetYahooRateLimitTrackerForTests(): void {
-  rateLimitTracker.recordSuccess(PROVIDER)
+  rateLimit.resetForTests()
 }
 
 /** Return the most recent closing price, or `null` if unknown/unavailable. */
 export async function fetchLatestPrice(ticker: string): Promise<number | null> {
   try {
     const quote = await _internal.client.quote(ticker)
-    recordSuccess()
+    rateLimit.recordSuccess(OP_QUOTE)
     return maybeNumber(quote?.regularMarketPrice)
   } catch (err) {
     logProviderError(PROVIDER, 'fetchLatestPrice failed', err)
-    recordFailure()
+    rateLimit.recordFailure(OP_QUOTE)
     return null
   }
 }
@@ -136,15 +140,24 @@ function periodStart(period: string, now: Date): Date {
 }
 
 /**
- * Return OHLC candles for `period`, or an empty list if unknown/unavailable.
+ * Return OHLC candles for `period`, `[]` for a symbol with no candles in the window, or
+ * `null` on a provider failure.
  *
  * `period` is an app token (1D/1W/1M/6M/1Y/YTD/MAX).
+ *
+ * `null` (failure) is distinct from `[]` (a successful fetch that found no candles),
+ * matching the `null`-on-failure convention the other fetchers here use — it is what lets
+ * a caller's cache-aside fall back to stale data on a failure instead of treating the
+ * outage as "this symbol has no history".
  *
  * Yahoo occasionally returns rows with gaps (a holiday half-session, a halted symbol). A
  * candle needs all four OHLC legs to be drawable, so incomplete rows are dropped rather
  * than passed on as zeros, which would render as a spike to the axis floor.
  */
-export async function fetchPriceHistory(ticker: string, period: string): Promise<PricePoint[]> {
+export async function fetchPriceHistory(
+  ticker: string,
+  period: string,
+): Promise<PricePoint[] | null> {
   let quotes: Array<{
     date: Date
     open: number | null
@@ -159,11 +172,11 @@ export async function fetchPriceHistory(ticker: string, period: string): Promise
       interval: '1d',
     })
     quotes = result.quotes
-    recordSuccess()
+    rateLimit.recordSuccess(OP_CHART)
   } catch (err) {
     logProviderError(PROVIDER, 'fetchPriceHistory failed', err)
-    recordFailure()
-    return []
+    rateLimit.recordFailure(OP_CHART)
+    return null
   }
   if (!quotes || quotes.length === 0) return []
 
@@ -203,10 +216,10 @@ export async function searchSymbols(query: string, limit = 7): Promise<SymbolMat
   try {
     const result = await _internal.client.search(trimmed, { quotesCount: limit })
     quotes = result.quotes
-    recordSuccess()
+    rateLimit.recordSuccess(OP_SEARCH)
   } catch (err) {
     logProviderError(PROVIDER, 'searchSymbols failed', err)
-    recordFailure()
+    rateLimit.recordFailure(OP_SEARCH)
     return []
   }
 
@@ -236,10 +249,10 @@ export async function fetchOverview(ticker: string): Promise<Overview | null> {
   let quote: Awaited<ReturnType<typeof _internal.client.quote>>
   try {
     quote = await _internal.client.quote(ticker)
-    recordSuccess()
+    rateLimit.recordSuccess(OP_QUOTE)
   } catch (err) {
     logProviderError(PROVIDER, 'fetchOverview failed', err)
-    recordFailure()
+    rateLimit.recordFailure(OP_QUOTE)
     return null
   }
   if (!quote) return null
@@ -263,9 +276,13 @@ export async function fetchOverview(ticker: string): Promise<Overview | null> {
   try {
     const summary = await _internal.client.quoteSummary(ticker, { modules: ['assetProfile'] })
     sector = summary.assetProfile?.sector ?? null
+    rateLimit.recordSuccess(OP_QUOTE_SUMMARY)
   } catch (err) {
-    // Best-effort: sector is a nice-to-have; leave it null rather than failing the overview.
+    // Best-effort: sector is a nice-to-have; leave it null rather than failing the
+    // overview. Still recorded as a failure — it is a real Yahoo call, and a throttle
+    // that only reaches `quoteSummary` would otherwise be invisible to the detector.
     logProviderError(PROVIDER, 'fetchOverview sector lookup failed', err)
+    rateLimit.recordFailure(OP_QUOTE_SUMMARY)
   }
 
   return {
@@ -287,8 +304,8 @@ export async function fetchOverview(ticker: string): Promise<Overview | null> {
  *
  * `null` (failure) is distinct from `[]` (a successful fetch that found no dividend
  * events, e.g. an unknown ticker or a valid company that simply pays no dividends) —
- * matching the `null`-on-failure convention `fetchLatestPrice`/`fetchOverview` already
- * use. This is what lets `cachedFetch` fall back to a stale cache on failure instead of
+ * matching the `null`-on-failure convention `fetchLatestPrice`/`fetchOverview`/
+ * `fetchPriceHistory` already use. This is what lets `cachedFetch` fall back to a stale cache on failure instead of
  * silently overwriting good cached data with an empty list.
  */
 export async function fetchDividends(ticker: string): Promise<DividendEvent[] | null> {
@@ -300,10 +317,10 @@ export async function fetchDividends(ticker: string): Promise<DividendEvent[] | 
       events: 'div',
     })
     dividends = result.events?.dividends
-    recordSuccess()
+    rateLimit.recordSuccess(OP_CHART)
   } catch (err) {
     logProviderError(PROVIDER, 'fetchDividends failed', err)
-    recordFailure()
+    rateLimit.recordFailure(OP_CHART)
     return null
   }
   if (!dividends || dividends.length === 0) return []

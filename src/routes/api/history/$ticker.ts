@@ -51,7 +51,10 @@ export async function getHistory(ticker: string, periodParam: string | null): Pr
       schema: HistoryResponseSchema,
       fetch: async () => {
         const points = await fetchPriceHistory(symbol, period)
-        return points.length === 0 ? null : points
+        // `null` is a provider failure (fall back to stale cache); `[]` is a successful
+        // fetch with no candles in the window, which this route's contract reports as
+        // "no data" — a 404 — rather than caching an empty series.
+        return points === null || points.length === 0 ? null : points
       },
       build: (points) => ({
         ticker: symbol,
