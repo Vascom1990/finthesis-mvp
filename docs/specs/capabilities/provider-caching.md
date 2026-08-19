@@ -26,6 +26,18 @@ failure, it falls back to a stale cache when one exists.
 | `GET /api/statements/{symbol}` | `statements` | 24 hours | `sec_edgar` | `404` if no data and no cache |
 | `GET /api/search?q=` | — (not cached) | — | `yfinance` | Free-text query doesn't fit the `(symbol, payloadType)` store key; only rate-limit detection applies, no TTL cache |
 
+Concurrent requests for the same `(payloadType, symbol)` share one execution
+(single-flight in `cachedFetch`), so a burst of requests for a cold or stale symbol makes
+one provider call rather than N. In-process only, matching the single-instance deployment
+the ingestion scheduler already assumes.
+
+Where more than one caller writes the same `payloadType`, they all write through one
+helper whose output is validated by the schema the read path rehydrates with — see
+`src/server/priceCache.ts` (`writePricePayload`), used by the price route's `cachedFetch`,
+`POST /api/price/{ticker}/snapshot` and `ingestYfinancePrices`. A row written in any other
+shape fails `safeParse` on read and is silently unusable: it serves neither a fresh hit nor
+the stale-cache fallback (`docs/specs/STATE.md` AD-004).
+
 For any route with a `404`/stale-fallback failure contract, a provider function's
 `null` return means "failure — fall back to stale cache or 404"; a non-`null` return
 (including an empty array where that's a valid result, e.g. `fetchDividends`) is treated
@@ -46,11 +58,21 @@ false-precision signal it doesn't expose (see `docs/specs/STATE.md` AD-001):
   failure; only the internal logging/classification is new.
 - **Yahoo Finance and SEC EDGAR**: heuristic. Neither exposes a documented rate-limit
   status (Yahoo is an unofficial API; SEC EDGAR has no hard limit, only a fair-use
-  User-Agent policy). `RateLimitTracker` (`src/server/rateLimit.ts`) tracks consecutive
-  failures per provider name (`yahooFinance`, `secEdgar`); the 3rd consecutive failure is
-  classified and logged as a possible rate-limit condition. A success resets the streak.
-  This is a soft, in-memory signal for logging/backoff purposes, not a hard circuit
-  breaker — it carries no state across a process restart.
+  User-Agent policy). `createProviderRateLimit` (`src/server/rateLimit.ts`) tracks two
+  consecutive-failure streaks and classifies a possible rate limit when *either* crosses
+  `RATE_LIMIT_STREAK_THRESHOLD` (3):
+
+  | Streak | Key | Catches |
+  |---|---|---|
+  | Per-operation | `${provider}:${op}` — e.g. `yahooFinance:quote` | A throttle concentrated on one endpoint, even while a busier endpoint keeps succeeding |
+  | Provider-wide | `${provider}` | A throttle spread thinly across endpoints, none of which reaches the threshold alone |
+
+  Neither subsumes the other, and using only one leaves a real blind spot — see
+  `docs/specs/STATE.md` AD-005. A success resets both streaks for that op. This is a soft,
+  in-memory signal, not a hard circuit breaker — no state survives a process restart.
+
+  The classification is *readable*, not just logged: `isYahooLikelyRateLimited(op?)` and
+  `isSecEdgarLikelyRateLimited(op?)` expose it so callers can react (see Backoff/retry).
 
 ## Backoff/retry
 
@@ -64,12 +86,17 @@ batch jobs, never on a live user-facing route (see `docs/specs/STATE.md` AD-002)
 - **`ingestYfinancePrices`** (`src/server/ingestion.ts`, the only batch/background job with
   a provider caller today) wraps each ticker's `fetchLatestPrice` call in `withBackoff`,
   retrying a bounded number of times with exponential delay before counting that ticker as
-  `skipped`. The retry predicate treats any failure as retry-eligible (not gated on
-  `RateLimitTracker`'s streak) — `fetchLatestPrice`'s `number | null` return has no channel
-  to carry the tracker's internal streak state across the call boundary, and retrying from
-  the very first failure is what an isolated rate-limited ticker actually needs (see
-  `docs/specs/STATE.md` AD-003 and the archived change's validation.md for the full
-  reasoning).
+  `skipped`. Two refinements keep the retry from working against the goal
+  (`docs/specs/STATE.md` AD-006):
+  - While `isYahooLikelyRateLimited('quote')` holds, the base delay is widened by
+    `INGEST_PRICE_RATE_LIMITED_DELAY_MULTIPLIER` rather than retrying on the normal
+    schedule into a provider that is already pushing back.
+  - A ticker that fails every attempt of 3 consecutive batches (delisted, or mistyped in
+    `TRACKED_TICKERS` — indistinguishable from a throttled call by return value alone)
+    stops spending its retry budget until one clean fetch earns it back.
+
+  `withBackoff` jitters each delay to a random point in `[0.5, 1)` of the exponential
+  ceiling, and accepts an `AbortSignal` so a shutdown isn't held by a sleeping batch.
 - **Finnhub and SEC EDGAR have no batch/background caller today** — they're only invoked
   from live routes. They get rate-limit *detection* (above) but no retry path, since one
   would have nowhere to run under the live-routes-fail-fast rule. Adding a batch ingestion
@@ -77,11 +104,13 @@ batch jobs, never on a live user-facing route (see `docs/specs/STATE.md` AD-002)
 
 ## `fetchDividends`'s failure/emptiness contract
 
-`fetchDividends` (`src/server/providers/yahooFinance.ts`) returns `null` on a provider
-failure (transport error, timeout, malformed response) and `[]` only for a successful fetch
-that found no dividend events — matching the `null`-on-failure convention
-`fetchLatestPrice`/`fetchOverview`/`fetchPriceHistory` (via its route-layer
-empty-means-null mapping) already use. This is what lets the dividends route's
+`fetchDividends` and `fetchPriceHistory` (`src/server/providers/yahooFinance.ts`) each
+return `null` on a provider failure (transport error, timeout, malformed response) and `[]`
+only for a successful fetch that found nothing — matching the `null`-on-failure convention
+`fetchLatestPrice`/`fetchOverview` already use. `fetchPriceHistory` returning `null`
+directly (rather than relying on a route-layer empty-means-null mapping) is what makes the
+rule above hold at the provider layer instead of by coincidence; the history route still
+maps its own `[]` to a 404, which is that route's contract, not the provider's. This is what lets the dividends route's
 `cachedFetch` call distinguish "nothing to cache yet, fetch failed" (fall back to stale, or
 `onMiss` if no cache exists) from "fetch succeeded, this symbol just has no dividends"
 (cache the empty result).

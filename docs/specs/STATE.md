@@ -31,6 +31,48 @@ for that provider is separate, future scope.
 **Rationale:** Avoids building an unused retry path and avoids silently expanding a
 ticket's scope into "add new cron jobs" when the acceptance criteria didn't ask for that.
 
+### AD-004: One writer per `payloadType`, and its shape is the route's response schema
+**Date:** 2026-08-19
+**Decision:** Where several callers write the same `(symbol, payloadType)` row, they all go
+through one helper that validates against the schema the *read* path rehydrates with (see
+`src/server/priceCache.ts` for `price`, written by the route, the snapshot endpoint and the
+ingestion job). A route that caches through `cachedFetch` owns the shape of its
+`payloadType`; nothing may write that key in another shape.
+**Rationale:** `cachedFetch` rehydrates cached JSON through the route's response schema, so
+a row written in any other shape fails `safeParse` and is silently unusable — it serves
+neither a fresh hit nor the stale-cache fallback. The failure is invisible: no error, no
+log, just a cache that never hits and a stale-fallback that 404s instead. Per-module tests
+cannot catch it because each module is internally consistent; the guard is a test that has
+one writer's output read back by the other's read path.
+
+### AD-005: Heuristic detection keys streaks per operation *and* per provider
+**Date:** 2026-08-19
+**Decision:** `createProviderRateLimit` tracks a consecutive-failure streak per
+`${provider}:${op}` and a second one per `${provider}`, warning when either crosses the
+threshold. Supersedes the original provider-key-only scheme.
+**Rationale:** Neither streak subsumes the other. A provider-wide streak alone is masked by
+the provider's busiest caller — Yahoo's `search` op backs autocomplete and is deliberately
+uncached, so one successful keystroke between price failures reset the streak and the
+detector effectively never fired. A per-op streak alone never trips for a throttle spread
+thinly across endpoints, which is the normal shape for SEC EDGAR's `tickers` →
+`submissions` → document walk.
+
+### AD-006: Detection feeds backoff; a permanently-failing key stops consuming retries
+**Date:** 2026-08-19
+**Decision:** Amends AD-003. Detection state is readable (`isYahooLikelyRateLimited`), and
+`ingestYfinancePrices` uses it to widen its retry spacing while the provider looks
+throttled. Separately, a ticker that fails every attempt of `RATE_LIMIT_STREAK_THRESHOLD`
+consecutive batches stops spending its retry budget until one clean fetch earns it back.
+AD-003's "no retry path for a provider with no batch caller" still stands.
+**Rationale:** AD-003 originally justified not gating ingestion's retry on the tracker by
+noting that `fetchLatestPrice`'s `number | null` return has no channel for the streak
+state. That is true of the return value but not of the tracker, which is module state and
+can simply be read. Without the read, every classification in the change ended at a log
+line that nothing consumed. The dead-ticker rule addresses the mirror problem: a delisted
+or mistyped `TRACKED_TICKERS` entry returns `null` exactly like a throttled call, so it
+burned a full retry budget on every tick forever — multiplying provider load in a change
+whose purpose is reducing it.
+
 ## Handoff
 **In-flight change:** provider-caching-rate-limits
 **Phase:** Tasks
