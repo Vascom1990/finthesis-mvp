@@ -145,6 +145,82 @@ describe('cachedFetch', () => {
     expect(writePayload).not.toHaveBeenCalled()
   })
 
+  it('deduplicates concurrent calls for the same key into one fetch (single-flight)', async () => {
+    // Without this, a burst of requests for a cold symbol each miss the cache and each
+    // call the provider — exactly the burst the TTL exists to prevent.
+    let release: (value: Fetched) => void = () => {}
+    let started: () => void = () => {}
+    const fetchStarted = new Promise<void>((resolve) => (started = resolve))
+    const fetchFn = vi.fn(
+      () =>
+        new Promise<Fetched>((resolve) => {
+          release = resolve
+          started()
+        }),
+    )
+
+    const calls = [
+      cachedFetch(baseOpts({ fetch: fetchFn })),
+      cachedFetch(baseOpts({ fetch: fetchFn })),
+      cachedFetch(baseOpts({ fetch: fetchFn })),
+    ]
+    // The leader reads the store before it fetches, so wait for the fetch to actually
+    // begin rather than releasing into a not-yet-called thunk.
+    await fetchStarted
+    release({ value: 'shared' })
+    const results = await Promise.all(calls)
+
+    expect(fetchFn).toHaveBeenCalledTimes(1)
+    expect(writePayload).toHaveBeenCalledTimes(1)
+    expect(results).toEqual([{ value: 'shared' }, { value: 'shared' }, { value: 'shared' }])
+  })
+
+  it('does not share an in-flight call between different keys', async () => {
+    const fetchFn = vi.fn(async () => ({ value: 'v' }))
+
+    await Promise.all([
+      cachedFetch(baseOpts({ fetch: fetchFn })),
+      cachedFetch(baseOpts({ fetch: fetchFn, payloadType: 'other' })),
+      cachedFetch(baseOpts({ fetch: fetchFn, symbol: 'MSFT' })),
+    ])
+
+    expect(fetchFn).toHaveBeenCalledTimes(3)
+  })
+
+  it('releases the in-flight entry so a later call fetches again', async () => {
+    const fetchFn = vi.fn(async () => ({ value: 'v' }))
+
+    await cachedFetch(baseOpts({ fetch: fetchFn }))
+    await cachedFetch(baseOpts({ fetch: fetchFn }))
+
+    expect(fetchFn).toHaveBeenCalledTimes(2)
+  })
+
+  it('shares a rejection with every concurrent caller, then releases the key', async () => {
+    const fetchFn = vi.fn(async () => null)
+
+    const results = await Promise.allSettled([
+      cachedFetch(baseOpts({ fetch: fetchFn })),
+      cachedFetch(baseOpts({ fetch: fetchFn })),
+    ])
+
+    expect(results.every((r) => r.status === 'rejected')).toBe(true)
+    expect(fetchFn).toHaveBeenCalledTimes(1)
+    await expect(cachedFetch(baseOpts({ fetch: fetchFn }))).rejects.toBeDefined()
+    expect(fetchFn).toHaveBeenCalledTimes(2)
+  })
+
+  it('falls back to a generic 404 detail when noDataDetail is omitted', async () => {
+    const fetchFn = vi.fn(async () => null)
+    const opts = baseOpts({ fetch: fetchFn })
+    delete opts.noDataDetail
+
+    await expect(cachedFetch(opts)).rejects.toMatchObject({
+      status: 404,
+      detail: expect.stringContaining('AAPL'),
+    })
+  })
+
   it('throws a 404 with noDataDetail when fetch fails and there is no usable cache', async () => {
     const fetchFn = vi.fn().mockResolvedValue(null)
 

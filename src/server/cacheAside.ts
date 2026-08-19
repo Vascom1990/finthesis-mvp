@@ -36,7 +36,9 @@ export interface CachedFetchOptions<TFetched, TResponse> {
   payloadType: string
   /** `null` means the payload never goes stale once cached (e.g. an immutable filing). */
   ttlMs: number | null
-  noDataDetail: string
+  /** 404 detail when the fetch fails with no usable cache. Defaults to a generic message;
+   *  irrelevant when `onMiss` is supplied, since that runs instead of the 404 path. */
+  noDataDetail?: string
   fetch: () => Promise<TFetched | null>
   build: (data: TFetched) => unknown
   /** Validates + orders the built response; also rehydrates cached JSON (a parse failure = stale-schema miss). */
@@ -54,8 +56,34 @@ export interface CachedFetchOptions<TFetched, TResponse> {
  * builds + validates the response, caches it, and returns it. If the fetch fails
  * (returns `null`), a stale cache is served when available; otherwise `onMiss()` if
  * given, else a 404 with `noDataDetail`.
+ *
+ * Single-flight per `(payloadType, symbol)`: concurrent calls for the same key share one
+ * execution, so a burst of requests for a cold symbol makes one provider call, not N.
  */
+// In-flight cache-aside operations, keyed the same way the store row is. Without this,
+// N concurrent requests for the same cold or stale symbol each miss the cache and each
+// call the provider — the burst the TTL exists to prevent. Followers await the leader's
+// promise (and its rejection) instead, so one provider call serves the whole burst.
+// In-process only, which matches the single-instance deployment the ingestion scheduler
+// already assumes.
+const inFlight = new Map<string, Promise<unknown>>()
+
 export async function cachedFetch<TFetched, TResponse>(
+  opts: CachedFetchOptions<TFetched, TResponse>,
+): Promise<TResponse> {
+  const key = `${opts.payloadType}:${opts.symbol}`
+  const existing = inFlight.get(key) as Promise<TResponse> | undefined
+  if (existing !== undefined) return existing
+
+  const run = runCachedFetch(opts)
+  const tracked = run.finally(() => {
+    inFlight.delete(key)
+  })
+  inFlight.set(key, tracked)
+  return tracked
+}
+
+async function runCachedFetch<TFetched, TResponse>(
   opts: CachedFetchOptions<TFetched, TResponse>,
 ): Promise<TResponse> {
   const cached = await readCachedUnlessMock(opts.db, opts.symbol, opts.payloadType)
@@ -74,7 +102,7 @@ export async function cachedFetch<TFetched, TResponse>(
       if (rehydrated !== null) return rehydrated
     }
     if (opts.onMiss) return opts.onMiss()
-    throw new ApiError(404, opts.noDataDetail)
+    throw new ApiError(404, opts.noDataDetail ?? `No data found for '${opts.symbol}'.`)
   }
 
   const built = opts.build(data)

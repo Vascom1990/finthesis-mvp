@@ -29,7 +29,6 @@ export async function getDividends(symbol: string): Promise<Response> {
       symbol: sym,
       payloadType: 'dividends',
       ttlMs: DIVIDENDS_TTL_MS,
-      noDataDetail: '', // unreachable: onMiss below runs instead of the 404 path
       source: 'yfinance',
       schema: DividendsResponseSchema,
       fetch: () => fetchDividends(sym),
