@@ -10,12 +10,13 @@
 // providers on a timer.
 import cron, { type ScheduledTask } from 'node-cron'
 import { normalizeTicker } from './providers'
-import { fetchLatestPrice } from './providers/yahooFinance'
-import { writePayload, type StoreDb } from './store'
+import { fetchLatestPrice, isYahooLikelyRateLimited } from './providers/yahooFinance'
+import { type StoreDb } from './store'
+import { writePricePayload } from './priceCache'
 import { db } from './db'
 import { settings } from './config'
 import { logger } from './logger'
-import { withBackoff } from './rateLimit'
+import { RateLimitTracker, withBackoff } from './rateLimit'
 
 export interface IngestResult {
   written: number
@@ -26,42 +27,66 @@ export interface IngestResult {
 // (which fail fast per context.md's "Retry/backoff scope" decision), this batch job has
 // no request-latency deadline, so a rate-limited/failed fetch gets a few exponentially-
 // spaced retries before the ticker counts as skipped. Yahoo exposes no formal per-call
-// rate-limit signal (REQ-pcrl-006's heuristic), so any failed attempt (`null`) here is a
-// retry candidate.
+// rate-limit signal (REQ-pcrl-006's heuristic), so a failed attempt (`null`) is a retry
+// candidate — except for the persistently-dead tickers filtered out below.
 export const INGEST_PRICE_RETRY_COUNT = 2
 export const INGEST_PRICE_RETRY_BASE_DELAY_MS = 500
+
+// When Yahoo's heuristic detector says we're probably being throttled, retrying on the
+// normal schedule adds load to the exact condition the retry is meant to survive. Widen
+// the base delay instead — the batch has no latency deadline to protect.
+export const INGEST_PRICE_RATE_LIMITED_DELAY_MULTIPLIER = 4
+
+// `fetchLatestPrice` returns `null` both for a throttled call and for a ticker that will
+// never resolve (delisted, mistyped in TRACKED_TICKERS). Retrying the latter costs a full
+// retry budget on every batch tick, forever — the opposite of what a rate-limit ticket
+// wants. Tickers that fail every attempt of this many consecutive batches stop consuming
+// retries until one clean fetch earns the budget back. Counted across batches, in-process
+// only (reset on restart), reusing the same streak primitive as the provider detectors.
+const deadTickers = new RateLimitTracker()
+
+/** Test-only: drop the cross-batch dead-ticker streaks so tests don't leak state. */
+export function resetDeadTickerStreaksForTests(): void {
+  deadTickers.clear()
+}
 
 /**
  * Cache the latest yfinance price for each ticker. Returns `{written, skipped}`.
  *
  * One ticker failing (no data or an unexpected error) is logged and skipped; the rest of
- * the batch still runs.
+ * the batch still runs. `signal` aborts the waits between retries so a shutdown isn't
+ * held up by a sleeping batch.
  */
 export async function ingestYfinancePrices(
   tickers: readonly string[],
   database: StoreDb = db,
+  signal?: AbortSignal,
 ): Promise<IngestResult> {
   let written = 0
   let skipped = 0
   for (const raw of tickers) {
     const symbol = normalizeTicker(raw)
     try {
+      const baseDelayMs = isYahooLikelyRateLimited('quote')
+        ? INGEST_PRICE_RETRY_BASE_DELAY_MS * INGEST_PRICE_RATE_LIMITED_DELAY_MULTIPLIER
+        : INGEST_PRICE_RETRY_BASE_DELAY_MS
       const price = await withBackoff(
         () => fetchLatestPrice(symbol),
-        (result) => result === null,
-        { retries: INGEST_PRICE_RETRY_COUNT, baseDelayMs: INGEST_PRICE_RETRY_BASE_DELAY_MS },
+        // A symbol that has failed every recent batch is treated as permanently dead
+        // rather than throttled, so it stops spending the retry budget.
+        (result) => result === null && !deadTickers.isLikelyRateLimited(symbol),
+        { retries: INGEST_PRICE_RETRY_COUNT, baseDelayMs, signal },
       )
       if (price === null) {
+        deadTickers.recordFailure(symbol)
         logger.warn('ingest[yfinance]: no price, skipping', { symbol })
         skipped++
         continue
       }
-      await writePayload(database, {
-        symbol,
-        source: 'yfinance',
-        payloadType: 'price',
-        data: { price },
-      })
+      deadTickers.recordSuccess(symbol)
+      // Written through the shared price writer so the row stays readable by
+      // `GET /api/price/{ticker}`'s cache-aside path (see priceCache.ts).
+      await writePricePayload(database, symbol, price)
       written++
     } catch (err) {
       logger.error('ingest[yfinance]: failed', {
