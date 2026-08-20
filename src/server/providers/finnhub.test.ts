@@ -124,11 +124,11 @@ describe('fetchCompanyNews (ports test_finnhub_client.py)', () => {
     await expect(fetchCompanyNews('AAPL')).resolves.toBeNull()
   })
 
-  it('passes symbol, token, and a `days`-wide from/to date range', async () => {
+  it('passes symbol, token, and the default 30-day from/to range', async () => {
     settings.finnhubApiKey = 'secret'
     const spy = stubGet([])
 
-    await fetchCompanyNews('AAPL', 30)
+    await fetchCompanyNews('AAPL')
 
     const url = new URL(spy.mock.calls[0][0])
     expect(url.searchParams.get('symbol')).toBe('AAPL')
@@ -136,5 +136,41 @@ describe('fetchCompanyNews (ports test_finnhub_client.py)', () => {
     const from = new Date(url.searchParams.get('from')!)
     const to = new Date(url.searchParams.get('to')!)
     expect(Math.round((to.getTime() - from.getTime()) / 86_400_000)).toBe(30)
+  })
+
+  // #79 / NEWS-12: a custom browsing query supplies its own window, already validated and
+  // clamped upstream by server/newsQuery.ts — the provider must send it through verbatim.
+  it('sends an explicit range verbatim instead of the default window', async () => {
+    const spy = stubGet([])
+
+    await fetchCompanyNews('AAPL', { from: '2026-03-01', to: '2026-03-31' })
+
+    const url = new URL(spy.mock.calls[0][0])
+    expect(url.searchParams.get('from')).toBe('2026-03-01')
+    expect(url.searchParams.get('to')).toBe('2026-03-31')
+    expect(url.searchParams.get('symbol')).toBe('AAPL')
+  })
+
+  it('applies the same normalization to a custom range as to the default feed', async () => {
+    stubGet([
+      item({ headline: 'dup stale', url: 'https://x/dup', datetime: 1000 }),
+      item({ headline: 'dup fresh', url: 'https://x/dup', datetime: 5000 }),
+      item({ headline: 'malformed', url: 'javascript:alert(1)', datetime: 4000 }),
+      item({ headline: 'older', url: 'https://x/older', datetime: 2000 }),
+    ])
+
+    const articles = await fetchCompanyNews('AAPL', { from: '2026-03-01', to: '2026-03-31' })
+
+    expect(articles!.map((a) => a.headline)).toEqual(['dup fresh', 'older'])
+  })
+
+  it('still degrades to null on a custom range when the key is unset', async () => {
+    settings.finnhubApiKey = null
+    const spy = vi.spyOn(_internal, 'httpGetJson')
+
+    await expect(
+      fetchCompanyNews('AAPL', { from: '2026-03-01', to: '2026-03-31' }),
+    ).resolves.toBeNull()
+    expect(spy).not.toHaveBeenCalled()
   })
 })
