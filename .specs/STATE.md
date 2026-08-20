@@ -109,20 +109,38 @@ harness) into Phase 0 ahead of T4, rather than merging the harness inline into T
 accordingly. **Why:** tasks.md's default resolution for both; user picked the "(Recommended)" options.
 A fresh Verifier sub-agent runs automatically after T30 per the skill's Critical Rules.
 
+
+### AD-017 — First post-migration UI dependency: vendored shadcn calendar, lazy-loaded
+The news browsing picker (#79) uses the **vendored shadcn `calendar` + `popover`** primitives,
+adding **`react-day-picker`** (which pulls `date-fns@4` + `@date-fns/tz`) as the first new
+runtime UI dependency since the TanStack Start port. It is **`React.lazy`-loaded behind a
+collapsed disclosure**, so it never enters the initial chunk. Popover needs no new dependency —
+the `radix-ui` unified package is already installed. **Why:** user-chosen over native
+`input[type=date]` for design-system consistency and real range selection with disabled days;
+the bundle cost is real, so CLAUDE.md's existing rule for Recharts (keep heavy chart/widget code
+behind `React.lazy` or it lands in the main chunk) is applied to it. Any future heavyweight UI
+dependency follows the same rule: vendored, wrapped, lazy-loaded.
+
 ---
 
 ## Handoff
 
-**Feature:** tanstack-migration — full React+FastAPI → single TanStack Start app (est. ~26–31 ideal days, 6 phases).
-**Branch:** `feature/tanstack-migration` (current).
-**Phase:** PLANNING COMPLETE — spec.md + design.md + tasks.md written under `.specs/features/tanstack-migration/`. **No code written this session** (user chose "full spec only, no code"). Status in tasks.md = Draft (not yet approved for Execute).
-**Artifacts:** spec (41 P1 ACs / 9 P1 stories + P2-DOCS, P3-RPC), design (component map, target root-replace layout, 7 design decisions), tasks (30 tasks / 6 phases, coverage matrix, gate commands, 3 validation tables all ✅ except flagged items).
-**Decisions:** AD-009..AD-013 above.
-**Open items for Execute:** (1) resolve TanStack Start/Nitro exact API via Context7 in Phase-0 spike (T1, `[verify]` tags in design.md); (2) pick hermetic test-DB mechanism (AD-013 / T7); (3) resolve the flagged T4→T7 cross-phase dependency (move T7 into Phase 0, or merge harness into T4).
-**Next step:** User reviews the three spec artifacts. On approval, begin Execute at Phase 0 (T1) — the estimate recommends dispatching phases as ~7-task batches (~6 workers) with a fresh Verifier after T30.
+**Feature:** company-news **P2** (#79) — date-range + count browsing with client-side pagination.
+**Branch:** `feature/79-news-browsing`, cut from `develop` at 98eed96.
+**Phase:** PLANNING COMPLETE — design + tasks written; **no code written yet**. `tasks.md` status = Draft (not approved for Execute).
+**Artifacts:** `.specs/features/company-news/design.md` (P2 section appended: architecture, reuse table, 7 components, error table, 7 risks, 8 tech decisions), `tasks.md` (P2 section: 10 tasks T8–T17 / 3 phases, coverage matrix, gate commands, all 4 validation tables clean), `spec.md` traceability updated (NEWS-11…16 → T8–T17).
+**Decisions:** AD-017 above; conforms to AD-001…AD-008 and AD-015. Nothing superseded.
+**Open items for Execute:**
+1. **Rebase before opening the PR** — open PR #87 (`feature/50`) edits the same two backend files (`src/server/providers/finnhub.ts`, `src/routes/api/news/$symbol.ts`). Disjoint hunks, but rebase onto `develop` once #87 merges.
+2. **Sub-agent offer pending** — 10 tasks exceeds one ~7-task batch, so the skill's offer-then-confirm applies (Batch 1 = T8–T10, Batch 2 = T11–T15, Batch 3 = T16–T17). User has not yet chosen inline vs. batched.
+3. **Flagged, out of scope:** PR #87 added a parallel `docs/specs/` tree whose `STATE.md` restarts AD numbering at AD-001, colliding with this file's AD-001…AD-017. Needs resolving in #87's review — this ticket keeps writing to `.specs/`.
+4. **Known flake** `Dividends.test.tsx > renders the mini bar chart` is the documented gate exception (see the feature's `context.md`).
+**Next step:** user approves the design + tasks, then Execute begins at T8 (`src/server/newsQuery.ts`). A fresh Verifier runs automatically after T17.
 
 ---
 
 ## Prior feature (archived)
+
+**tanstack-migration:** DONE — full React+FastAPI → single TanStack Start app shipped; the app now lives at the repo root. (See AD-009…AD-015.)
 
 **company-news (#38):** DONE — P1 shipped, Verifier PASS, PR #78 → develop. P2 browsing tracked in #79. (See AD-001..AD-008.)
