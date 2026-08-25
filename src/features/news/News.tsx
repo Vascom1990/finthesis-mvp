@@ -1,48 +1,90 @@
-import { useMemo } from 'react'
+import { lazy, Suspense, useMemo, useState } from 'react'
 import { Panel } from '@/components/Panel'
-import { formatRelativeTime } from './relativeTime'
-import type { NewsResponse } from './api'
+import SegmentedControl, { type SegmentedOption } from '@/components/SegmentedControl'
+import { Button } from '@/components/ui/button'
+import NewsList from './NewsList'
+import type { NewsQuery, NewsResponse } from './api'
+
+// The filter block pulls in react-day-picker (and date-fns through it). It sits behind the
+// collapsed "Browse" disclosure, so lazy-loading keeps that weight out of the initial
+// bundle entirely — the same rule the Recharts panels follow (AD-017).
+const NewsFilters = lazy(() => import('./NewsFilters'))
+
+type PageSize = '5' | '10' | '15' | '20'
+
+const PAGE_SIZES: readonly SegmentedOption<PageSize>[] = [
+  { value: '5', label: '5' },
+  { value: '10', label: '10' },
+  { value: '15', label: '15' },
+  { value: '20', label: '20' },
+]
+
+const DEFAULT_PAGE_SIZE: PageSize = '10'
 
 interface NewsProps {
   news: NewsResponse | null
   loading: boolean
   error: string | null
+  /** The applied browsing query; `{}` is the default cached feed. Owned by the dashboard. */
+  query: NewsQuery
+  onQueryChange: (query: NewsQuery) => void
 }
 
-// Recent company-news panel for the active symbol: a scrollable list of headlines linking
-// out to each article, with its source and relative age. Renders its own loading, error and
-// empty states. An empty feed is normal (quiet or unknown symbol), not an error.
-function News({ news, loading, error }: NewsProps) {
+// Company-news panel for the active symbol: a paginated list of headlines linking out to
+// each article, with its source and relative age, plus optional date-range/count browsing
+// behind a "Browse" disclosure. Renders its own loading, error and empty states. An empty
+// feed is normal (quiet or unknown symbol), not an error.
+//
+// State is split the way the other panels split it: the query drives the fetch and so
+// lives in the dashboard (as Filings' form filter does), while page size and the open/shut
+// disclosure are display-only and stay here (as Statements' tabs do).
+function News({ news, loading, error, query, onQueryChange }: NewsProps) {
+  const [pageSize, setPageSize] = useState<PageSize>(DEFAULT_PAGE_SIZE)
+  const [browsing, setBrowsing] = useState(false)
   const items = useMemo(() => news?.news ?? [], [news])
+
+  // Remounting the list is what resets paging to page 1 on a new symbol or query, while
+  // the chosen page size — a preference, not per-result-set state — survives up here.
+  const queryKey = [news?.symbol ?? '', query.from ?? '', query.to ?? '', query.count ?? ''].join(
+    '|',
+  )
 
   if (loading || error) return <Panel loading={loading && 'Loading news…'} error={error} />
   if (!news) return null
 
   return (
     <Panel>
-      <h2 className="mb-3 text-base font-semibold">News</h2>
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <h2 className="text-base font-semibold">News</h2>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          aria-expanded={browsing}
+          onClick={() => setBrowsing((open) => !open)}
+        >
+          Browse
+        </Button>
+      </div>
+
+      {browsing && (
+        <Suspense fallback={<p className="mb-3 text-sm text-muted-foreground">Loading filters…</p>}>
+          <NewsFilters query={query} onApply={onQueryChange} onReset={() => onQueryChange({})} />
+        </Suspense>
+      )}
 
       {items.length === 0 ? (
         <p className="text-sm text-muted-foreground">No recent news for this symbol.</p>
       ) : (
-        <ul className="max-h-96 divide-y divide-border overflow-y-auto">
-          {items.map((item, i) => (
-            <li key={`${item.url}-${i}`} className="py-2 first:pt-0 last:pb-0">
-              <a
-                className="text-sm font-medium text-primary hover:underline"
-                href={item.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={`${item.headline} (opens in a new tab)`}
-              >
-                {item.headline}
-              </a>
-              <div className="mt-0.5 text-xs text-muted-foreground">
-                {[item.source, formatRelativeTime(item.datetime)].filter(Boolean).join(' · ')}
-              </div>
-            </li>
-          ))}
-        </ul>
+        <>
+          <SegmentedControl
+            options={PAGE_SIZES}
+            value={pageSize}
+            onSelect={setPageSize}
+            ariaLabel="Items per page"
+          />
+          <NewsList key={queryKey} items={items} pageSize={Number(pageSize)} />
+        </>
       )}
     </Panel>
   )
