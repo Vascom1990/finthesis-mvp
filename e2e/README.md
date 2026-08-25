@@ -113,6 +113,12 @@ UI reads naturally, but every number is invented — these are not live financia
 other symbol (e.g. `ZZZZ`) is absent from every mock provider on purpose, so the
 not-found/empty-state UI has something to test against without special-casing.
 
+The news fixtures are **range-aware**: `mock-data/finnhub.ts` reads the `from`/`to` dates
+off the request and returns articles inside that window, so the #79 browsing controls
+(date range + count) exercise a real round trip rather than being answered with the same
+recent handful whatever is asked for. It returns 12 articles, which is two pages at the
+default page size of 10 — enough for `news.spec.ts` to observe paging.
+
 ## Real-provider integration (`npm run test:live`)
 
 Real upstream data (Yahoo/SEC EDGAR/Finnhub) is still exercised — just not through a
