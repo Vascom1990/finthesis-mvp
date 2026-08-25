@@ -287,7 +287,9 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Ticket**: [#79](https://github.com/Vascom1990/finthesis-mvp/issues/79)
 **Design**: `.specs/features/company-news/design.md` — the **P2** section
 **Branch**: `feature/79-news-browsing` (off `develop`)
-**Status**: Draft — not yet approved for Execute
+**Status**: All tasks ✅ — T8 9d6f87a, T9 49d8e9d, T10 921968d, T11 9be67a6, T12 9106147,
+T13 4248093, T14 9b2f9de, T15 1607b0f, T16 18d626f, T17 7c2b48d. Verified: **PASS**
+(`validation.md`, P2 section) — 6/6 requirements evidenced, 7/7 mutants killed.
 **Scope**: P2 only (NEWS-11…16). P1 shipped in #38 and its behaviour must not change.
 
 > **Layout note:** the P1 matrix above targets the pre-migration `backend/` + `frontend/`

@@ -127,15 +127,15 @@ dependency follows the same rule: vendored, wrapped, lazy-loaded.
 
 **Feature:** company-news **P2** (#79) — date-range + count browsing with client-side pagination.
 **Branch:** `feature/79-news-browsing`, cut from `develop` at 98eed96.
-**Phase:** PLANNING COMPLETE — design + tasks written; **no code written yet**. `tasks.md` status = Draft (not approved for Execute).
+**Phase:** COMPLETE — T8…T17 implemented and committed; standalone verification **PASS** (`validation.md`). Not yet pushed, no PR opened.
 **Artifacts:** `.specs/features/company-news/design.md` (P2 section appended: architecture, reuse table, 7 components, error table, 7 risks, 8 tech decisions), `tasks.md` (P2 section: 10 tasks T8–T17 / 3 phases, coverage matrix, gate commands, all 4 validation tables clean), `spec.md` traceability updated (NEWS-11…16 → T8–T17).
 **Decisions:** AD-017 above; conforms to AD-001…AD-008 and AD-015. Nothing superseded.
 **Open items for Execute:**
 1. **Rebase before opening the PR** — open PR #87 (`feature/50`) edits the same two backend files (`src/server/providers/finnhub.ts`, `src/routes/api/news/$symbol.ts`). Disjoint hunks, but rebase onto `develop` once #87 merges.
-2. **Sub-agent offer pending** — 10 tasks exceeds one ~7-task batch, so the skill's offer-then-confirm applies (Batch 1 = T8–T10, Batch 2 = T11–T15, Batch 3 = T16–T17). User has not yet chosen inline vs. batched.
+2. **Verification independence** — the skill's fresh-Verifier sub-agent could not be dispatched in this session, so `validation.md`'s P2 report is the documented standalone fallback, run by the author. The discrimination sensor (7/7 killed) is empirical either way; the AC table would benefit from a human pass.
 3. **Flagged, out of scope:** PR #87 added a parallel `docs/specs/` tree whose `STATE.md` restarts AD numbering at AD-001, colliding with this file's AD-001…AD-017. Needs resolving in #87's review — this ticket keeps writing to `.specs/`.
 4. **Known flake** `Dividends.test.tsx > renders the mini bar chart` is the documented gate exception (see the feature's `context.md`).
-**Next step:** user approves the design + tasks, then Execute begins at T8 (`src/server/newsQuery.ts`). A fresh Verifier runs automatically after T17.
+**Next step:** rebase onto `develop` once PR #87 merges (it edits the same two backend files), then push and open the PR against `develop` requesting the other maintainer as reviewer.
 
 ---
 
