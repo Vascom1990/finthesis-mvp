@@ -19,9 +19,33 @@ export interface NewsResponse {
 }
 
 /**
- * Fetches a symbol's recent company news, newest-first. A quiet or unknown symbol resolves
- * to an empty `news` array — a normal, non-error result (the backend never 404s here).
+ * A custom browsing query (#79). Every field is optional and `{}` means "the default
+ * cached feed" — sending no params at all is what keeps a request on the server's cached
+ * path, so an empty query must produce an empty query string.
  */
-export async function getNews(symbol: string): Promise<NewsResponse> {
-  return getJson<NewsResponse>(`/api/news/${symbol}`)
+export interface NewsQuery {
+  /** inclusive window start, `YYYY-MM-DD` */
+  from?: string
+  /** inclusive window end, `YYYY-MM-DD` */
+  to?: string
+  /** upper bound on items returned; the server soft-caps it at 200 */
+  count?: number
+}
+
+/**
+ * Fetches a symbol's company news, newest-first. A quiet or unknown symbol resolves to an
+ * empty `news` array — a normal, non-error result (the backend never 404s here).
+ *
+ * Without `query` this hits the server's cached default feed. With any field set it
+ * becomes a custom query, which the server fetches live and does not cache — so callers
+ * should send one only in response to a deliberate user action, not on every keystroke.
+ */
+export async function getNews(symbol: string, query?: NewsQuery): Promise<NewsResponse> {
+  return getJson<NewsResponse>(`/api/news/${symbol}`, {
+    params: {
+      from: query?.from,
+      to: query?.to,
+      count: query?.count?.toString(),
+    },
+  })
 }
