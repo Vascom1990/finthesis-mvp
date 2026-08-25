@@ -131,3 +131,167 @@ describe('GET /api/news/{symbol} (ports test_api.py news cases)', () => {
     expect(await response.json()).toEqual({ symbol: 'ZZZZ', news: [] })
   })
 })
+
+// #79 / NEWS-12…14 — the custom browsing query. The contract that matters most here is
+// that a custom query is invisible to the cache in both directions: it must not be served
+// from it and must not write to it (AD-008).
+describe('GET /api/news/{symbol}?from=&to=&count= (#79 browsing)', () => {
+  beforeEach(() => {
+    vi.mocked(fetchCompanyNews).mockReset()
+    vi.mocked(readPayload).mockReset().mockResolvedValue(null)
+    vi.mocked(writePayload).mockReset()
+  })
+
+  function query(qs: string) {
+    return getNews('aapl', new URLSearchParams(qs))
+  }
+
+  it('passes the requested range to the provider', async () => {
+    vi.mocked(fetchCompanyNews).mockResolvedValue([])
+
+    await query('from=2026-03-01&to=2026-03-31')
+
+    expect(fetchCompanyNews).toHaveBeenCalledWith('AAPL', {
+      from: '2026-03-01',
+      to: '2026-03-31',
+    })
+  })
+
+  it('neither reads nor writes the cache for a custom query', async () => {
+    vi.mocked(fetchCompanyNews).mockResolvedValue([
+      article('in range', 'https://news/1', '2026-03-15T12:00:00Z'),
+    ])
+
+    const response = await query('from=2026-03-01&to=2026-03-31')
+
+    expect(response.status).toBe(200)
+    expect((await response.json()).news).toHaveLength(1)
+    expect(readPayload).not.toHaveBeenCalled()
+    expect(writePayload).not.toHaveBeenCalled()
+  })
+
+  it('ignores a fresh cache that would otherwise answer the default feed', async () => {
+    // A cached default feed must never stand in for a historical window.
+    vi.mocked(readPayload).mockResolvedValue({
+      id: 1,
+      symbol: 'AAPL',
+      source: 'finnhub',
+      payloadType: 'news',
+      asOf: new Date(),
+      data: {
+        symbol: 'AAPL',
+        news: [
+          {
+            headline: 'cached default feed',
+            source: 'Reuters',
+            url: 'https://news/c',
+            datetime: '2026-08-19T12:00:00Z',
+          },
+        ],
+      },
+    })
+    vi.mocked(fetchCompanyNews).mockResolvedValue([
+      article('from the requested window', 'https://news/w', '2026-03-15T12:00:00Z'),
+    ])
+
+    const body = await (await query('from=2026-03-01&to=2026-03-31')).json()
+
+    expect(body.news[0].headline).toBe('from the requested window')
+    expect(fetchCompanyNews).toHaveBeenCalled()
+  })
+
+  it('caps the response at the requested count', async () => {
+    const many = Array.from({ length: 40 }, (_, i) =>
+      article(`h${i}`, `https://news/${i}`, '2026-03-15T12:00:00Z'),
+    )
+    vi.mocked(fetchCompanyNews).mockResolvedValue(many)
+
+    const body = await (await query('from=2026-03-01&to=2026-03-31&count=5')).json()
+
+    expect(body.news).toHaveLength(5)
+    expect(body.news[0].headline).toBe('h0')
+  })
+
+  it('clamps a count above the cap to 200 rather than rejecting it', async () => {
+    const many = Array.from({ length: 250 }, (_, i) =>
+      article(`h${i}`, `https://news/${i}`, '2026-03-15T12:00:00Z'),
+    )
+    vi.mocked(fetchCompanyNews).mockResolvedValue(many)
+
+    const response = await query('count=9999')
+
+    expect(response.status).toBe(200)
+    expect((await response.json()).news).toHaveLength(200)
+  })
+
+  it('returns what exists when fewer articles than the count are found', async () => {
+    vi.mocked(fetchCompanyNews).mockResolvedValue([
+      article('only one', 'https://news/1', '2026-03-15T12:00:00Z'),
+    ])
+
+    const body = await (await query('from=2026-03-01&to=2026-03-31&count=50')).json()
+
+    expect(body.news).toHaveLength(1)
+  })
+
+  it('returns 200 {news: []} on provider failure, without falling back to a cache', async () => {
+    vi.mocked(readPayload).mockResolvedValue({
+      id: 1,
+      symbol: 'AAPL',
+      source: 'finnhub',
+      payloadType: 'news',
+      asOf: new Date(),
+      data: {
+        symbol: 'AAPL',
+        news: [
+          {
+            headline: 'cached',
+            source: 'Reuters',
+            url: 'https://news/c',
+            datetime: '2026-08-19T12:00:00Z',
+          },
+        ],
+      },
+    })
+    vi.mocked(fetchCompanyNews).mockResolvedValue(null)
+
+    const response = await query('from=2026-03-01&to=2026-03-31')
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ symbol: 'AAPL', news: [] })
+    expect(writePayload).not.toHaveBeenCalled()
+  })
+
+  it('422s a half range without calling the provider', async () => {
+    const response = await query('from=2026-03-01')
+
+    expect(response.status).toBe(422)
+    expect((await response.json()).detail).toContain('together')
+    expect(fetchCompanyNews).not.toHaveBeenCalled()
+  })
+
+  it('422s an inverted range', async () => {
+    const response = await query('from=2026-03-31&to=2026-03-01')
+
+    expect(response.status).toBe(422)
+  })
+
+  it('422s a count below 1', async () => {
+    const response = await query('count=0')
+
+    expect(response.status).toBe(422)
+    expect((await response.json()).detail).toContain('positive integer')
+  })
+
+  it('falls back to the cached default feed when the query string is empty', async () => {
+    vi.mocked(fetchCompanyNews).mockResolvedValue([
+      article('default', 'https://news/d', '2026-08-19T12:00:00Z'),
+    ])
+
+    await getNews('aapl', new URLSearchParams(''))
+
+    // No range argument = the provider's own default window, and the cache participates.
+    expect(fetchCompanyNews).toHaveBeenCalledWith('AAPL')
+    expect(writePayload).toHaveBeenCalled()
+  })
+})
