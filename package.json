@@ -3,9 +3,6 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "engines": {
-    "node": ">=22.12.0 <23"
-  },
   "scripts": {
     "build": "vite build && tsc -b",
     "db:generate": "drizzle-kit generate",
@@ -73,6 +70,9 @@
     "vite-tsconfig-paths": "^5.1.4",
     "vitest": "^4.1.10",
     "zocker": "^3.0.0"
+  },
+  "engines": {
+    "node": ">=22.12.0 <23"
   },
   "allowScripts": {
     "esbuild@0.18.20": true,
