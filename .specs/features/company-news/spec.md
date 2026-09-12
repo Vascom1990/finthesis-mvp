@@ -80,7 +80,7 @@ leaving the app.
 
 ---
 
-### P2: Browse historical news by date range + count, with pagination (follow-up ticket)
+### P2: Browse historical news by date range + count, with pagination (#79)
 
 **User Story**: As someone researching a stock, I want to pick a date range and how many
 headlines to pull, and page through the results, so I can study the news around a specific past
@@ -127,16 +127,19 @@ delivers standalone value; P2 builds on it with no rework. **Not executed in #38
 | NEWS-08 | P1 | Design | Pending |
 | NEWS-09 | P1 | Design | Pending |
 | NEWS-10 | P1 | Design | Pending |
-| NEWS-11 | P2 | Follow-up ticket | Deferred (not #38) |
-| NEWS-12 | P2 | Follow-up ticket | Deferred (not #38) |
-| NEWS-13 | P2 | Follow-up ticket | Deferred (not #38) |
-| NEWS-14 | P2 | Follow-up ticket | Deferred (not #38) |
-| NEWS-15 | P2 | Follow-up ticket | Deferred (not #38) |
-| NEWS-16 | P2 | Follow-up ticket | Deferred (not #38) |
+| NEWS-11 | P2 | Tasks (#79) | Mapped to T8, T13, T14, T17 |
+| NEWS-12 | P2 | Tasks (#79) | Mapped to T9, T10, T11, T12, T17 |
+| NEWS-13 | P2 | Tasks (#79) | Mapped to T8, T10 |
+| NEWS-14 | P2 | Tasks (#79) | Mapped to T8, T10, T14 |
+| NEWS-15 | P2 | Tasks (#79) | Mapped to T15, T16, T17 |
+| NEWS-16 | P2 | Tasks (#79) | Mapped to T15, T17 |
 
 **ID → AC mapping:** NEWS-01…10 = P1 acceptance criteria 1…10; NEWS-11…16 = P2 acceptance criteria 1…6.
 
-**Coverage (this ticket #38):** 10 P1 requirements, 0 mapped to tasks yet (Tasks phase pending), 0 unmapped. P2 (NEWS-11…16) intentionally deferred.
+**Coverage (#38 / P1):** 10 P1 requirements, all shipped and Verifier-PASSed.
+
+**Coverage (#79 / P2):** 6 P2 requirements (NEWS-11…16), all 6 mapped to tasks T8–T17 in
+`tasks.md`, 0 unmapped.
 
 ---
 

@@ -31,12 +31,14 @@
     "cheerio": "^1.2.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "date-fns": "^4.4.0",
     "drizzle-orm": "^0.45.2",
     "lucide-react": "^1.25.0",
     "node-cron": "^4.2.1",
     "pg": "^8.16.3",
     "radix-ui": "^1.6.4",
     "react": "^19.2.7",
+    "react-day-picker": "^10.0.1",
     "react-dom": "^19.2.7",
     "recharts": "^3.8.0",
     "tailwind-merge": "^3.6.0",
@@ -71,6 +73,9 @@
     "vite-tsconfig-paths": "^5.1.4",
     "vitest": "^4.1.10",
     "zocker": "^3.0.0"
+  },
+  "engines": {
+    "node": ">=22.12.0 <23"
   },
   "packageManager": "pnpm@12.3.4"
 }

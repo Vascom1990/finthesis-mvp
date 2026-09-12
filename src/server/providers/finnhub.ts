@@ -50,6 +50,12 @@ export interface NewsArticle {
   published: string // publication time, ISO-8601 UTC with a "Z" suffix
 }
 
+/** An explicit `company-news` window; both ends are `YYYY-MM-DD` (#79 / NEWS-12). */
+export interface NewsRange {
+  from: string
+  to: string
+}
+
 async function httpGetJson(url: string): Promise<{ status: number | null; data: unknown | null }> {
   return fetchJsonWithStatus(url)
 }
@@ -116,28 +122,37 @@ function normalize(raw: unknown[]): NewsArticle[] {
   )
 }
 
+/** The default feed's window: the last `DEFAULT_DAYS` days, ending today. */
+function defaultRange(): NewsRange {
+  const to = new Date()
+  return { from: isoDate(new Date(to.getTime() - DEFAULT_DAYS * 86_400_000)), to: isoDate(to) }
+}
+
 /**
- * Return `symbol`'s recent company news, newest-first, or `null` on failure.
+ * Return `symbol`'s company news for a window, newest-first, or `null` on failure.
  *
- * Queries Finnhub `company-news` for the last `days` days. Best-effort: a missing
- * `FINNHUB_API_KEY` or any transport/parse failure returns `null` (never throws) — the
- * caller treats `null` as "unavailable" (distinct from an empty list, which is a
- * successful fetch that found no articles).
+ * `range` is the explicit `[from, to]` window a custom browsing query asks for (#79);
+ * omitting it keeps the default feed's last-`DEFAULT_DAYS`-days window. The caller is
+ * responsible for having validated and clamped the range (see `server/newsQuery.ts`) —
+ * this function passes it to Finnhub as given.
+ *
+ * Best-effort: a missing `FINNHUB_API_KEY` or any transport/parse failure returns `null`
+ * (never throws) — the caller treats `null` as "unavailable", which is distinct from an
+ * empty list (a successful fetch that found no articles).
  */
 export async function fetchCompanyNews(
   symbol: string,
-  days: number = DEFAULT_DAYS,
+  range?: NewsRange,
 ): Promise<NewsArticle[] | null> {
   if (!settings.finnhubApiKey) {
     return null
   }
 
-  const to = new Date()
-  const from = new Date(to.getTime() - days * 86_400_000)
+  const { from, to } = range ?? defaultRange()
   const params = new URLSearchParams({
     symbol,
-    from: isoDate(from),
-    to: isoDate(to),
+    from,
+    to,
     token: settings.finnhubApiKey,
   })
 

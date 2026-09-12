@@ -141,6 +141,19 @@ export type NewsItem = z.infer<typeof NewsItemSchema>
 export const NewsResponseSchema = z.object({
   symbol: z.string(),
   news: z.array(NewsItemSchema),
+  // True when the underlying provider call failed/returned null (90-2) — distinct from a
+  // genuine empty result, so the frontend can tell "temporarily unavailable" apart from
+  // "found nothing". `.default(false)` lets pre-existing cached rows (written before this
+  // field existed) rehydrate as a normal successful-empty result instead of being treated
+  // as a stale schema and refetched.
+  unavailable: z.boolean().default(false),
+  // The `from`/`to` actually used, after server-side clamping into the provider's history
+  // window (90-3) — present only for a custom (date-range) query. A range that falls
+  // entirely outside the supported window is clamped rather than rejected, so a bookmarked
+  // link keeps working; these fields let the caller notice the clamp happened instead of
+  // silently getting a different range than it asked for.
+  effectiveFrom: z.string().optional(),
+  effectiveTo: z.string().optional(),
 })
 export type NewsResponse = z.infer<typeof NewsResponseSchema>
 

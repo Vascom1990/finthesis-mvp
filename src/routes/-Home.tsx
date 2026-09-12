@@ -23,6 +23,7 @@ import Dividends from '@/features/dividends/Dividends'
 import Filings from '@/features/filings/Filings'
 import News from '@/features/news/News'
 import type { Period } from '@/features/prices/api'
+import type { NewsQuery } from '@/features/news/api'
 
 // Ticker + range the app loads on first render; both are user-selectable.
 const DEFAULT_TICKER = 'AAPL'
@@ -129,7 +130,11 @@ function Dashboard({ ticker: activeTicker, onSelectTicker, watchlist }: Dashboar
     scoringAll,
     remaining: sentimentRemaining,
   } = useFilingSentiments(filings?.symbol, filings)
-  const { news, loading: newsLoading, error: newsError } = useNews(ticker)
+  // Browsing query for the news panel ({} = the server's cached default feed). Lifted here
+  // for the same reason as the filings filter: it drives the fetch, so it belongs with the
+  // hook call rather than inside the panel.
+  const [newsQuery, setNewsQuery] = useState<NewsQuery>({})
+  const { news, loading: newsLoading, error: newsError } = useNews(ticker, newsQuery)
 
   return (
     <>
@@ -184,7 +189,13 @@ function Dashboard({ ticker: activeTicker, onSelectTicker, watchlist }: Dashboar
           remainingCount={sentimentRemaining}
         />
 
-        <News news={news} loading={newsLoading} error={newsError} />
+        <News
+          news={news}
+          loading={newsLoading}
+          error={newsError}
+          query={newsQuery}
+          onQueryChange={setNewsQuery}
+        />
 
         <Statements statements={statements} loading={statementsLoading} error={statementsError} />
       </div>

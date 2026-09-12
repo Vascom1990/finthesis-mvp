@@ -120,9 +120,34 @@ separate follow-up ticket/PR** (user-confirmed 2026-08-10), mirroring the news #
 (AD-007) and keeping ingestion changes clear of the in-flight provider PR #87. Mutations return
 `200 { symbols }`; add-race safe via a unique `symbol` constraint + `onConflictDoNothing`.
 
+### AD-017 — First post-migration UI dependency: vendored shadcn calendar, lazy-loaded
+The news browsing picker (#79) uses the **vendored shadcn `calendar` + `popover`** primitives,
+adding **`react-day-picker`** (which pulls `date-fns@4` + `@date-fns/tz`) as the first new
+runtime UI dependency since the TanStack Start port. It is **`React.lazy`-loaded behind a
+collapsed disclosure**, so it never enters the initial chunk. Popover needs no new dependency —
+the `radix-ui` unified package is already installed. **Why:** user-chosen over native
+`input[type=date]` for design-system consistency and real range selection with disabled days;
+the bundle cost is real, so CLAUDE.md's existing rule for Recharts (keep heavy chart/widget code
+behind `React.lazy` or it lands in the main chunk) is applied to it. Any future heavyweight UI
+dependency follows the same rule: vendored, wrapped, lazy-loaded.
+
 ---
 
 ## Handoff
+
+**Feature:** company-news **P2** (#79) — date-range + count browsing with client-side pagination.
+**Branch:** `feature/79-news-browsing`, cut from `develop` at 98eed96.
+**Phase:** COMPLETE — T8…T17 implemented, standalone verification **PASS** (`validation.md`), pushed as **PR #90** → `develop` (reviewer Khinse6). All four CI checks green on Node 22, which also confirmed the local failures were environmental.
+**Artifacts:** `.specs/features/company-news/design.md` (P2 section appended: architecture, reuse table, 7 components, error table, 7 risks, 8 tech decisions), `tasks.md` (P2 section: 10 tasks T8–T17 / 3 phases, coverage matrix, gate commands, all 4 validation tables clean), `spec.md` traceability updated (NEWS-11…16 → T8–T17).
+**Decisions:** AD-017 above; conforms to AD-001…AD-008 and AD-015. Nothing superseded.
+**Open items for Execute:**
+1. **Rebase whichever of #87 / #90 merges second** — they edit the same two backend files (`src/server/providers/finnhub.ts`, `src/routes/api/news/$symbol.ts`) in disjoint hunks.
+2. **Verification independence** — the skill's fresh-Verifier sub-agent could not be dispatched in this session, so `validation.md`'s P2 report is the documented standalone fallback, run by the author. The discrimination sensor (7/7 killed) is empirical either way; the AC table would benefit from a human pass.
+3. **Flagged, out of scope:** PR #87 added a parallel `docs/specs/` tree whose `STATE.md` restarts AD numbering at AD-001, colliding with this file's AD-001…AD-017. Needs resolving in #87's review — this ticket keeps writing to `.specs/`.
+4. **Known flake** `Dividends.test.tsx > renders the mini bar chart` is the documented gate exception (see the feature's `context.md`).
+**Next step:** awaiting review on #90. Whichever of #87 / #90 merges second must rebase — they edit the same two backend files (`providers/finnhub.ts`, `routes/api/news/$symbol.ts`) in disjoint hunks.
+
+---
 
 **Feature:** watchlist (#45) — persisted global watchlist + sidebar driving the dashboard.
 **Branch:** `feature/45-watchlist` (current, **not yet pushed**; branched off `develop`).
@@ -153,5 +178,7 @@ then raise the P2 ingestion follow-up ticket.
 ---
 
 ## Prior feature (archived)
+
+**tanstack-migration:** DONE — full React+FastAPI → single TanStack Start app shipped; the app now lives at the repo root. (See AD-009…AD-015.)
 
 **company-news (#38):** DONE — P1 shipped, Verifier PASS, PR #78 → develop. P2 browsing tracked in #79. (See AD-001..AD-008.)
