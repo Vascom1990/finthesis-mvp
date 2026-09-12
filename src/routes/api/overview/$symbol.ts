@@ -30,6 +30,10 @@ export async function getOverview(symbol: string): Promise<Response> {
       source: 'yfinance',
       schema: OverviewResponseSchema,
       fetch: () => fetchOverview(sym),
+      // A failed sector sub-fetch still yields a usable overview (sector: null), but
+      // caching it would serve the blank sector for the full TTL — skip the write so the
+      // next request retries instead (finding 87-4).
+      shouldCache: (overview) => !overview.sectorFetchFailed,
       build: (overview) => ({
         symbol: sym,
         name: overview.name,

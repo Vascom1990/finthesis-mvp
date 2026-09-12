@@ -41,6 +41,13 @@ export interface Overview {
   changePercent: number | null
   dayLow: number | null
   dayHigh: number | null
+  /**
+   * True when the sector lookup itself failed (transport/throttle), as opposed to a
+   * legitimate "this symbol has no asset profile" result (e.g. ETFs/funds). The route
+   * layer uses this to skip caching a partial overview, so the next request retries the
+   * sector lookup instead of serving a blank sector for the full TTL window.
+   */
+  sectorFetchFailed: boolean
 }
 
 export interface DividendEvent {
@@ -273,6 +280,7 @@ export async function fetchOverview(ticker: string): Promise<Overview | null> {
   }
 
   let sector: string | null = null
+  let sectorFetchFailed = false
   try {
     const summary = await _internal.client.quoteSummary(ticker, { modules: ['assetProfile'] })
     sector = summary.assetProfile?.sector ?? null
@@ -286,9 +294,12 @@ export async function fetchOverview(ticker: string): Promise<Overview | null> {
     // `assetProfile` module simply isn't present for the symbol (e.g. ETFs/funds have
     // no asset profile at all) — that's an expected shape mismatch, not a sign of
     // throttling, and would otherwise trip the rate-limit heuristic on every ETF lookup.
+    // It also isn't a "failed" lookup for caching purposes: the symbol genuinely has no
+    // sector, so the blank result is correct and safe to cache for the full TTL.
     logProviderError(PROVIDER, 'fetchOverview sector lookup failed', err)
     if ((err as { name?: string })?.name !== 'FailedYahooValidationError') {
       rateLimit.recordFailure(OP_QUOTE_SUMMARY)
+      sectorFetchFailed = true
     }
   }
 
@@ -300,6 +311,7 @@ export async function fetchOverview(ticker: string): Promise<Overview | null> {
     price,
     change,
     changePercent,
+    sectorFetchFailed,
     dayLow: maybeNumber(quote.dayLow) ?? maybeNumber(quote.regularMarketDayLow),
     dayHigh: maybeNumber(quote.dayHigh) ?? maybeNumber(quote.regularMarketDayHigh),
   }

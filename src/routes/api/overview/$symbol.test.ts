@@ -30,6 +30,7 @@ describe('GET /api/overview/{symbol} (ports test_api.py overview cases)', () => 
       changePercent: 1.35,
       dayLow: 147.0,
       dayHigh: 151.0,
+      sectorFetchFailed: false,
     })
 
     const response = await getOverview('aapl')
@@ -57,6 +58,27 @@ describe('GET /api/overview/{symbol} (ports test_api.py overview cases)', () => 
     expect(response.status).toBe(404)
     const body = await response.json()
     expect(body.detail).toContain('NOPE')
+  })
+
+  it('does not cache a partial overview when the sector lookup failed (finding 87-4)', async () => {
+    vi.mocked(fetchOverview).mockResolvedValue({
+      name: 'Apple Inc.',
+      exchange: 'NasdaqGS',
+      sector: null,
+      currency: 'USD',
+      price: 150.0,
+      change: 2.0,
+      changePercent: 1.35,
+      dayLow: 147.0,
+      dayHigh: 151.0,
+      sectorFetchFailed: true,
+    })
+
+    const response = await getOverview('aapl')
+
+    expect(response.status).toBe(200)
+    expect((await response.json()).sector).toBeNull()
+    expect(writePayload).not.toHaveBeenCalled()
   })
 
   it('serves a fresh cache (< 15 min old) without calling the provider (REQ-pcrl-003)', async () => {

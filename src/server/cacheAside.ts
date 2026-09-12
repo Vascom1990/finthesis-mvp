@@ -49,6 +49,14 @@ export interface CachedFetchOptions<TFetched, TResponse> {
    * exists (e.g. news's "unknown symbol is a quiet feed, not an error" contract).
    */
   onMiss?: () => TResponse
+  /**
+   * Gate on whether a freshly-fetched result is safe to cache, given the raw fetched
+   * data (before `build()`/schema validation). Defaults to always caching. Use this when
+   * a successful fetch can still be partial (e.g. overview's sector lookup failing
+   * independently of the main quote) — the request still gets its full response, but the
+   * next request retries instead of serving the gap for the whole TTL window.
+   */
+  shouldCache?: (data: TFetched) => boolean
 }
 
 /**
@@ -107,12 +115,15 @@ async function runCachedFetch<TFetched, TResponse>(
 
   const built = opts.build(data)
   const response = opts.schema.parse(built)
-  // Cache-aside: this GET populates the cache on a miss.
-  await writePayload(opts.db, {
-    symbol: opts.symbol,
-    source: opts.source,
-    payloadType: opts.payloadType,
-    data: response,
-  })
+  // Cache-aside: this GET populates the cache on a miss — unless the caller flags this
+  // particular fetch as unsafe to cache (e.g. a partial result from a sub-fetch failure).
+  if (opts.shouldCache === undefined || opts.shouldCache(data)) {
+    await writePayload(opts.db, {
+      symbol: opts.symbol,
+      source: opts.source,
+      payloadType: opts.payloadType,
+      data: response,
+    })
+  }
   return response
 }
