@@ -82,6 +82,12 @@ describe('News', () => {
     expect(screen.getByText(/no recent news for this symbol/i)).toBeInTheDocument()
   })
 
+  it('shows an unavailable message instead of the empty message when the provider failed (90-2)', () => {
+    renderNews({ news: { symbol: 'AAPL', news: [], unavailable: true } })
+    expect(screen.getByText(/news is temporarily unavailable/i)).toBeInTheDocument()
+    expect(screen.queryByText(/no recent news for this symbol/i)).not.toBeInTheDocument()
+  })
+
   it('lists each item as a headline link with source and relative time', () => {
     renderNews({ news: sample })
 
