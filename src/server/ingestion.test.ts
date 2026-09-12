@@ -254,4 +254,32 @@ describe('scheduleIngestion (INGEST-01/02 gate)', () => {
     )
     settings.ingestEnabled = originalIngestEnabled
   })
+
+  it('wires an abort signal through to a batch tick, so calling abort() stops its retries (finding 87-3)', async () => {
+    vi.useFakeTimers()
+    settings.ingestEnabled = true
+    vi.mocked(fetchLatestPrice).mockReset().mockResolvedValue(null)
+    vi.mocked(isYahooLikelyRateLimited).mockReset().mockReturnValue(false)
+    resetDeadTickerStreaksForTests()
+
+    const schedule = scheduleIngestion()
+    expect(schedule).not.toBeNull()
+
+    // Simulate node-cron firing a tick: run the callback it was scheduled with. Abort
+    // immediately after, before the in-flight fetch's microtask resolves — same ordering
+    // as `ingestYfinancePrices`'s own direct abort test above — so if `scheduleIngestion`
+    // didn't wire its controller's signal through, this would run to full exhaustion
+    // (1 + INGEST_PRICE_RETRY_COUNT calls) instead of stopping after the first.
+    const tick = vi.mocked(cron.schedule).mock.calls.at(-1)?.[1] as () => void
+    tick()
+    schedule!.abort()
+    await vi.advanceTimersByTimeAsync(
+      INGEST_PRICE_RETRY_BASE_DELAY_MS * 2 ** (INGEST_PRICE_RETRY_COUNT + 2),
+    )
+
+    expect(fetchLatestPrice).toHaveBeenCalledTimes(1)
+
+    settings.ingestEnabled = originalIngestEnabled
+    vi.useRealTimers()
+  })
 })

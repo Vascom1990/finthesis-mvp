@@ -114,19 +114,33 @@ export function intervalToCronExpression(minutes: number): string {
   return `*/${minutes % 60} * * * *`
 }
 
+export interface IngestionSchedule {
+  task: ScheduledTask
+  /**
+   * Aborts the `AbortSignal` shared by every batch tick this schedule runs, so a
+   * shutdown mid-batch doesn't sit through `withBackoff`'s sleeping retries (finding
+   * 87-3). Safe to call more than once and after the task has stopped.
+   */
+  abort: () => void
+}
+
 /**
  * Start the yfinance-prices ingestion job on a node-cron schedule, gated by
  * `settings.ingestEnabled`. Single-instance (`noOverlap`), started once from the Nitro
  * startup plugin (server/plugins/ingestion.ts). Returns `null` when disabled, so no
  * timer runs in dev/tests by default.
  */
-export function scheduleIngestion(): ScheduledTask | null {
+export function scheduleIngestion(): IngestionSchedule | null {
   if (!settings.ingestEnabled) return null
 
+  // One controller for the life of this schedule: every tick's batch shares it, so
+  // `abort()` (wired to the Nitro `close` hook) stops whichever batch is currently
+  // sleeping between retries, rather than letting shutdown wait it out.
+  const controller = new AbortController()
   const task = cron.schedule(
     intervalToCronExpression(settings.ingestIntervalMinutes),
     () => {
-      void ingestYfinancePrices(settings.trackedTickers)
+      void ingestYfinancePrices(settings.trackedTickers, db, controller.signal)
     },
     { name: 'yfinance-prices', noOverlap: true },
   )
@@ -134,5 +148,5 @@ export function scheduleIngestion(): ScheduledTask | null {
     tickers: settings.trackedTickers.length,
     intervalMinutes: settings.ingestIntervalMinutes,
   })
-  return task
+  return { task, abort: () => controller.abort() }
 }
