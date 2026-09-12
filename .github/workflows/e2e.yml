@@ -120,10 +120,22 @@ jobs:
           report-path: ./ctrf/e2e.json
           github-report: true
 
+      # Native Playwright HTML report alongside the CTRF summary above: CTRF is the
+      # at-a-glance pass/fail table, this is the full report (screenshots, traces,
+      # per-test detail) for actually debugging a failure. viewer.vitest.dev (official,
+      # vitest-dev/viewer — despite the name it's a generic static-site zip viewer, and
+      # explicitly documents Playwright reports as a supported use case) opens the
+      # artifact zip straight in the browser — no download/unzip needed to read it from
+      # a PR. `pnpm run test:e2e:report` opens the same report locally after a run.
       - name: Upload Playwright report
         if: always()
+        id: playwright_report
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: playwright-report
           path: playwright-report/
           retention-days: 7
+
+      - name: Link the report
+        if: always()
+        run: echo "[Playwright HTML report](https://viewer.vitest.dev/?url=${{ steps.playwright_report.outputs.artifact-url }})" >> "$GITHUB_STEP_SUMMARY"

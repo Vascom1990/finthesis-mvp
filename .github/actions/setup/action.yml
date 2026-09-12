@@ -12,7 +12,7 @@ runs:
     # re-download/re-extract, so a separate node_modules cache is redundant on top of
     # it. `require-lockfile: true` runs `pnpm install --frozen-lockfile` and fails the
     # job if pnpm-lock.yaml is missing, instead of silently installing unpinned deps.
-    - uses: pnpm/setup@c9883cc79df532ad1a7b81bf9ab944ceb090d65c # v2.0.0
+    - uses: pnpm/setup@703c52620218391530e48b9e8870d5c0082e1b9b # v2.1.0
       with:
         runtime: node@22
         cache: true

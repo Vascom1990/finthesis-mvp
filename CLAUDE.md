@@ -139,3 +139,19 @@ pnpm install && pnpm dev
 
 - Platform is Windows; the primary shell is PowerShell. Prefer cross-platform guidance where possible.
 - Don't run destructive git commands or push without being asked.
+- **Running tests as an agent:** use `pnpm run test:agent` / `pnpm run test:e2e:agent`
+  instead of `pnpm test` / `pnpm run test:e2e` — same test run, far less terminal output.
+  - `test:agent` = `vitest run --reporter=agent --reporter=html`. Vitest's built-in `agent`
+    reporter prints only failed tests and their errors (passing-test output and the summary
+    table are suppressed); the second `--reporter=html` is required alongside it — a bare
+    `--reporter=agent` replaces this repo's configured reporters entirely, so without it no
+    HTML report is written for that run. (Vitest auto-uses the `agent` reporter by default
+    when it detects an AI agent and *no* `reporters` are configured — moot here since
+    `vite.config.ts` configures `['default', 'junit', 'html']` for humans/CI.)
+  - `test:e2e:agent` = `playwright test e2e --reporter=line,html`. Playwright has no
+    reporter built for agents (unlike Vitest); `line` (one line per test) is its most
+    concise built-in option. `--reporter` replaces playwright.config.ts's configured
+    reporters, so `html` must be listed alongside `line` or no report is written.
+  - Both still produce their full native report (`test-results/html/`,
+    `playwright-report/`) — read those for actual failure detail (stack traces, DOM diffs,
+    screenshots) instead of re-running with the default reporter.

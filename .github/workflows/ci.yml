@@ -77,6 +77,24 @@ jobs:
           report-path: ./ctrf/vitest.json
           github-report: true
 
+      # Native Vitest HTML report (test-results/html/, see vite.config.ts) alongside the
+      # CTRF summary above: CTRF is the at-a-glance pass/fail table, this is the full
+      # report (per-test detail, diffs, DOM snapshots) for actually debugging a failure.
+      # viewer.vitest.dev (official, vitest-dev/viewer) opens the artifact zip straight
+      # in the browser — no download/unzip needed to read it from a PR.
+      - name: Upload Vitest HTML report
+        if: always()
+        id: vitest_report
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: vitest-report
+          path: test-results/html/
+          retention-days: 7
+
+      - name: Link the report
+        if: always()
+        run: echo "[Vitest HTML report](https://viewer.vitest.dev/?url=${{ steps.vitest_report.outputs.artifact-url }})" >> "$GITHUB_STEP_SUMMARY"
+
   build:
     name: Build
     # Last stage: runs once test has passed, so the most expensive job here isn't spent
