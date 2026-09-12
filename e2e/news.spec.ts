@@ -82,10 +82,60 @@ test('disables dates outside the provider history window', async ({ page }) => {
   const grid = page.getByRole('grid')
   await expect(grid).toBeVisible()
 
-  // Tomorrow can never be a valid news date; whichever day cells are disabled, at least
-  // one must be, and none of the enabled ones may sit in the future.
-  const disabled = grid.getByRole('button', { disabled: true })
-  expect(await disabled.count()).toBeGreaterThan(0)
+  // Counting disabled cells is flaky: a month that happens to start on Sunday and end on
+  // Saturday (or where "today" is the month's last day) can render with zero disabled
+  // cells even though nothing is wrong. Assert on the specific boundary dates instead —
+  // deterministic regardless of which weekday the visible month starts or ends on.
+  //
+  // Compute the boundary dates in-browser (same engine/locale that renders `data-day`,
+  // set by CalendarDayButton via `date.toLocaleDateString()`) so the lookup below never
+  // depends on guessing the rendered aria-label text or timezone quirks.
+  const HISTORY_DAYS = 365 // mirrors NewsFilters.tsx / AD-008: [today - 1yr, today]
+  const dates = await page.evaluate((historyDays) => {
+    const today = new Date()
+    today.setHours(0, 0, 0, 0)
+    const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1)
+    const earliest = new Date(today.getFullYear(), today.getMonth(), today.getDate() - historyDays)
+    const dayBeforeEarliest = new Date(
+      earliest.getFullYear(),
+      earliest.getMonth(),
+      earliest.getDate() - 1,
+    )
+    const monthsBack =
+      (today.getFullYear() - earliest.getFullYear()) * 12 + (today.getMonth() - earliest.getMonth())
+
+    return {
+      sameMonthAsTomorrow:
+        tomorrow.getMonth() === today.getMonth() && tomorrow.getFullYear() === today.getFullYear(),
+      today: today.toLocaleDateString(),
+      tomorrow: tomorrow.toLocaleDateString(),
+      earliest: earliest.toLocaleDateString(),
+      dayBeforeEarliest: dayBeforeEarliest.toLocaleDateString(),
+      monthsBack,
+    }
+  }, HISTORY_DAYS)
+
+  // Today is always selectable; tomorrow — when it falls in the same, already-visible
+  // month — never is. (The calendar is capped at `endMonth={today}`, so a future month
+  // is never navigable to check this any other way.)
+  await expect(grid.locator(`[data-day="${dates.today}"]`)).toBeEnabled()
+  if (dates.sameMonthAsTomorrow) {
+    await expect(grid.locator(`[data-day="${dates.tomorrow}"]`)).toBeDisabled()
+  }
+
+  // Walk back to the month containing the 1-year cutoff and check the other edge: the
+  // cutoff day itself is selectable, the day right before it is not. `Previous` no-ops
+  // once the calendar's `startMonth` is reached, so an exact click count is safe.
+  const previous = page.getByRole('button', { name: /go to the previous month/i })
+  for (let i = 0; i < dates.monthsBack; i++) {
+    await previous.click()
+  }
+
+  await expect(grid.locator(`[data-day="${dates.earliest}"]`)).toBeEnabled()
+  const beforeEarliest = grid.locator(`[data-day="${dates.dayBeforeEarliest}"]`)
+  if (await beforeEarliest.count()) {
+    await expect(beforeEarliest).toBeDisabled()
+  }
 })
 
 test('applies a custom count and re-pages the result', async ({ page }) => {
