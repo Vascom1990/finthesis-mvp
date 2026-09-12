@@ -260,7 +260,13 @@ describe('GET /api/news/{symbol}?from=&to=&count= (#79 browsing)', () => {
     expect(response.status).toBe(200)
     // A provider failure must be distinguishable from a genuine empty result (#90-2) —
     // not just `{ news: [] }`, which is indistinguishable from "found nothing".
-    expect(await response.json()).toEqual({ symbol: 'AAPL', news: [], unavailable: true })
+    expect(await response.json()).toEqual({
+      symbol: 'AAPL',
+      news: [],
+      unavailable: true,
+      effectiveFrom: '2026-03-01',
+      effectiveTo: '2026-03-31',
+    })
     expect(writePayload).not.toHaveBeenCalled()
   })
 
@@ -283,6 +289,20 @@ describe('GET /api/news/{symbol}?from=&to=&count= (#79 browsing)', () => {
 
     expect(response.status).toBe(422)
     expect((await response.json()).detail).toContain('positive integer')
+  })
+
+  it('echoes the effective (clamped) range when the request falls entirely outside the supported window (90-3)', async () => {
+    vi.mocked(fetchCompanyNews).mockResolvedValue([])
+
+    // Entirely outside the ~1-year supported window, however "now" is defined — bookmarked
+    // links into ancient ranges must keep working (200, not a 422), just clamped.
+    const response = await query('from=2001-01-01&to=2002-01-01')
+    const body = await response.json()
+
+    expect(response.status).toBe(200)
+    expect(body.effectiveFrom).toEqual(body.effectiveTo)
+    expect(body.effectiveFrom).not.toBe('2001-01-01')
+    expect(body.effectiveFrom).toMatch(/^\d{4}-\d{2}-\d{2}$/)
   })
 
   it('falls back to the cached default feed when the query string is empty', async () => {

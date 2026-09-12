@@ -24,6 +24,12 @@ export interface NewsResponse {
    * all need updating to add it.
    */
   unavailable?: boolean
+  /**
+   * The `from`/`to` actually used, after server-side clamping (90-3) — present only for a
+   * custom (date-range) query whose requested range fell outside the supported window.
+   */
+  effectiveFrom?: string
+  effectiveTo?: string
 }
 
 /**

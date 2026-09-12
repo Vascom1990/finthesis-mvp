@@ -59,6 +59,12 @@ export async function getNews(
         // A failed/unconfigured provider call must not be indistinguishable from a
         // genuine empty result (docs/bug-patterns.md #3 / finding 90-2).
         unavailable: articles === null,
+        // `query.from`/`query.to` are already clamped into the supported window by
+        // `parseNewsQuery` — echo them back so an out-of-window request (still a 200, per
+        // AD — bookmarked links must keep working) doesn't silently answer a different
+        // range than the one asked for (90-3).
+        effectiveFrom: query.from,
+        effectiveTo: query.to,
       })
       return Response.json(body)
     }

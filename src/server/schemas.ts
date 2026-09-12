@@ -147,6 +147,13 @@ export const NewsResponseSchema = z.object({
   // field existed) rehydrate as a normal successful-empty result instead of being treated
   // as a stale schema and refetched.
   unavailable: z.boolean().default(false),
+  // The `from`/`to` actually used, after server-side clamping into the provider's history
+  // window (90-3) — present only for a custom (date-range) query. A range that falls
+  // entirely outside the supported window is clamped rather than rejected, so a bookmarked
+  // link keeps working; these fields let the caller notice the clamp happened instead of
+  // silently getting a different range than it asked for.
+  effectiveFrom: z.string().optional(),
+  effectiveTo: z.string().optional(),
 })
 export type NewsResponse = z.infer<typeof NewsResponseSchema>
 
