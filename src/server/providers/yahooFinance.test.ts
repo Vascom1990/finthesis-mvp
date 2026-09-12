@@ -356,8 +356,15 @@ describe('Yahoo Finance rate-limit heuristic (REQ-pcrl-006)', () => {
   it('does not flag Yahoo as throttled on ETF-shaped assetProfile misses (finding 87-8)', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
     vi.spyOn(_internal.client, 'quote').mockResolvedValue({ regularMarketPrice: 1 } as never)
+    // Mirrors what `yahoo-finance2` actually throws when a symbol's quoteSummary result
+    // has no `assetProfile` module (e.g. ETFs/funds): a `FailedYahooValidationError`
+    // whose `errors` are confined to the `/assetProfile` instance path — everything else
+    // in the result validated fine.
     const validationError = new Error('Failed Yahoo Schema validation')
     validationError.name = 'FailedYahooValidationError'
+    ;(validationError as { errors?: unknown }).errors = [
+      { instancePath: '/assetProfile', schemaPath: '#/definitions/AssetProfile/type', message: 'should be object' },
+    ]
     vi.spyOn(_internal.client, 'quoteSummary').mockRejectedValue(validationError)
 
     await fetchOverview('SPY')
@@ -365,6 +372,29 @@ describe('Yahoo Finance rate-limit heuristic (REQ-pcrl-006)', () => {
     await fetchOverview('VOO')
 
     expect(warnSpy).not.toHaveBeenCalled()
+  })
+
+  it('does count a generic quoteSummary validation error toward the throttle streak (finding 87-8 follow-up)', async () => {
+    // A validation error whose failures are NOT confined to `/assetProfile` (e.g. a
+    // throttle/challenge page that fails schema validation across the whole result)
+    // must still count as a real failure — narrowing finding 87-8's suppression to
+    // "assetProfile module genuinely absent" must not swallow this case too.
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.spyOn(_internal.client, 'quote').mockResolvedValue({ regularMarketPrice: 1 } as never)
+    const validationError = new Error('Failed Yahoo Schema validation')
+    validationError.name = 'FailedYahooValidationError'
+    ;(validationError as { errors?: unknown }).errors = [
+      { instancePath: '/price/regularMarketPrice', schemaPath: '#/definitions/Price/properties/regularMarketPrice/type', message: 'should be number' },
+    ]
+    vi.spyOn(_internal.client, 'quoteSummary').mockRejectedValue(validationError)
+
+    await fetchOverview('SPY')
+    await fetchOverview('QQQ')
+    expect(warnSpy).not.toHaveBeenCalled()
+
+    await fetchOverview('VOO')
+
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringMatching(/quoteSummary/))
   })
 
   it('exposes the classification so callers can react, not just log', async () => {

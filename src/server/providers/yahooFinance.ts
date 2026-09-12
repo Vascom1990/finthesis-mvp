@@ -71,6 +71,32 @@ function maybeNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
 
+/**
+ * True when `err` is a `yahoo-finance2` schema-validation failure whose reported errors
+ * are confined to the `assetProfile` field — i.e. the symbol genuinely has no asset
+ * profile (ETFs/funds), as opposed to a broader shape mismatch (e.g. a throttle/challenge
+ * page that fails validation everywhere).
+ *
+ * `yahoo-finance2` does not export its `FailedYahooValidationError` class from any public
+ * subpath (checked against `node_modules/yahoo-finance2`'s `package.json#exports`, which
+ * only exposes the top-level client, `createYahooFinance`, `modules/*`, `other/*`, and a
+ * few `lib/*` entries — not `lib/errors`), so `instanceof` isn't available here. This
+ * checks the error's `name` (matching the class's own `name` property) and inspects its
+ * `errors` array (present on every real `FailedYahooValidationError`, each entry carrying
+ * an `instancePath` pointing at the offending field) rather than trusting the name alone —
+ * a general validation error will report failures outside `/assetProfile` and must still
+ * count as a real failure.
+ */
+function isAssetProfileAbsentError(err: unknown): boolean {
+  if (!(err instanceof Error) || err.name !== 'FailedYahooValidationError') return false
+  const validationErrors = (err as { errors?: unknown }).errors
+  if (!Array.isArray(validationErrors) || validationErrors.length === 0) return false
+  return validationErrors.every((entry) => {
+    const path = (entry as { instancePath?: unknown })?.instancePath
+    return typeof path === 'string' && (path === '/assetProfile' || path.startsWith('/assetProfile/'))
+  })
+}
+
 // Heuristic rate-limit detection (REQ-pcrl-006): Yahoo's unofficial API exposes no formal
 // rate-limit signal, so a streak of consecutive failures stands in for one. Streaks are
 // keyed per underlying Yahoo operation rather than per provider — `search` backs
@@ -296,8 +322,12 @@ export async function fetchOverview(ticker: string): Promise<Overview | null> {
     // throttling, and would otherwise trip the rate-limit heuristic on every ETF lookup.
     // It also isn't a "failed" lookup for caching purposes: the symbol genuinely has no
     // sector, so the blank result is correct and safe to cache for the full TTL.
+    //
+    // A `FailedYahooValidationError` that is NOT confined to `/assetProfile` (e.g. a
+    // throttle/challenge page that fails schema validation broadly) is a real signal and
+    // must still count toward the streak — see `isAssetProfileAbsentError`.
     logProviderError(PROVIDER, 'fetchOverview sector lookup failed', err)
-    if ((err as { name?: string })?.name !== 'FailedYahooValidationError') {
+    if (!isAssetProfileAbsentError(err)) {
       rateLimit.recordFailure(OP_QUOTE_SUMMARY)
       sectorFetchFailed = true
     }
