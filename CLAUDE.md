@@ -115,6 +115,9 @@ pnpm install && pnpm dev
 - API response shapes are defined once as zod schemas in `src/server/schemas.ts`;
   `ApiError`/`withApiErrors` in `src/server/http-errors.ts` map failures to the right status
   code (404/422/502/200-empty per route).
+- **Read `docs/bug-patterns.md` before adding an API route, a feature panel, or a provider
+  seam.** It records the mistakes this codebase has shipped into review more than once —
+  each of them type-checks and keeps the tests green, so nothing catches them automatically.
 - **Follow the installed best-practices skills when writing or refactoring code**, so the
   codebase keeps a consistent, sound architecture. Consult the skill(s) matching the stack
   you're touching before writing non-trivial code, and run a `best-practices-review` pass on
