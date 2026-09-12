@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fetchCompanyNews } from '@/server/providers/finnhub'
 import { readPayload, writePayload } from '@/server/store'
 import { getNews } from './$symbol'
@@ -136,10 +136,21 @@ describe('GET /api/news/{symbol} (ports test_api.py news cases)', () => {
 // that a custom query is invisible to the cache in both directions: it must not be served
 // from it and must not write to it (AD-008).
 describe('GET /api/news/{symbol}?from=&to=&count= (#79 browsing)', () => {
+  // parseNewsQuery (called inside getNews) clamps a custom range against a real `new
+  // Date()` when no `now` is supplied. The 2026-03-* dates below are only inside its
+  // ~1-year window relative to *today*; pin the system clock (same pattern as
+  // newsQuery.test.ts's fixed `NOW`) so these assertions don't silently start failing once
+  // real time drifts the window past them (90-4).
   beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-08-20T12:00:00Z'))
     vi.mocked(fetchCompanyNews).mockReset()
     vi.mocked(readPayload).mockReset().mockResolvedValue(null)
     vi.mocked(writePayload).mockReset()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
   })
 
   function query(qs: string) {
