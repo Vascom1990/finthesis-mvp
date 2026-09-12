@@ -2,13 +2,19 @@
 // null path (NEWS-01, NEWS-02).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { settings } from '../config'
-import { _internal, fetchCompanyNews } from './finnhub'
+import {
+  _internal,
+  fetchCompanyNews,
+  isFinnhubLikelyRateLimited,
+  resetFinnhubRateLimitTrackerForTests,
+} from './finnhub'
 
 let originalKey: string | null
 
 beforeEach(() => {
   originalKey = settings.finnhubApiKey
   settings.finnhubApiKey = 'test-key'
+  resetFinnhubRateLimitTrackerForTests()
 })
 
 afterEach(() => {
@@ -160,5 +166,31 @@ describe('fetchCompanyNews rate-limit classification (REQ-pcrl-005)', () => {
     await expect(fetchCompanyNews('AAPL')).resolves.toBeNull()
 
     expect(warnSpy).not.toHaveBeenCalledWith(expect.stringMatching(/rate.?limit/i))
+  })
+
+  it('flips isFinnhubLikelyRateLimited once 429s cross the streak threshold (finding 87-9)', async () => {
+    stubGetStatus(429, null)
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    expect(isFinnhubLikelyRateLimited()).toBe(false)
+
+    await fetchCompanyNews('AAPL')
+    await fetchCompanyNews('AAPL')
+    expect(isFinnhubLikelyRateLimited()).toBe(false)
+
+    await fetchCompanyNews('AAPL')
+
+    expect(isFinnhubLikelyRateLimited()).toBe(true)
+  })
+
+  it('does not flag Finnhub as rate-limited from non-429 failures', async () => {
+    stubGetStatus(500, null)
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    await fetchCompanyNews('AAPL')
+    await fetchCompanyNews('AAPL')
+    await fetchCompanyNews('AAPL')
+
+    expect(isFinnhubLikelyRateLimited()).toBe(false)
   })
 })
