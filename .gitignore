@@ -33,3 +33,9 @@ ctrf/
 # the directories would vendor a second copy of the tree. Skills and settings under
 # .claude/ are deliberately *not* ignored: those are shared project config.
 .claude/worktrees/
+
+# A second copy of the skills tree, recreated on disk by installers that follow
+# the .agents/ convention. It was deleted on purpose in ed5c88f ("Collapse to a
+# single .claude/skills tree") and is a byte-for-byte duplicate of the committed
+# .claude/skills copies, so ignore it rather than vendoring the tree twice (#92).
+.agents/
