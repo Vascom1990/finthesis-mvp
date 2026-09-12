@@ -6,6 +6,7 @@ import { withApiErrors } from '@/server/http-errors'
 import { PriceResponseSchema } from '@/server/schemas'
 import { db } from '@/server/db'
 import { cachedFetch } from '@/server/cacheAside'
+import { NEGATIVE_CACHE_TTL_MS } from '@/server/negativeCache'
 import { PRICE_PAYLOAD_TYPE, PRICE_SOURCE } from '@/server/priceCache'
 
 // Quotes move continuously, so the cache window is short — long enough to absorb
@@ -27,6 +28,9 @@ export async function getPrice(ticker: string): Promise<Response> {
       symbol,
       payloadType: PRICE_PAYLOAD_TYPE,
       ttlMs: PRICE_TTL_MS,
+      // A failed lookup (unknown/delisted ticker, provider outage) is remembered for a
+      // short window, so polling a bad ticker can't turn into one Yahoo call per request.
+      negativeTtlMs: NEGATIVE_CACHE_TTL_MS,
       noDataDetail: `No data found for '${symbol}'.`,
       source: PRICE_SOURCE,
       schema: PriceResponseSchema,

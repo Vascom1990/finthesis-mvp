@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fetchOverview } from '@/server/providers/yahooFinance'
 import { readPayload, writePayload } from '@/server/store'
+import { resetNegativeCache } from '@/server/negativeCache'
 import { getOverview } from './$symbol'
 
 vi.mock('@/server/providers/yahooFinance', () => ({
@@ -14,6 +15,9 @@ vi.mock('@/server/db', () => ({ db: {} }))
 
 describe('GET /api/overview/{symbol} (ports test_api.py overview cases)', () => {
   beforeEach(() => {
+    // cacheAside's negative cache is process-local module state: a 404 in one case
+    // would otherwise suppress the provider in the next.
+    resetNegativeCache()
     vi.mocked(fetchOverview).mockReset()
     vi.mocked(readPayload).mockReset().mockResolvedValue(null)
     vi.mocked(writePayload).mockReset()

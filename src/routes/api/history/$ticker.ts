@@ -6,6 +6,7 @@ import { ApiError, withApiErrors } from '@/server/http-errors'
 import { HistoryResponseSchema } from '@/server/schemas'
 import { db } from '@/server/db'
 import { cachedFetch } from '@/server/cacheAside'
+import { NEGATIVE_CACHE_TTL_MS } from '@/server/negativeCache'
 
 // Chart ranges accepted by the history endpoint (provider-neutral tokens), mirroring
 // main.py's `Period` enum. The yfinance/yahoo-finance2 mapping lives in yahooFinance.ts.
@@ -46,6 +47,7 @@ export async function getHistory(ticker: string, periodParam: string | null): Pr
       symbol,
       payloadType: `history:${period}`,
       ttlMs: HISTORY_TTL_MS,
+      negativeTtlMs: NEGATIVE_CACHE_TTL_MS,
       noDataDetail: `No data found for '${symbol}' (period '${period}').`,
       source: 'yfinance',
       schema: HistoryResponseSchema,

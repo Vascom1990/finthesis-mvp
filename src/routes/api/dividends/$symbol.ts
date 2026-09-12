@@ -6,6 +6,7 @@ import { withApiErrors } from '@/server/http-errors'
 import { DividendsResponseSchema } from '@/server/schemas'
 import { db } from '@/server/db'
 import { cachedFetch } from '@/server/cacheAside'
+import { NEGATIVE_CACHE_TTL_MS } from '@/server/negativeCache'
 
 // Dividend events change rarely, so a long cache window is safe.
 const DIVIDENDS_TTL_MS = 24 * 60 * 60 * 1000
@@ -29,6 +30,7 @@ export async function getDividends(symbol: string): Promise<Response> {
       symbol: sym,
       payloadType: 'dividends',
       ttlMs: DIVIDENDS_TTL_MS,
+      negativeTtlMs: NEGATIVE_CACHE_TTL_MS,
       source: 'yfinance',
       schema: DividendsResponseSchema,
       fetch: () => fetchDividends(sym),

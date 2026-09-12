@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fetchLatestPrice } from '@/server/providers/yahooFinance'
 import { readPayload, writePayload } from '@/server/store'
+import { resetNegativeCache } from '@/server/negativeCache'
 import { writePricePayload } from '@/server/priceCache'
 import { getPrice } from './$ticker'
 
@@ -15,6 +16,9 @@ vi.mock('@/server/db', () => ({ db: {} }))
 
 describe('GET /api/price/{ticker} (ports test_api.py price cases)', () => {
   beforeEach(() => {
+    // cacheAside's negative cache is process-local module state: a 404 in one case
+    // would otherwise suppress the provider in the next.
+    resetNegativeCache()
     vi.mocked(fetchLatestPrice).mockReset()
     vi.mocked(readPayload).mockReset().mockResolvedValue(null)
     vi.mocked(writePayload).mockReset()
@@ -122,5 +126,20 @@ describe('GET /api/price/{ticker} (ports test_api.py price cases)', () => {
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual({ ticker: 'AAPL', price: 149.5 })
     expect(fetchLatestPrice).not.toHaveBeenCalled()
+  })
+
+  it('polling an unknown ticker calls the provider once per window (finding 87-5)', async () => {
+    vi.mocked(fetchLatestPrice).mockResolvedValue(null)
+
+    const responses = []
+    for (let i = 0; i < 5; i++) responses.push(await getPrice('zzzz'))
+
+    // Every response is still the plain 404 the uncached failure produced...
+    for (const response of responses) {
+      expect(response.status).toBe(404)
+      expect((await response.json()).detail).toContain('ZZZZ')
+    }
+    // ...but only the first one reached Yahoo.
+    expect(fetchLatestPrice).toHaveBeenCalledTimes(1)
   })
 })

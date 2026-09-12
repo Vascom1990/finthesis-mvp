@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { readPayload, writePayload } from './store'
+import { NEGATIVE_CACHE_TTL_MS, resetNegativeCache } from './negativeCache'
 import {
   cacheIsFresh,
   cachedFetch,
@@ -52,6 +53,7 @@ describe('cachedFetch', () => {
   beforeEach(() => {
     vi.mocked(readPayload).mockReset().mockResolvedValue(null)
     vi.mocked(writePayload).mockReset()
+    resetNegativeCache()
   })
 
   type Fetched = { value: string }
@@ -272,5 +274,184 @@ describe('cachedFetch', () => {
       payloadType: 'thing',
       data: { value: 'new' },
     })
+  })
+})
+
+describe('cachedFetch negative caching (finding 87-5)', () => {
+  // These share the process-local negative map, so reset it between cases.
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.mocked(readPayload).mockReset().mockResolvedValue(null)
+    vi.mocked(writePayload).mockReset()
+    resetNegativeCache()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  type Fetched = { value: string }
+
+  function failingOpts(
+    overrides: Partial<CachedFetchOptions<Fetched, Fetched>> = {},
+  ): CachedFetchOptions<Fetched, Fetched> {
+    return {
+      db: DB,
+      symbol: 'ZZZZ',
+      payloadType: 'thing',
+      ttlMs: 60_000,
+      noDataDetail: "No data for 'ZZZZ'.",
+      source: 'test-source',
+      schema,
+      negativeTtlMs: NEGATIVE_CACHE_TTL_MS,
+      fetch: vi.fn().mockResolvedValue(null),
+      build: vi.fn((data: Fetched) => data),
+      ...overrides,
+    }
+  }
+
+  it('calls the provider once for a repeated failing lookup inside the window', async () => {
+    const fetchFn = vi.fn().mockResolvedValue(null)
+    const opts = failingOpts({ fetch: fetchFn })
+
+    for (let i = 0; i < 10; i++) {
+      await expect(cachedFetch(opts)).rejects.toMatchObject({ status: 404 })
+    }
+
+    expect(fetchFn).toHaveBeenCalledTimes(1)
+  })
+
+  it('calls the provider again once the window has expired', async () => {
+    const fetchFn = vi.fn().mockResolvedValue(null)
+    const opts = failingOpts({ fetch: fetchFn })
+
+    await expect(cachedFetch(opts)).rejects.toBeDefined()
+    vi.advanceTimersByTime(NEGATIVE_CACHE_TTL_MS - 1)
+    await expect(cachedFetch(opts)).rejects.toBeDefined()
+    expect(fetchFn).toHaveBeenCalledTimes(1)
+
+    vi.advanceTimersByTime(1)
+    await expect(cachedFetch(opts)).rejects.toBeDefined()
+
+    expect(fetchFn).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not let continuous polling keep refreshing the window', async () => {
+    // A negative hit must not re-record, or a client polling faster than the TTL would
+    // pin the entry open forever and the symbol would never be retried.
+    const fetchFn = vi.fn().mockResolvedValue(null)
+    const opts = failingOpts({ fetch: fetchFn })
+
+    for (let i = 0; i < 6; i++) {
+      await expect(cachedFetch(opts)).rejects.toBeDefined()
+      vi.advanceTimersByTime(NEGATIVE_CACHE_TTL_MS / 3)
+    }
+
+    // 6 polls over two full windows: one provider call per window, not one per poll.
+    expect(fetchFn).toHaveBeenCalledTimes(2)
+  })
+
+  it('a negative hit returns the same 404 the uncached failure would have', async () => {
+    const opts = failingOpts()
+
+    const first = await cachedFetch(opts).catch((e: unknown) => e)
+    const second = await cachedFetch(opts).catch((e: unknown) => e)
+
+    expect(second).toMatchObject({ status: 404, detail: "No data for 'ZZZZ'." })
+    expect(second).toEqual(first)
+  })
+
+  it('a negative hit still runs onMiss, not a 404 (the dividends/news contract)', async () => {
+    const onMiss = vi.fn().mockReturnValue({ value: 'empty' })
+    const fetchFn = vi.fn().mockResolvedValue(null)
+    const opts = failingOpts({ fetch: fetchFn, onMiss })
+
+    expect(await cachedFetch(opts)).toEqual({ value: 'empty' })
+    expect(await cachedFetch(opts)).toEqual({ value: 'empty' })
+
+    expect(fetchFn).toHaveBeenCalledTimes(1)
+    expect(onMiss).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not mask a stale-but-valid cached payload', async () => {
+    vi.mocked(readPayload).mockResolvedValue({
+      id: 1,
+      symbol: 'ZZZZ',
+      source: 'test-source',
+      payloadType: 'thing',
+      asOf: new Date(Date.now() - 120_000),
+      data: { value: 'stale' },
+    })
+    const fetchFn = vi.fn().mockResolvedValue(null)
+    const opts = failingOpts({ fetch: fetchFn })
+
+    expect(await cachedFetch(opts)).toEqual({ value: 'stale' })
+    expect(await cachedFetch(opts)).toEqual({ value: 'stale' })
+
+    // Still one provider call, and the stale fallback is served both times.
+    expect(fetchFn).toHaveBeenCalledTimes(1)
+  })
+
+  it('a fresh cache still short-circuits before the negative check', async () => {
+    const fetchFn = vi.fn().mockResolvedValue(null)
+    const opts = failingOpts({ fetch: fetchFn })
+    await expect(cachedFetch(opts)).rejects.toBeDefined()
+
+    vi.mocked(readPayload).mockResolvedValue({
+      id: 1,
+      symbol: 'ZZZZ',
+      source: 'test-source',
+      payloadType: 'thing',
+      asOf: new Date(),
+      data: { value: 'fresh-cache' },
+    })
+
+    expect(await cachedFetch(opts)).toEqual({ value: 'fresh-cache' })
+  })
+
+  it('changes nothing for a symbol that succeeds', async () => {
+    const fetchFn = vi.fn().mockResolvedValue({ value: 'ok' })
+    const opts = failingOpts({ symbol: 'AAPL', fetch: fetchFn })
+
+    expect(await cachedFetch(opts)).toEqual({ value: 'ok' })
+    expect(await cachedFetch(opts)).toEqual({ value: 'ok' })
+
+    expect(fetchFn).toHaveBeenCalledTimes(2)
+    expect(writePayload).toHaveBeenCalledTimes(2)
+  })
+
+  it('one symbol failing does not suppress the provider for another', async () => {
+    const fetchFn = vi.fn().mockResolvedValue(null)
+    await expect(cachedFetch(failingOpts({ fetch: fetchFn }))).rejects.toBeDefined()
+
+    await expect(cachedFetch(failingOpts({ fetch: fetchFn, symbol: 'YYYY' }))).rejects.toBeDefined()
+
+    expect(fetchFn).toHaveBeenCalledTimes(2)
+  })
+
+  it('leaves callers that do not opt in (news, EDGAR) refetching every time', async () => {
+    const fetchFn = vi.fn().mockResolvedValue(null)
+    const opts = failingOpts({ fetch: fetchFn })
+    delete opts.negativeTtlMs
+
+    await expect(cachedFetch(opts)).rejects.toBeDefined()
+    await expect(cachedFetch(opts)).rejects.toBeDefined()
+
+    expect(fetchFn).toHaveBeenCalledTimes(2)
+  })
+
+  it('releases the single-flight entry exactly once on a negative hit', async () => {
+    // The negative short-circuit runs inside the single-flight body, so the key must
+    // still be registered and released the same way a real fetch would be.
+    const fetchFn = vi.fn().mockResolvedValue(null)
+    const opts = failingOpts({ fetch: fetchFn })
+    await expect(cachedFetch(opts)).rejects.toBeDefined()
+
+    const burst = await Promise.allSettled([cachedFetch(opts), cachedFetch(opts)])
+
+    expect(burst.every((r) => r.status === 'rejected')).toBe(true)
+    expect(fetchFn).toHaveBeenCalledTimes(1)
+    // ...and a later call still works (the key was not leaked).
+    await expect(cachedFetch(opts)).rejects.toMatchObject({ status: 404 })
   })
 })

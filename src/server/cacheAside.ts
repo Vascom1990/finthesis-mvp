@@ -8,6 +8,7 @@ import type { ZodType } from 'zod'
 import { settings } from './config'
 import { ApiError } from './http-errors'
 import { logger } from './logger'
+import { clearNegative, isNegativelyCached, recordNegative } from './negativeCache'
 import { readPayload, writePayload, type StoreDb } from './store'
 
 /** True if a cached payload stamped `asOf` is younger than `ttlMs`. */
@@ -58,6 +59,19 @@ export interface CachedFetchOptions<TFetched, TResponse> {
    * next request retries instead of serving the gap for the whole TTL window.
    */
   shouldCache?: (data: TFetched) => boolean
+  /**
+   * Opt in to negative caching: after a failed lookup (`fetch()` returning `null`), skip
+   * the provider for this many ms and take the same failure path again. Omitted = off,
+   * which keeps the EDGAR/news callers refetching on every request as before.
+   * Process-local — see `negativeCache.ts`.
+   */
+  negativeTtlMs?: number
+}
+
+/** Cache key for both the single-flight map and the negative cache, matching the store's
+ *  own `(symbol, payload_type)` uniqueness. */
+function cacheKey(payloadType: string, symbol: string): string {
+  return `${payloadType}:${symbol}`
 }
 
 /**
@@ -80,7 +94,7 @@ const inFlight = new Map<string, Promise<unknown>>()
 export async function cachedFetch<TFetched, TResponse>(
   opts: CachedFetchOptions<TFetched, TResponse>,
 ): Promise<TResponse> {
-  const key = `${opts.payloadType}:${opts.symbol}`
+  const key = cacheKey(opts.payloadType, opts.symbol)
   const existing = inFlight.get(key) as Promise<TResponse> | undefined
   if (existing !== undefined) return existing
 
@@ -124,8 +138,19 @@ async function runCachedFetch<TFetched, TResponse>(
     // Cached payload predates a schema change; fall through and refetch to replace it.
   }
 
-  const data = await opts.fetch()
+  // Negative cache: a recent failure for this key means the provider is skipped and the
+  // failure path below is taken again, unchanged — including the stale-cache fallback, so
+  // a negative entry never hides a payload the uncached failure would have served.
+  const key = cacheKey(opts.payloadType, opts.symbol)
+  const negativeHit = opts.negativeTtlMs !== undefined && isNegativelyCached(key)
+  const data = negativeHit ? null : await opts.fetch()
   if (data === null) {
+    // Only a real failed call (re)opens the window. Recording on a negative hit too
+    // would let a client polling faster than the TTL pin the entry open forever, so the
+    // symbol would never be retried.
+    if (!negativeHit && opts.negativeTtlMs !== undefined) {
+      recordNegative(key, opts.negativeTtlMs)
+    }
     if (cached !== null) {
       const rehydrated = rehydrate(opts.schema, cached.data)
       if (rehydrated !== null) return rehydrated
@@ -133,6 +158,10 @@ async function runCachedFetch<TFetched, TResponse>(
     if (opts.onMiss) return opts.onMiss()
     throw new ApiError(404, opts.noDataDetail ?? `No data found for '${opts.symbol}'.`)
   }
+
+  // A success closes any window this key still had open (it can only linger if the entry
+  // expired between the check above and here).
+  if (opts.negativeTtlMs !== undefined) clearNegative(key)
 
   const built = opts.build(data)
   const response = opts.schema.parse(built)

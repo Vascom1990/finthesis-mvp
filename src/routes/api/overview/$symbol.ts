@@ -6,6 +6,7 @@ import { withApiErrors } from '@/server/http-errors'
 import { OverviewResponseSchema } from '@/server/schemas'
 import { db } from '@/server/db'
 import { cachedFetch } from '@/server/cacheAside'
+import { NEGATIVE_CACHE_TTL_MS } from '@/server/negativeCache'
 
 // Blends a fast-moving quote with slow-moving profile fields; splits the difference.
 const OVERVIEW_TTL_MS = 15 * 60 * 1000
@@ -26,6 +27,7 @@ export async function getOverview(symbol: string): Promise<Response> {
       symbol: sym,
       payloadType: 'overview',
       ttlMs: OVERVIEW_TTL_MS,
+      negativeTtlMs: NEGATIVE_CACHE_TTL_MS,
       noDataDetail: `No data found for '${sym}'.`,
       source: 'yfinance',
       schema: OverviewResponseSchema,
