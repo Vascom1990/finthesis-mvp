@@ -53,9 +53,19 @@ export default defineConfig({
     // `npm run test:live` / vitest.live.config.ts instead.
     exclude: ['**/*.live.test.ts'],
     // Always written (not just in CI) so it's available to inspect locally too.
-    // .github/workflows/ci.yml converts this JUnit file to CTRF (junit-to-ctrf) for a
-    // job-summary report — no CTRF reporter ships for Vitest mature enough to use directly.
-    reporters: ['default', 'junit'],
-    outputFile: { junit: './test-results/junit.xml' },
+    // .github/workflows/ci.yml converts the JUnit file to CTRF (junit-to-ctrf) for an
+    // at-a-glance job-summary table — no CTRF reporter ships for Vitest mature enough to
+    // use directly. The `html` reporter (requires @vitest/ui) is the full native report —
+    // open test-results/html/index.html directly after a local `pnpm test`, or in CI it's
+    // uploaded as an artifact and linked from the job summary via viewer.vitest.dev
+    // (see ci.yml) so it's readable from a PR with no download/unzip step. On installed
+    // Vitest 4.x the html reporter's output path is set via the top-level `outputFile.html`
+    // key, not a reporter-tuple `outputDir` option (that's Vitest 5+ only — verified against
+    // the installed @vitest/ui source, since the current vitest.dev docs describe 5.x).
+    reporters: ['default', 'junit', 'html'],
+    outputFile: {
+      junit: './test-results/junit.xml',
+      html: './test-results/html/index.html',
+    },
   },
 })
