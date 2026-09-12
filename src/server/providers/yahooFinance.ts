@@ -281,8 +281,15 @@ export async function fetchOverview(ticker: string): Promise<Overview | null> {
     // Best-effort: sector is a nice-to-have; leave it null rather than failing the
     // overview. Still recorded as a failure — it is a real Yahoo call, and a throttle
     // that only reaches `quoteSummary` would otherwise be invisible to the detector.
+    //
+    // Exception: `yahoo-finance2` throws `FailedYahooValidationError` when the
+    // `assetProfile` module simply isn't present for the symbol (e.g. ETFs/funds have
+    // no asset profile at all) — that's an expected shape mismatch, not a sign of
+    // throttling, and would otherwise trip the rate-limit heuristic on every ETF lookup.
     logProviderError(PROVIDER, 'fetchOverview sector lookup failed', err)
-    rateLimit.recordFailure(OP_QUOTE_SUMMARY)
+    if ((err as { name?: string })?.name !== 'FailedYahooValidationError') {
+      rateLimit.recordFailure(OP_QUOTE_SUMMARY)
+    }
   }
 
   return {

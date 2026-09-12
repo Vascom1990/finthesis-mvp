@@ -353,6 +353,20 @@ describe('Yahoo Finance rate-limit heuristic (REQ-pcrl-006)', () => {
     expect(warnSpy).toHaveBeenCalledWith(expect.stringMatching(/quoteSummary/))
   })
 
+  it('does not flag Yahoo as throttled on ETF-shaped assetProfile misses (finding 87-8)', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.spyOn(_internal.client, 'quote').mockResolvedValue({ regularMarketPrice: 1 } as never)
+    const validationError = new Error('Failed Yahoo Schema validation')
+    validationError.name = 'FailedYahooValidationError'
+    vi.spyOn(_internal.client, 'quoteSummary').mockRejectedValue(validationError)
+
+    await fetchOverview('SPY')
+    await fetchOverview('QQQ')
+    await fetchOverview('VOO')
+
+    expect(warnSpy).not.toHaveBeenCalled()
+  })
+
   it('exposes the classification so callers can react, not just log', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     vi.spyOn(_internal.client, 'quote').mockRejectedValue(new Error('yahoo down'))
