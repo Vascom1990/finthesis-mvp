@@ -103,6 +103,16 @@ describe('PriceHistory', () => {
     expect(await screen.findByTestId('price-chart')).toHaveTextContent('area')
   })
 
+  it('shows an empty-state message instead of a blank chart for a 200-empty history response', () => {
+    // Regression: the history route now returns 200 with `history: []` for a window with
+    // no candles (e.g. a 1D request before the market opens) instead of 404ing. An empty
+    // array is truthy, so nothing here signalled "no data" and the chart rendered blank.
+    renderSection({ history: [] })
+
+    expect(screen.queryByTestId('price-chart')).not.toBeInTheDocument()
+    expect(screen.getByText(/no price history available/i)).toBeInTheDocument()
+  })
+
   it('keeps the chart type selector mounted while a new range loads', () => {
     // Regression: ChartModeSelector used to live inside PriceChart, so it unmounted along
     // with the chart during a reload — shrinking the page by the selector's own height on
