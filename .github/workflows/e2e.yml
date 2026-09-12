@@ -1,0 +1,142 @@
+name: E2E
+
+# Runs on every PR into the long-lived branches, and on pushes to them after merge.
+# (The repo uses Git Flow branches `develop` and `prod`; there is no `main`.)
+#
+# Split out from ci.yml into its own workflow so E2E's pass/fail shows as its own status
+# check on a PR/commit (and can be re-run independently of checks/test/build) instead of
+# being one job inside CI's pipeline. It no longer gates `build` — a flaky or slow
+# browser run shouldn't hold up shipping a build that already passed typecheck/lint/test.
+on:
+  pull_request:
+    branches: [develop, prod]
+  push:
+    branches: [develop, prod]
+
+# Only reads the repository, plus the one extra scope below (`actions: write`) needed to
+# prune old playwright-report artifacts — see the step that uses it.
+permissions:
+  contents: read
+  actions: write
+
+# Cancel superseded runs on the same ref (e.g. new push to a PR branch).
+concurrency:
+  group: e2e-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    name: E2E
+    # e2e/ drives a real Chromium browser against the app with every provider
+    # (Yahoo/SEC EDGAR/Finnhub) swapped for deterministic fixtures (MOCK_PROVIDERS=true —
+    # see e2e/README.md and src/server/mock-data/). It still needs a real Postgres for the
+    # cache-store layer (src/server/store.ts), hence the service container below — just no
+    # live network access.
+    #
+    # Runs inside Playwright's own image (chromium/firefox/webkit + every OS dependency
+    # already installed) rather than `npx playwright install` on a bare runner — per
+    # https://playwright.dev/docs/ci#caching-browsers, caching the browser binary with
+    # actions/cache isn't worth it (restoring the cache costs about as much as just
+    # downloading it), so this is the actual install-time win, not a cache. Keep the image
+    # tag in sync with package.json's @playwright/test version — a mismatch breaks browser
+    # discovery. All three engines are configured as projects (playwright.config.ts) — the
+    # image ships every one pre-installed, so cross-browser coverage costs no extra install
+    # time, only actual test run time (~3x, since each project reruns the whole suite).
+    #
+    # MOCK_PROVIDERS is set by playwright.config.ts itself (same as a local
+    # `pnpm run test:e2e` run), not here. DATABASE_URL isn't in the committed .env
+    # (placeholders only) — CI has no developer .env.local, so it writes its own below,
+    # matching this service container's credentials.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container:
+      image: mcr.microsoft.com/playwright:v1.63.0-noble
+      # Per https://playwright.dev/docs/docker: --ipc=host avoids Chromium running out of
+      # shared memory and crashing under load (the default Docker IPC namespace is tight);
+      # --init avoids zombie processes accumulating from repeated browser launches across
+      # 3 engines x 28 tests in one long-lived job container. Both are upstream-recommended
+      # regardless of GitHub Actions — passed through job.container.options, GitHub's
+      # extra-docker-create-args hook for a job-level container.
+      options: --init --ipc=host
+    env:
+      # Firefox refuses to launch if $HOME isn't owned by the current process's user —
+      # this job's container mounts $GITHUB_WORKSPACE from the host runner, and the
+      # default $HOME doesn't line up with that. This is literally the workaround
+      # Firefox's own error message suggests. The image runs as root by default, hence
+      # /root rather than some other path.
+      HOME: /root
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: finthesis
+          POSTGRES_PASSWORD: finthesis
+          POSTGRES_DB: finthesis
+        # No port mapping/`localhost` here: this job itself runs in a container (above),
+        # so steps reach the service by its label as a hostname on the shared Docker
+        # network instead — see the DATABASE_URL below and
+        # https://docs.github.com/en/actions/using-containerized-services/about-service-containers
+        options: >-
+          --health-cmd "pg_isready -U finthesis"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      # Every action below is pinned to a commit SHA rather than its version tag — a tag
+      # can be repointed by anyone with push access to that action's repo (see the
+      # tj-actions/changed-files supply-chain compromise, March 2025); a SHA can't be. The
+      # version is a trailing comment only, for humans and dependabot/renovate.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Delete old playwright-report artifacts for this branch
+        # Every completed e2e run on a branch/PR uploads its own playwright-report
+        # artifact, and they don't replace each other — a PR pushed to 10 times ends up
+        # with 10 sitting in the Actions UI until retention-days expires. Only the most
+        # recent is ever useful, so delete every prior one for this branch up front. See
+        # .github/actions/delete-old-artifacts for the implementation/rationale.
+        uses: ./.github/actions/delete-old-artifacts
+        with:
+          artifact-name: playwright-report
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '22'
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      # v6, not v4: v4 targets the deprecated Node 20 runtime (forced-to-Node-24 warning).
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Set up CI environment
+        # Hostname is the postgres service's label, not localhost — see the `services`
+        # block above.
+        run: echo "DATABASE_URL=postgresql://finthesis:finthesis@postgres:5432/finthesis" > .env.local
+
+      - name: Apply migrations
+        run: pnpm run db:migrate
+
+      - name: Run e2e suite
+        run: pnpm run test:e2e
+
+      - name: Publish job summary
+        if: always()
+        uses: ctrf-io/github-test-reporter@e500b992f936420eb633c91644cf10d4d71df700 # v1.1.0
+        with:
+          report-path: ./ctrf/e2e.json
+          github-report: true
+
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7

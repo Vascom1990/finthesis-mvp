@@ -1,5 +1,8 @@
 # finthesis-mvp
 
+[![CI](https://github.com/Vascom1990/finthesis-mvp/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/Vascom1990/finthesis-mvp/actions/workflows/ci.yml)
+[![E2E](https://github.com/Vascom1990/finthesis-mvp/actions/workflows/e2e.yml/badge.svg?branch=develop)](https://github.com/Vascom1990/finthesis-mvp/actions/workflows/e2e.yml)
+
 MVP of a financial app. It's a single [TanStack Start](https://tanstack.com/start) app —
 Vite + Nitro (Node preset) + [TanStack Router](https://tanstack.com/router) — written
 end-to-end in TypeScript. It serves both the React SPA and the `/api/...` REST routes
