@@ -26,9 +26,9 @@ jobs:
   #
   #   checks (typecheck + lint + format)  ->  test + e2e  ->  build
   #
-  # Every job restores/saves the same `node_modules` cache (keyed on package-lock.json's
-  # hash) on top of setup-node's npm-download cache, so `npm ci` only re-links packages
-  # instead of re-downloading + re-extracting them on a cache hit.
+  # Every job restores/saves the same `node_modules` cache (keyed on pnpm-lock.yaml's
+  # hash) on top of setup-node's pnpm-download cache, so `pnpm install --frozen-lockfile`
+  # only re-links packages instead of re-downloading + re-extracting them on a cache hit.
   #
   # Every action below is pinned to a commit SHA rather than its version tag — a tag can
   # be repointed by anyone with push access to that action's repo (see the
@@ -43,26 +43,27 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: &checkout_action actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: &pnpm_action pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
       - uses: &setup_node_action actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: '22'
-          cache: npm
-          cache-dependency-path: package-lock.json
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
       # v6, not v4: v4 targets the deprecated Node 20 runtime (forced-to-Node-24 warning).
       - uses: &cache_action actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules
-          key: node-modules-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm run lint
-      - run: npm run format:check
+          key: node-modules-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run typecheck
+      - run: pnpm run lint
+      - run: pnpm run format:check
 
   test:
     name: Test
     # Vitest here covers unit + integration (routes, providers, store) with providers/DB
     # mocked or run against the hermetic pglite harness — no live DB or network needed.
-    # `npm run test:live` (real Yahoo/SEC EDGAR/Finnhub, src/server/providers/*.live.test.ts)
+    # `pnpm run test:live` (real Yahoo/SEC EDGAR/Finnhub, src/server/providers/*.live.test.ts)
     # is intentionally NOT run in this pipeline: it needs live upstream access and real
     # credentials CI doesn't have. It's a local/manual-only check — see e2e/README.md.
     needs: [checks]
@@ -70,21 +71,22 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: *checkout_action
+      - uses: *pnpm_action
       - uses: *setup_node_action
         with:
           node-version: '22'
-          cache: npm
-          cache-dependency-path: package-lock.json
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
       - uses: *cache_action
         with:
           path: node_modules
-          key: node-modules-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-      - run: npm ci
-      - run: npm test
+          key: node-modules-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run test
 
       - name: Convert JUnit report to CTRF
         if: always()
-        run: npx junit-to-ctrf test-results/junit.xml -o ctrf/vitest.json
+        run: pnpm exec junit-to-ctrf test-results/junit.xml -o ctrf/vitest.json
 
       - name: Publish job summary
         if: always()
@@ -172,19 +174,21 @@ jobs:
         with:
           artifact-name: playwright-report
 
+      - uses: *pnpm_action
+
       - uses: *setup_node_action
         with:
           node-version: '22'
-          cache: npm
-          cache-dependency-path: package-lock.json
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
 
       - uses: *cache_action
         with:
           path: node_modules
-          key: node-modules-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          key: node-modules-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
 
       - name: Install dependencies
-        run: npm ci
+        run: pnpm install --frozen-lockfile
 
       - name: Set up CI environment
         # Hostname is the postgres service's label, not localhost — see the `services`
@@ -192,10 +196,10 @@ jobs:
         run: echo "DATABASE_URL=postgresql://finthesis:finthesis@postgres:5432/finthesis" > .env.local
 
       - name: Apply migrations
-        run: npm run db:migrate
+        run: pnpm run db:migrate
 
       - name: Run e2e suite
-        run: npm run test:e2e
+        run: pnpm run test:e2e
 
       - name: Publish job summary
         if: always()
@@ -223,14 +227,15 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: *checkout_action
+      - uses: *pnpm_action
       - uses: *setup_node_action
         with:
           node-version: '22'
-          cache: npm
-          cache-dependency-path: package-lock.json
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
       - uses: *cache_action
         with:
           path: node_modules
-          key: node-modules-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-      - run: npm ci
-      - run: npm run build
+          key: node-modules-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build

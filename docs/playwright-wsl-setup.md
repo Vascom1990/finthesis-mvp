@@ -1,6 +1,6 @@
 # Installing Playwright on WSL
 
-Getting `npm run test:e2e` (see [`e2e/README.md`](../e2e/README.md)) running on Windows
+Getting `pnpm run test:e2e` (see [`e2e/README.md`](../e2e/README.md)) running on Windows
 Subsystem for Linux.
 
 Playwright ships its own browser binaries, but those binaries are dynamically linked
@@ -23,8 +23,8 @@ Two commands, and you are done:
 
 ```bash
 cd frontend
-npm install -D @playwright/test
-npx playwright install --with-deps chromium
+pnpm add -D @playwright/test
+pnpm exec playwright install --with-deps chromium
 ```
 
 `--with-deps` runs `apt-get install` for you, so it needs root and will prompt for a
@@ -33,8 +33,8 @@ password. This is the supported path — prefer it whenever sudo is available.
 To install the browser and the libraries separately (e.g. an admin does the second step):
 
 ```bash
-npx playwright install chromium      # browser binaries, no root needed
-sudo npx playwright install-deps chromium   # system libraries, needs root
+pnpm exec playwright install chromium      # browser binaries, no root needed
+sudo pnpm exec playwright install-deps chromium   # system libraries, needs root
 ```
 
 ---
@@ -68,7 +68,7 @@ libsmime3.so => not found
 > nothing — which looks exactly like success. Confirm the file exists before trusting a
 > clean result.
 
-Do **not** use `npx playwright install-deps --dry-run` to build this list. It reports the
+Do **not** use `pnpm exec playwright install-deps --dry-run` to build this list. It reports the
 union of dependencies for every browser plus fonts and codecs — 243 packages on this
 machine, against the 3 that headless Chromium actually needs.
 
@@ -125,7 +125,7 @@ config would break every other environment and CI.
 
 ```bash
 cd frontend
-npx playwright test          # backend must be running — see e2e/README.md
+pnpm exec playwright test          # backend must be running — see e2e/README.md
 ```
 
 ---
@@ -137,20 +137,20 @@ npx playwright test          # backend must be running — see e2e/README.md
 You asked for real Google Chrome, which is a separate install from Playwright's bundled
 Chromium. Either pass `--browser=chromium` (playwright-cli) / use the `chromium` project in
 `playwright.config.ts`, or install the branded channel with
-`npx playwright install chrome`.
+`pnpm exec playwright install chrome`.
 
 **`error while loading shared libraries: libnspr4.so`**
 
 `LD_LIBRARY_PATH` is not reaching the process. It does not survive `sudo` and is not
 inherited by an editor or terminal started before you edited `~/.bashrc` — restart the
 shell, or prefix the command:
-`LD_LIBRARY_PATH=~/.local/playwright-libs npx playwright test`.
+`LD_LIBRARY_PATH=~/.local/playwright-libs pnpm exec playwright test`.
 
 **Browsers download but launching hangs**
 
 WSL downloads can go quiet for minutes at a time. Give it several minutes before
 interrupting; a cancelled download leaves a partial browser that fails in confusing ways
-(re-run `npx playwright install chromium` to repair).
+(re-run `pnpm exec playwright install chromium` to repair).
 
 **Emoji render as `□` in screenshots**
 
@@ -160,7 +160,7 @@ with `sudo apt-get install fonts-noto-color-emoji`, or ignore it.
 
 **Headed mode / `--ui`**
 
-`npm run test:e2e:ui` needs a display. WSL2 on Windows 11 provides one through WSLg with no
+`pnpm run test:e2e:ui` needs a display. WSL2 on Windows 11 provides one through WSLg with no
 extra setup; on Windows 10 you need an X server (VcXsrv) and `export DISPLAY=...`. Headless
 mode — the default, and what CI uses — needs none of this.
 
@@ -170,4 +170,4 @@ mode — the default, and what CI uses — needs none of this.
 
 - [Playwright — Installation](https://playwright.dev/docs/intro)
 - [microsoft/playwright#19100 — Host system is missing dependencies (WSL2)](https://github.com/microsoft/playwright/issues/19100)
-- [microsoft/playwright#12227 — Alternatives to `sudo npx playwright install-deps`](https://github.com/microsoft/playwright/issues/12227)
+- [microsoft/playwright#12227 — Alternatives to `sudo pnpm exec playwright install-deps`](https://github.com/microsoft/playwright/issues/12227)
