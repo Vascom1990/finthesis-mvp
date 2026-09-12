@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fetchJson, fetchWithTimeout } from './httpClient'
+import { fetchJson, fetchJsonWithStatus, fetchWithStatus, fetchWithTimeout } from './httpClient'
 
 describe('fetchWithTimeout', () => {
   const mockFetch = vi.fn()
@@ -90,5 +90,112 @@ describe('fetchJson', () => {
     mockFetch.mockRejectedValue(new Error('ECONNRESET'))
 
     await expect(fetchJson('https://example.test')).resolves.toBeNull()
+  })
+})
+
+describe('fetchWithStatus', () => {
+  const mockFetch = vi.fn()
+
+  beforeEach(() => {
+    vi.stubGlobal('fetch', mockFetch)
+    mockFetch.mockReset()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('returns the response and its status on a 2xx', async () => {
+    const response = new Response('ok', { status: 200 })
+    mockFetch.mockResolvedValue(response)
+
+    await expect(fetchWithStatus('https://example.test')).resolves.toEqual({
+      status: 200,
+      response,
+    })
+  })
+
+  it('surfaces a 429 status distinctly from other non-2xx failures', async () => {
+    const response = new Response('too many requests', { status: 429 })
+    mockFetch.mockResolvedValue(response)
+
+    await expect(fetchWithStatus('https://example.test')).resolves.toEqual({
+      status: 429,
+      response,
+    })
+  })
+
+  it('surfaces a 500 status, distinguishable from a 429', async () => {
+    const response = new Response('server error', { status: 500 })
+    mockFetch.mockResolvedValue(response)
+
+    await expect(fetchWithStatus('https://example.test')).resolves.toEqual({
+      status: 500,
+      response,
+    })
+  })
+
+  it('returns status: null on a transport failure (no HTTP response exists)', async () => {
+    mockFetch.mockRejectedValue(new Error('ECONNRESET'))
+
+    await expect(fetchWithStatus('https://example.test')).resolves.toEqual({
+      status: null,
+      response: null,
+    })
+  })
+
+  it('returns status: null once the timeout elapses', async () => {
+    mockFetch.mockImplementation((_url: string, init: { signal: AbortSignal }) => {
+      return new Promise((_resolve, reject) => {
+        init.signal.addEventListener('abort', () => {
+          reject(new DOMException('Aborted', 'AbortError'))
+        })
+      })
+    })
+
+    await expect(fetchWithStatus('https://example.test', {}, 5)).resolves.toEqual({
+      status: null,
+      response: null,
+    })
+  })
+})
+
+describe('fetchJsonWithStatus', () => {
+  const mockFetch = vi.fn()
+
+  beforeEach(() => {
+    vi.stubGlobal('fetch', mockFetch)
+    mockFetch.mockReset()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('returns the parsed JSON body and status on a 2xx', async () => {
+    mockFetch.mockResolvedValue(Response.json({ hello: 'world' }))
+
+    await expect(fetchJsonWithStatus('https://example.test')).resolves.toEqual({
+      status: 200,
+      data: { hello: 'world' },
+    })
+  })
+
+  it('surfaces a 429 status with data: null', async () => {
+    mockFetch.mockResolvedValue(new Response('too many requests', { status: 429 }))
+
+    await expect(fetchJsonWithStatus('https://example.test')).resolves.toEqual({
+      status: 429,
+      data: null,
+    })
+  })
+
+  it('returns status: null and data: null on a transport failure', async () => {
+    mockFetch.mockRejectedValue(new Error('ECONNRESET'))
+
+    await expect(fetchJsonWithStatus('https://example.test')).resolves.toEqual({
+      status: null,
+      data: null,
+    })
   })
 })

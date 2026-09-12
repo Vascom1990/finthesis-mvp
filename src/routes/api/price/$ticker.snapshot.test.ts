@@ -38,14 +38,16 @@ describe('POST /api/price/{ticker}/snapshot (ports test_api.py snapshot cases)',
       price_date: '2024-08-02',
       status: 'Saved successfully to Neon!',
     })
-    // The price was written through the normalized store (payload/type parity).
+    // Written through the normalized store in the same shape `GET /api/price/{ticker}`
+    // rehydrates (PriceResponseSchema) — a bare {price} row would fail that safeParse and
+    // be unusable both as a fresh hit and as the stale-cache fallback (see priceCache.ts).
     expect(writePayload).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({
         symbol: 'AAPL',
         source: 'yfinance',
         payloadType: 'price',
-        data: { price: 150.0 },
+        data: { ticker: 'AAPL', price: 150.0 },
       }),
     )
   })

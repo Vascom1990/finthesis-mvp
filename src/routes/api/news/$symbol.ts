@@ -32,7 +32,6 @@ export async function getNews(symbolParam: string): Promise<Response> {
       symbol: sym,
       payloadType: 'news',
       ttlMs: NEWS_TTL_MS,
-      noDataDetail: '', // unreachable: onMiss below runs instead of the 404 path
       source: 'finnhub',
       schema: NewsResponseSchema,
       fetch: () => fetchCompanyNews(sym),

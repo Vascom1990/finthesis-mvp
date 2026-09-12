@@ -72,10 +72,19 @@ function PriceHistory({
           {/* Reserves the chart's height but doesn't cap it: the stacked chart type is
               taller than a single pane, and a fixed height would clip it. */}
           <div className="min-h-100 w-full">
-            {history && !loading && (
+            {history && history.length > 0 && !loading && (
               <Suspense fallback={<div className="h-100 w-full" aria-hidden="true" />}>
                 <PriceChart history={history} mode={mode} />
               </Suspense>
+            )}
+            {/* An empty array is a real 200 response (no candles in the requested
+                window — e.g. a 1D request before the market opens), not an error, but
+                it is also truthy: without this branch the chart rendered with zero
+                points instead of telling the user why the area is blank. */}
+            {history && history.length === 0 && !loading && (
+              <div className="flex h-100 w-full items-center justify-center text-sm text-muted-foreground">
+                No price history available for this range.
+              </div>
             )}
           </div>
         </>

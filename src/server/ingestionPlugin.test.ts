@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { ScheduledTask } from 'node-cron'
+import type { IngestionSchedule } from './ingestion'
 
 vi.mock('./ingestion', () => ({
   scheduleIngestion: vi.fn(),
@@ -10,6 +11,10 @@ import ingestionPlugin from '../../server/plugins/ingestion'
 
 function fakeTask(): ScheduledTask {
   return { stop: vi.fn() } as unknown as ScheduledTask
+}
+
+function fakeSchedule(): IngestionSchedule {
+  return { task: fakeTask(), abort: vi.fn() }
 }
 
 function fakeNitroApp() {
@@ -35,17 +40,30 @@ describe('ingestion Nitro startup plugin (P1-INGEST-2/4)', () => {
   })
 
   it('stops the scheduled task when the server closes (clean shutdown)', () => {
-    const task = fakeTask()
-    vi.mocked(scheduleIngestion).mockReturnValue(task)
+    const schedule = fakeSchedule()
+    vi.mocked(scheduleIngestion).mockReturnValue(schedule)
     const nitroApp = fakeNitroApp()
 
     ingestionPlugin(nitroApp as never)
 
     expect(nitroApp.hooks.hook).toHaveBeenCalledWith('close', expect.any(Function))
-    expect(task.stop).not.toHaveBeenCalled()
+    expect(schedule.task.stop).not.toHaveBeenCalled()
 
     void nitroApp.handlers.get('close')?.()
 
-    expect(task.stop).toHaveBeenCalledTimes(1)
+    expect(schedule.task.stop).toHaveBeenCalledTimes(1)
+  })
+
+  it('aborts the shared signal on close, so a sleeping batch does not hold up shutdown (finding 87-3)', () => {
+    const schedule = fakeSchedule()
+    vi.mocked(scheduleIngestion).mockReturnValue(schedule)
+    const nitroApp = fakeNitroApp()
+
+    ingestionPlugin(nitroApp as never)
+    expect(schedule.abort).not.toHaveBeenCalled()
+
+    void nitroApp.handlers.get('close')?.()
+
+    expect(schedule.abort).toHaveBeenCalledTimes(1)
   })
 })

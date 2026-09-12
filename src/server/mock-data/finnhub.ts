@@ -3,6 +3,7 @@
 // finnhub.ts's `_internal.httpGetJson` is the single network choke point (mirrors
 // yahooFinance.ts / secEdgar.ts); mocking there means the real normalize()/toArticle()
 // de-dupe-and-sort logic still runs against these raw items.
+import type { FetchJsonWithStatusResult } from '../httpClient'
 import { findMockCompany } from './constants'
 
 function articlesFor(symbol: string) {
@@ -29,15 +30,15 @@ function articlesFor(symbol: string) {
   ]
 }
 
-async function mockHttpGetJson(url: string): Promise<unknown | null> {
+async function mockHttpGetJson(url: string): Promise<FetchJsonWithStatusResult> {
   const params = new URL(url).searchParams
   const symbol = params.get('symbol') ?? ''
   const company = findMockCompany(symbol)
-  return company ? articlesFor(company.symbol) : []
+  return { status: 200, data: company ? articlesFor(company.symbol) : [] }
 }
 
 export interface FinnhubInternal {
-  httpGetJson: (url: string) => Promise<unknown | null>
+  httpGetJson: (url: string) => Promise<FetchJsonWithStatusResult>
 }
 
 export function installFinnhubMocks(internal: FinnhubInternal): void {
