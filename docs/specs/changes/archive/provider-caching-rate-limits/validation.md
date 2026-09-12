@@ -66,9 +66,9 @@ No untraceable scenarios; no precision gaps found — every scenario's Then-clau
 All 5 mutations were killed by the existing suite; no surviving mutants. Every mutation was reverted immediately after observing the failing run; `git status`/`git diff` confirm the working tree is clean (only the pre-existing untracked `docs/specs/` directory, unrelated to source).
 
 ## Full-regression check
-- `npm run typecheck`: clean.
-- `npx oxlint`: clean (no output).
-- `npm test -- --run`: 53 test files, 360 tests passed (baseline at cfa4bb6 was 321 tests passing, confirmed by a fresh `git worktree` checkout of cfa4bb6 run through the same suite — net +39 tests, all new, all green). Two stderr lines ("module is not defined" from `react/index.js`, "require is not defined" from `pg/lib/index.js`) print during the run but do not fail any test; reproduced identically against the cfa4bb6 baseline, so this is pre-existing harness noise unrelated to this change, not a regression.
+- `pnpm typecheck`: clean.
+- `pnpm exec oxlint`: clean (no output).
+- `pnpm test -- --run`: 53 test files, 360 tests passed (baseline at cfa4bb6 was 321 tests passing, confirmed by a fresh `git worktree` checkout of cfa4bb6 run through the same suite — net +39 tests, all new, all green). Two stderr lines ("module is not defined" from `react/index.js`, "require is not defined" from `pg/lib/index.js`) print during the run but do not fail any test; reproduced identically against the cfa4bb6 baseline, so this is pre-existing harness noise unrelated to this change, not a regression.
 
 No regressions caused by this change.
 
