@@ -363,7 +363,11 @@ describe('Yahoo Finance rate-limit heuristic (REQ-pcrl-006)', () => {
     const validationError = new Error('Failed Yahoo Schema validation')
     validationError.name = 'FailedYahooValidationError'
     ;(validationError as { errors?: unknown }).errors = [
-      { instancePath: '/assetProfile', schemaPath: '#/definitions/AssetProfile/type', message: 'should be object' },
+      {
+        instancePath: '/assetProfile',
+        schemaPath: '#/definitions/AssetProfile/type',
+        message: 'should be object',
+      },
     ]
     vi.spyOn(_internal.client, 'quoteSummary').mockRejectedValue(validationError)
 
@@ -384,7 +388,11 @@ describe('Yahoo Finance rate-limit heuristic (REQ-pcrl-006)', () => {
     const validationError = new Error('Failed Yahoo Schema validation')
     validationError.name = 'FailedYahooValidationError'
     ;(validationError as { errors?: unknown }).errors = [
-      { instancePath: '/price/regularMarketPrice', schemaPath: '#/definitions/Price/properties/regularMarketPrice/type', message: 'should be number' },
+      {
+        instancePath: '/price/regularMarketPrice',
+        schemaPath: '#/definitions/Price/properties/regularMarketPrice/type',
+        message: 'should be number',
+      },
     ]
     vi.spyOn(_internal.client, 'quoteSummary').mockRejectedValue(validationError)
 

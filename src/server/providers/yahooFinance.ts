@@ -93,7 +93,9 @@ function isAssetProfileAbsentError(err: unknown): boolean {
   if (!Array.isArray(validationErrors) || validationErrors.length === 0) return false
   return validationErrors.every((entry) => {
     const path = (entry as { instancePath?: unknown })?.instancePath
-    return typeof path === 'string' && (path === '/assetProfile' || path.startsWith('/assetProfile/'))
+    return (
+      typeof path === 'string' && (path === '/assetProfile' || path.startsWith('/assetProfile/'))
+    )
   })
 }
 
