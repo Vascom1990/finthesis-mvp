@@ -8,7 +8,15 @@ import { periodColumns, statementsTable, waitForPanelsLoaded } from '../helpers'
 // only — never a specific price/percentage/figure, since those come from fixtures that may
 // change (see specs/core-flows.plan.md's Application Overview).
 test.describe('Dashboard load', () => {
-  test('Dashboard loads with default symbol and all panels populated', async ({ page }) => {
+  test('Dashboard loads with default symbol and all panels populated', async ({
+    page,
+    request,
+  }) => {
+    // The sidebar only shows a symbol once it's tracked (an empty watchlist renders "No
+    // symbols tracked yet" instead) — seed AAPL so this test doesn't depend on whatever
+    // watchlist state happens to already exist (a fresh CI database starts empty).
+    await request.post('/api/watchlist', { data: { symbol: 'AAPL' } }).catch(() => {})
+
     // 1. Navigate to the app root ("/") with a fresh/blank state
     await page.goto('/')
     await expect(page).toHaveTitle('Finthesis MVP')
