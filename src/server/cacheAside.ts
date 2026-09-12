@@ -7,6 +7,7 @@
 import type { ZodType } from 'zod'
 import { settings } from './config'
 import { ApiError } from './http-errors'
+import { logger } from './logger'
 import { readPayload, writePayload, type StoreDb } from './store'
 
 /** True if a cached payload stamped `asOf` is younger than `ttlMs`. */
@@ -91,10 +92,30 @@ export async function cachedFetch<TFetched, TResponse>(
   return tracked
 }
 
+/**
+ * `readCachedUnlessMock`, but a DB blip on the read degrades to "no cache" (`null`)
+ * instead of throwing — a cache read failure shouldn't turn a request into a 500 when
+ * `fetch()` could just serve it directly.
+ */
+async function readCachedSafely<TFetched, TResponse>(
+  opts: CachedFetchOptions<TFetched, TResponse>,
+): ReturnType<typeof readCachedUnlessMock> {
+  try {
+    return await readCachedUnlessMock(opts.db, opts.symbol, opts.payloadType)
+  } catch (err) {
+    logger.error('cacheAside: cache read failed, falling through to fetch', {
+      payloadType: opts.payloadType,
+      symbol: opts.symbol,
+      error: err instanceof Error ? err.message : String(err),
+    })
+    return null
+  }
+}
+
 async function runCachedFetch<TFetched, TResponse>(
   opts: CachedFetchOptions<TFetched, TResponse>,
 ): Promise<TResponse> {
-  const cached = await readCachedUnlessMock(opts.db, opts.symbol, opts.payloadType)
+  const cached = await readCachedSafely(opts)
   const freshCache =
     cached !== null && (opts.ttlMs === null || cacheIsFresh(cached.asOf, opts.ttlMs))
   if (freshCache) {
@@ -118,12 +139,22 @@ async function runCachedFetch<TFetched, TResponse>(
   // Cache-aside: this GET populates the cache on a miss — unless the caller flags this
   // particular fetch as unsafe to cache (e.g. a partial result from a sub-fetch failure).
   if (opts.shouldCache === undefined || opts.shouldCache(data)) {
-    await writePayload(opts.db, {
-      symbol: opts.symbol,
-      source: opts.source,
-      payloadType: opts.payloadType,
-      data: response,
-    })
+    try {
+      await writePayload(opts.db, {
+        symbol: opts.symbol,
+        source: opts.source,
+        payloadType: opts.payloadType,
+        data: response,
+      })
+    } catch (err) {
+      // A DB blip on the cache write shouldn't turn a good response into a 500 — log and
+      // still return the freshly-built response; the next request just refetches.
+      logger.error('cacheAside: cache write failed, serving the fresh response anyway', {
+        payloadType: opts.payloadType,
+        symbol: opts.symbol,
+        error: err instanceof Error ? err.message : String(err),
+      })
+    }
   }
   return response
 }

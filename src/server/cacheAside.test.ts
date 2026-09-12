@@ -241,6 +241,25 @@ describe('cachedFetch', () => {
     expect(writePayload).not.toHaveBeenCalled()
   })
 
+  it('falls through to fetch (not a 500) when the cache read rejects (finding 87-2)', async () => {
+    vi.mocked(readPayload).mockRejectedValue(new Error('db down'))
+    const fetchFn = vi.fn().mockResolvedValue({ value: 'fresh' })
+
+    const result = await cachedFetch(baseOpts({ fetch: fetchFn }))
+
+    expect(result).toEqual({ value: 'fresh' })
+    expect(fetchFn).toHaveBeenCalled()
+  })
+
+  it('still returns the fresh response (not a 500) when the cache write rejects (finding 87-2)', async () => {
+    vi.mocked(writePayload).mockRejectedValue(new Error('db down'))
+    const fetchFn = vi.fn().mockResolvedValue({ value: 'fresh' })
+
+    const result = await cachedFetch(baseOpts({ fetch: fetchFn }))
+
+    expect(result).toEqual({ value: 'fresh' })
+  })
+
   it('caches a successful fetch', async () => {
     const fetchFn = vi.fn().mockResolvedValue({ value: 'new' })
 
