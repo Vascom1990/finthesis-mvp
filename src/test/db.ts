@@ -8,9 +8,12 @@
 import { PGlite } from '@electric-sql/pglite'
 import { drizzle, type PgliteDatabase } from 'drizzle-orm/pglite'
 import { migrate } from 'drizzle-orm/pglite/migrator'
-import { cachedPayloads } from '@/server/db'
+import { cachedPayloads, watchlist } from '@/server/db'
 
-export type TestDb = PgliteDatabase<{ cachedPayloads: typeof cachedPayloads }>
+export type TestDb = PgliteDatabase<{
+  cachedPayloads: typeof cachedPayloads
+  watchlist: typeof watchlist
+}>
 
 /**
  * Create a fresh in-memory Postgres-compatible database with the real generated
@@ -19,7 +22,7 @@ export type TestDb = PgliteDatabase<{ cachedPayloads: typeof cachedPayloads }>
  */
 export async function createTestDb(): Promise<{ db: TestDb; close: () => Promise<void> }> {
   const client = new PGlite()
-  const db = drizzle({ client, schema: { cachedPayloads } })
+  const db = drizzle({ client, schema: { cachedPayloads, watchlist } })
   await migrate(db, { migrationsFolder: './drizzle' })
   return { db, close: () => client.close() }
 }

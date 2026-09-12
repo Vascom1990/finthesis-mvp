@@ -27,6 +27,19 @@ export const cachedPayloads = pgTable(
   (table) => [unique('uq_symbol_payload_type').on(table.symbol, table.payloadType)],
 )
 
+// The globally shared set of tracked symbols (no user column — the app has no auth/user
+// concept, see .specs/STATE.md AD-016). `symbol` is unique so a concurrent duplicate add
+// collapses to one row via `onConflictDoNothing`; `created_at` gives a stable insertion order.
+export const watchlist = pgTable(
+  'watchlist',
+  {
+    id: serial('id').primaryKey(),
+    symbol: varchar('symbol', { length: 32 }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [unique('uq_watchlist_symbol').on(table.symbol)],
+)
+
 const pool = new Pool({
   connectionString: settings.databaseUrl,
   // Long-lived-process pool sizing (DEPLOY-03): reused across requests, never
@@ -36,4 +49,4 @@ const pool = new Pool({
   connectionTimeoutMillis: 10_000,
 })
 
-export const db = drizzle({ client: pool, schema: { cachedPayloads } })
+export const db = drizzle({ client: pool, schema: { cachedPayloads, watchlist } })

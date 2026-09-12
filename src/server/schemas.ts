@@ -144,6 +144,11 @@ export const NewsResponseSchema = z.object({
 })
 export type NewsResponse = z.infer<typeof NewsResponseSchema>
 
+export const WatchlistResponseSchema = z.object({
+  symbols: z.array(z.string()),
+})
+export type WatchlistResponse = z.infer<typeof WatchlistResponseSchema>
+
 /**
  * Format an aware UTC `Date` as ISO 8601 with a "Z" suffix (e.g. "2024-08-02T12:00:00Z"),
  * matching `main.py`'s `a.published.isoformat().replace("+00:00", "Z")` for the news

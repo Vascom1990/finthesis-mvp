@@ -109,17 +109,46 @@ harness) into Phase 0 ahead of T4, rather than merging the harness inline into T
 accordingly. **Why:** tasks.md's default resolution for both; user picked the "(Recommended)" options.
 A fresh Verifier sub-agent runs automatically after T30 per the skill's Critical Rules.
 
+### AD-016 — Watchlist (#45): global shared list; P2 ingestion split to a follow-up
+Watchlist is **one global shared list** (no auth/user concept — app has none). Four locked
+decisions (context.md D1–D4): (D1) global shared table; (D2) ingestion reads the watchlist,
+env `TRACKED_TICKERS` as fallback; (D3) membership persisted, active ticker is client-side
+state defaulting to first item / `AAPL`; (D4) accept any normalized (trim+upper) symbol, no
+provider validation, dedupe, soft-cap 50. **Packaging:** #45 ships **P1 only** (WATCH-01…11 —
+CRUD API + sidebar + selection drives dashboard); **P2 (WATCH-12/13, ingestion coupling) is a
+separate follow-up ticket/PR** (user-confirmed 2026-08-10), mirroring the news #38 → #79 split
+(AD-007) and keeping ingestion changes clear of the in-flight provider PR #87. Mutations return
+`200 { symbols }`; add-race safe via a unique `symbol` constraint + `onConflictDoNothing`.
+
 ---
 
 ## Handoff
 
-**Feature:** tanstack-migration — full React+FastAPI → single TanStack Start app (est. ~26–31 ideal days, 6 phases).
-**Branch:** `feature/tanstack-migration` (current).
-**Phase:** PLANNING COMPLETE — spec.md + design.md + tasks.md written under `.specs/features/tanstack-migration/`. **No code written this session** (user chose "full spec only, no code"). Status in tasks.md = Draft (not yet approved for Execute).
-**Artifacts:** spec (41 P1 ACs / 9 P1 stories + P2-DOCS, P3-RPC), design (component map, target root-replace layout, 7 design decisions), tasks (30 tasks / 6 phases, coverage matrix, gate commands, 3 validation tables all ✅ except flagged items).
-**Decisions:** AD-009..AD-013 above.
-**Open items for Execute:** (1) resolve TanStack Start/Nitro exact API via Context7 in Phase-0 spike (T1, `[verify]` tags in design.md); (2) pick hermetic test-DB mechanism (AD-013 / T7); (3) resolve the flagged T4→T7 cross-phase dependency (move T7 into Phase 0, or merge harness into T4).
-**Next step:** User reviews the three spec artifacts. On approval, begin Execute at Phase 0 (T1) — the estimate recommends dispatching phases as ~7-task batches (~6 workers) with a fresh Verifier after T30.
+**Feature:** watchlist (#45) — persisted global watchlist + sidebar driving the dashboard.
+**Branch:** `feature/45-watchlist` (current, **not yet pushed**; branched off `develop`).
+**Phase:** EXECUTE COMPLETE — T1…T10 implemented, each gated and atomically committed. Verifier
+returned **PASS** (6/6 injected faults killed); report at `.specs/features/watchlist/validation.md`.
+Its ranked gaps were then closed (all-six-panel AC10 assertion, 32-char boundary, two spec-precision
+clarifications).
+**Gates at completion:** `lint` clean, `typecheck` clean, **383 unit tests**, **89 e2e** (89/89 at
+`--workers=1`, matching CI).
+**Scope shipped:** WATCH-01…11 + **WATCH-14** (star shortcut beside the search, added mid-Execute at
+user request 2026-08-17). WATCH-12/13 (ingestion) still deferred to the follow-up PR per AD-016.
+**Next step:** push the branch and open a PR against `develop` (reviewer: the other maintainer);
+then raise the P2 ingestion follow-up ticket.
+
+**Environment findings (this machine, not the repo):**
+- System Node is **v26**, which breaks every jsdom test (React's CJS entry under Vite's module
+  runner). CI uses Node 22. A portable Node 22 lives at `C:\Users\User\.local\node-v22.23.2-win-x64`
+  — prepend it to `PATH` before any npm/npx command.
+- PGlite's WASM cold start exceeds Vitest's 5s default here; run `npx vitest run --testTimeout=30000`.
+- `npm run format:check` flags ~160 files because `core.autocrlf=true` checks out CRLF while oxfmt
+  expects LF. Local-only; CI (LF checkout) is green. Consider a `.gitattributes`.
+- The Neon DB's drizzle journal was **empty** while `cached_payloads` existed (legacy Python-era
+  table, alongside a now-dead `daily_prices`), so `db:migrate` failed on migration 0000. Baselined
+  by inserting the 0000 journal row; 0001 (watchlist) then applied cleanly.
+- e2e locally runs against **remote Neon**, so parallel workers flake on unrelated specs
+  (filings/statements). `--workers=1` is green. CI uses a local Postgres container.
 
 ---
 
