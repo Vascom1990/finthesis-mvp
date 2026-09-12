@@ -34,6 +34,21 @@
       "Bash(rm -rf*)"
     ]
   },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "statusMessage": "Formatting with oxfmt...",
+            "timeout": 30,
+            "command": "file=$(jq -r '.tool_response.filePath // .tool_input.file_path // empty'); [ -n \"$file\" ] && { pnpm exec oxlint --fix --no-error-on-unmatched-pattern \"$file\"; pnpm exec oxfmt --no-error-on-unmatched-pattern \"$file\"; }; true"
+          }
+        ]
+      }
+    ]
+  },
   "worktree": { "bgIsolation": "none" },
   "prefersReducedMotion": true
 }
