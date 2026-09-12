@@ -104,6 +104,15 @@ function Dashboard({ ticker: activeTicker, onSelectTicker, watchlist }: Dashboar
     if (ticker !== activeTicker) load(activeTicker)
   }, [ticker, activeTicker, load])
 
+  // The search's onSubmit must always call `load` (not just report the selection
+  // upstream): `onSelectTicker` is a plain setState, and React bails out of setting
+  // identical string state, so resubmitting the symbol already on screen — e.g. to retry
+  // after a transient failure — would otherwise silently do nothing (finding 88-3).
+  function handleSearchSubmit(symbol: string) {
+    onSelectTicker(symbol)
+    load(symbol)
+  }
+
   const { overview, loading: overviewLoading, error: overviewError } = useOverview(ticker)
   const { statements, loading: statementsLoading, error: statementsError } = useStatements(ticker)
   const { dividends, loading: dividendsLoading, error: dividendsError } = useDividends(ticker)
@@ -128,7 +137,11 @@ function Dashboard({ ticker: activeTicker, onSelectTicker, watchlist }: Dashboar
           sidebar's add control, which manages the list (design.md "Add control"). The
           loaded symbol becomes the active one, so the sidebar marks it when tracked. */}
       <div className="flex w-full max-w-panel items-center justify-center gap-2">
-        <TickerSearch defaultTicker={activeTicker} loading={loading} onSubmit={onSelectTicker} />
+        <TickerSearch
+          defaultTicker={activeTicker}
+          loading={loading}
+          onSubmit={handleSearchSubmit}
+        />
         <WatchlistToggle watchlist={watchlist} symbol={activeTicker} />
       </div>
 

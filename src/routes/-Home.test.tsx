@@ -1,18 +1,18 @@
 // Ports frontend/src/App.test.tsx's smoke test for the moved dashboard (tasks.md T24).
-import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { Home } from './-Home'
+import { getHistory } from '@/features/prices/api'
 
 // Mock only the network calls so mounting the dashboard doesn't hit the wire. Each
 // feature owns its api module, so they're stubbed one by one; importActual keeps
 // everything else in those modules real, so these stubs can't drift from the code they
-// stand for. Every request stays pending, holding the app in its initial (loading)
-// render. The stubs are inlined rather than sharing a helper: vi.mock factories are
-// hoisted above any top-level declaration, so a shared const would not yet be
-// initialised.
+// stand for. `getHistory` is a `vi.fn()` (rather than an inline stub like the others)
+// so the 88-3 regression test below can control and count its calls; every other panel
+// stays a plain always-pending stub since nothing else needs that.
 vi.mock('@/features/prices/api', async (importActual) => ({
   ...(await importActual()),
-  getHistory: () => new Promise(() => {}),
+  getHistory: vi.fn(),
 }))
 vi.mock('@/features/search/api', async (importActual) => ({
   ...(await importActual()),
@@ -46,6 +46,11 @@ vi.mock('@/features/watchlist/api', async (importActual) => ({
   getWatchlist: () => Promise.resolve({ symbols: [] }),
 }))
 
+beforeEach(() => {
+  vi.mocked(getHistory).mockReset()
+  vi.mocked(getHistory).mockImplementation(() => new Promise(() => {}))
+})
+
 describe('/ dashboard route', () => {
   it('renders the title and the ticker search input', async () => {
     render(<Home />)
@@ -56,5 +61,25 @@ describe('/ dashboard route', () => {
     // Awaited rather than synchronous: the dashboard mounts once the active ticker
     // resolves from the watchlist (design.md A1), which is a tick after the first render.
     expect(await screen.findByPlaceholderText(/enter a ticker/i)).toBeInTheDocument()
+  })
+
+  // 88-3: submitting the same symbol the dashboard is already showing must still refetch
+  // (e.g. to retry after a transient failure). Before the fix, the search's onSubmit only
+  // called `setSelectedTicker`, a plain setState React bails out of when the string is
+  // unchanged — so resubmitting AAPL after AAPL silently did nothing.
+  it('reloads the active ticker when it is resubmitted unchanged (88-3)', async () => {
+    vi.mocked(getHistory).mockResolvedValue([
+      { time: '2024-01-01', value: 1, open: 1, high: 1, low: 1, close: 1, volume: 1 },
+    ])
+
+    render(<Home />)
+    const input = await screen.findByPlaceholderText(/enter a ticker/i)
+    await waitFor(() => expect(getHistory).toHaveBeenCalledTimes(1))
+    expect(getHistory).toHaveBeenCalledWith('AAPL', expect.any(String))
+
+    fireEvent.change(input, { target: { value: 'AAPL' } })
+    fireEvent.click(screen.getByRole('button', { name: /load/i }))
+
+    await waitFor(() => expect(getHistory).toHaveBeenCalledTimes(2))
   })
 })
