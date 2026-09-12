@@ -1,17 +1,17 @@
 // Derived from spec.md AC7 (list + empty state), AC8 (add reflects), AC9 (remove reflects),
 // AC10 (selecting reports the symbol) and the "API unreachable" edge case.
-// The watchlist is handed in as a prop — the hook's own behaviour is covered in
-// useWatchlist.test.tsx.
+//
+// 88-2: driven through the REAL useWatchlist hook with only the network layer (`./api`)
+// mocked, rather than a hand-built `Watchlist`-shaped prop. A static prop whose `error`
+// field never changes can assert on branches the real hook can never produce — that's
+// exactly what hid finding 88-1 (see docs/bug-patterns.md #2).
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { WatchlistSidebar } from './WatchlistSidebar'
-import { useWatchlist, type Watchlist } from './useWatchlist'
-import { addWatchlist, getWatchlist } from './api'
+import { useWatchlist } from './useWatchlist'
+import { addWatchlist, getWatchlist, removeWatchlist } from './api'
 import { ApiRequestError } from '@/lib/http'
 
-// Only the network layer is mocked here — the 88-1 regression test below drives the
-// component through the real hook, since a hand-built `Watchlist` prop can't reproduce a
-// bug in how the hook itself manages state (see docs/bug-patterns.md #2).
 vi.mock('./api', async (importActual) => ({
   ...(await importActual()),
   getWatchlist: vi.fn(),
@@ -19,28 +19,14 @@ vi.mock('./api', async (importActual) => ({
   removeWatchlist: vi.fn(),
 }))
 
-const add = vi.fn()
-const remove = vi.fn()
-
-function RealHost({ onSelect }: { onSelect: (symbol: string) => void }) {
-  const watchlist = useWatchlist()
-  return <WatchlistSidebar watchlist={watchlist} activeTicker={null} onSelect={onSelect} />
+interface HostProps {
+  onSelect?: (symbol: string) => void
+  activeTicker?: string | null
 }
 
-// The sidebar is presentational — the dashboard owns the hook, so tests hand it one
-// directly rather than mocking the module.
-let watchlist: Watchlist
-
-function mockWatchlist(overrides: Partial<Watchlist> = {}) {
-  watchlist = {
-    symbols: [],
-    loading: false,
-    loadError: null,
-    loaded: true,
-    add,
-    remove,
-    ...overrides,
-  }
+function Host({ onSelect = vi.fn(), activeTicker = null }: HostProps) {
+  const watchlist = useWatchlist()
+  return <WatchlistSidebar watchlist={watchlist} activeTicker={activeTicker} onSelect={onSelect} />
 }
 
 function typeSymbol(value: string) {
@@ -51,124 +37,118 @@ function typeSymbol(value: string) {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  add.mockResolvedValue(undefined)
-  remove.mockResolvedValue(undefined)
-  mockWatchlist()
   vi.mocked(getWatchlist).mockResolvedValue({ symbols: [] })
+  vi.mocked(addWatchlist).mockResolvedValue({ symbols: [] })
+  vi.mocked(removeWatchlist).mockResolvedValue({ symbols: [] })
 })
 
 describe('WatchlistSidebar', () => {
-  // 88-1: a rejected mutation must not unmount the list/add-form — only the initial load
-  // failure may take over the whole panel. Driven through the real hook (see docs/bug-
-  // patterns.md #2) because a hand-built `Watchlist` prop can't reproduce the hook's own
-  // (buggy) error handling.
-  it('keeps the list and add form mounted when a real add is rejected (88-1)', async () => {
+  it('lists the tracked symbols (AC7)', async () => {
+    vi.mocked(getWatchlist).mockResolvedValue({ symbols: ['MSFT', 'AAPL'] })
+
+    render(<Host activeTicker="MSFT" />)
+
+    expect(await screen.findByRole('button', { name: 'MSFT' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'AAPL' })).toBeInTheDocument()
+  })
+
+  it('shows an empty-state message instead of an empty list (AC7)', async () => {
+    render(<Host />)
+
+    expect(await screen.findByText(/no symbols tracked yet/i)).toBeInTheDocument()
+    expect(screen.queryByRole('list')).not.toBeInTheDocument()
+  })
+
+  it('adds the typed symbol and clears the input on success (AC8)', async () => {
+    render(<Host />)
+    await screen.findByText(/no symbols tracked yet/i)
+
+    vi.mocked(addWatchlist).mockResolvedValue({ symbols: ['AAPL'] })
+    const input = typeSymbol('aapl')
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+
+    expect(addWatchlist).toHaveBeenCalledWith('aapl')
+    await waitFor(() => expect(input).toHaveValue(''))
+    expect(await screen.findByRole('button', { name: 'AAPL' })).toBeInTheDocument()
+  })
+
+  it('keeps the list and add form mounted, and shows the failure inline, when an add is rejected (88-1)', async () => {
     vi.mocked(getWatchlist).mockResolvedValue({ symbols: ['AAPL'] })
     vi.mocked(addWatchlist).mockRejectedValue(
       new ApiRequestError('The watchlist is limited to 50 symbols'),
     )
 
-    render(<RealHost onSelect={vi.fn()} />)
+    render(<Host />)
     await screen.findByRole('button', { name: 'AAPL' })
 
-    fireEvent.change(screen.getByLabelText('Add a symbol'), { target: { value: 'MSFT' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
-
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'The watchlist is limited to 50 symbols',
-    )
-    // The list and the add form must still be usable — this is the part 88-1's shared
-    // `error` state used to wipe out.
-    expect(screen.getByRole('button', { name: 'AAPL' })).toBeInTheDocument()
-    expect(screen.getByLabelText('Add a symbol')).toBeInTheDocument()
-  })
-
-  it('lists the tracked symbols (AC7)', () => {
-    mockWatchlist({ symbols: ['MSFT', 'AAPL'] })
-
-    render(<WatchlistSidebar watchlist={watchlist} activeTicker="MSFT" onSelect={vi.fn()} />)
-
-    expect(screen.getByRole('button', { name: 'MSFT' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'AAPL' })).toBeInTheDocument()
-  })
-
-  it('shows an empty-state message instead of an empty list (AC7)', () => {
-    mockWatchlist({ symbols: [] })
-
-    render(<WatchlistSidebar watchlist={watchlist} activeTicker={null} onSelect={vi.fn()} />)
-
-    expect(screen.getByText(/no symbols tracked yet/i)).toBeInTheDocument()
-    expect(screen.queryByRole('list')).not.toBeInTheDocument()
-  })
-
-  it('adds the typed symbol and clears the input on success (AC8)', async () => {
-    mockWatchlist({ symbols: [] })
-
-    render(<WatchlistSidebar watchlist={watchlist} activeTicker={null} onSelect={vi.fn()} />)
-    const input = typeSymbol('aapl')
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
-
-    expect(add).toHaveBeenCalledWith('aapl')
-    await waitFor(() => expect(input).toHaveValue(''))
-  })
-
-  it('shows the failure inline and keeps the typed symbol when an add is rejected', async () => {
-    add.mockRejectedValue(new ApiRequestError('The watchlist is limited to 50 symbols'))
-    mockWatchlist({ symbols: [] })
-
-    render(<WatchlistSidebar watchlist={watchlist} activeTicker={null} onSelect={vi.fn()} />)
     const input = typeSymbol('MSFT')
     fireEvent.click(screen.getByRole('button', { name: 'Add' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'The watchlist is limited to 50 symbols',
     )
+    // Cleared only on success, so the rejected symbol stays available to correct.
     expect(input).toHaveValue('MSFT')
+    // The list and the add form must still be usable — this is the part 88-1's shared
+    // `error` state used to wipe out.
+    expect(screen.getByRole('button', { name: 'AAPL' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Add a symbol')).toBeInTheDocument()
   })
 
-  it('does not call add for a blank submit', () => {
-    mockWatchlist({ symbols: [] })
+  it('does not call add for a blank submit', async () => {
+    render(<Host />)
+    await screen.findByText(/no symbols tracked yet/i)
 
-    render(<WatchlistSidebar watchlist={watchlist} activeTicker={null} onSelect={vi.fn()} />)
     typeSymbol('   ')
     fireEvent.click(screen.getByRole('button', { name: 'Add' }))
 
-    expect(add).not.toHaveBeenCalled()
+    expect(addWatchlist).not.toHaveBeenCalled()
   })
 
-  it('removes the symbol for the row whose remove control is clicked (AC9)', () => {
-    mockWatchlist({ symbols: ['MSFT', 'AAPL'] })
+  it('removes the symbol for the row whose remove control is clicked (AC9)', async () => {
+    vi.mocked(getWatchlist).mockResolvedValue({ symbols: ['MSFT', 'AAPL'] })
+    vi.mocked(removeWatchlist).mockResolvedValue({ symbols: ['MSFT'] })
 
-    render(<WatchlistSidebar watchlist={watchlist} activeTicker={null} onSelect={vi.fn()} />)
+    render(<Host />)
+    await screen.findByRole('button', { name: 'AAPL' })
     fireEvent.click(screen.getByRole('button', { name: 'Remove AAPL' }))
 
-    expect(remove).toHaveBeenCalledWith('AAPL')
+    expect(removeWatchlist).toHaveBeenCalledWith('AAPL')
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'AAPL' })).not.toBeInTheDocument(),
+    )
+    expect(screen.getByRole('button', { name: 'MSFT' })).toBeInTheDocument()
   })
 
-  it('reports the clicked symbol to the dashboard (AC10)', () => {
+  it('reports the clicked symbol to the dashboard (AC10)', async () => {
     const onSelect = vi.fn()
-    mockWatchlist({ symbols: ['MSFT', 'AAPL'] })
+    vi.mocked(getWatchlist).mockResolvedValue({ symbols: ['MSFT', 'AAPL'] })
 
-    render(<WatchlistSidebar watchlist={watchlist} activeTicker="MSFT" onSelect={onSelect} />)
-    fireEvent.click(screen.getByRole('button', { name: 'AAPL' }))
+    render(<Host activeTicker="MSFT" onSelect={onSelect} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'AAPL' }))
 
     expect(onSelect).toHaveBeenCalledWith('AAPL')
   })
 
-  it('marks the active row and only that row', () => {
-    mockWatchlist({ symbols: ['MSFT', 'AAPL'] })
+  it('marks the active row and only that row', async () => {
+    vi.mocked(getWatchlist).mockResolvedValue({ symbols: ['MSFT', 'AAPL'] })
 
-    render(<WatchlistSidebar watchlist={watchlist} activeTicker="AAPL" onSelect={vi.fn()} />)
+    render(<Host activeTicker="AAPL" />)
 
-    expect(screen.getByRole('button', { name: 'AAPL' })).toHaveAttribute('aria-current', 'true')
+    expect(await screen.findByRole('button', { name: 'AAPL' })).toHaveAttribute(
+      'aria-current',
+      'true',
+    )
     expect(screen.getByRole('button', { name: 'MSFT' })).not.toHaveAttribute('aria-current')
   })
 
-  it('surfaces an error state when the watchlist cannot be loaded (edge case)', () => {
-    mockWatchlist({ loadError: 'Could not connect to the backend.' })
+  it('surfaces an error state when the watchlist cannot be loaded (edge case)', async () => {
+    vi.mocked(getWatchlist).mockRejectedValue(
+      new ApiRequestError('Could not connect to the backend.'),
+    )
 
-    render(<WatchlistSidebar watchlist={watchlist} activeTicker={null} onSelect={vi.fn()} />)
+    render(<Host />)
 
-    expect(screen.getByText('Could not connect to the backend.')).toBeInTheDocument()
+    expect(await screen.findByText('Could not connect to the backend.')).toBeInTheDocument()
   })
 })
