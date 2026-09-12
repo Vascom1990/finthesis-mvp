@@ -49,29 +49,33 @@ function NewsList({ items, pageSize }: NewsListProps) {
         ))}
       </ul>
 
-      {totalPages > 1 && (
+      {visible.length > 0 && (
         <nav className="mt-3 flex items-center justify-between" aria-label="News pages">
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={currentPage === 1}
-            onClick={() => setPage(currentPage - 1)}
-          >
-            Previous
-          </Button>
+          {totalPages > 1 && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={currentPage === 1}
+              onClick={() => setPage(currentPage - 1)}
+            >
+              Previous
+            </Button>
+          )}
           <span className="text-xs text-muted-foreground" role="status">
             Page {currentPage} of {totalPages}
           </span>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={currentPage === totalPages}
-            onClick={() => setPage(currentPage + 1)}
-          >
-            Next
-          </Button>
+          {totalPages > 1 && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={currentPage === totalPages}
+              onClick={() => setPage(currentPage + 1)}
+            >
+              Next
+            </Button>
+          )}
         </nav>
       )}
     </>
