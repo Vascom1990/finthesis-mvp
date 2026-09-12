@@ -162,6 +162,14 @@ describe('createProviderRateLimit (REQ-pcrl-006)', () => {
     expect(rl.isLikelyRateLimited()).toBe(false)
   })
 
+  it('warns exactly once across ten consecutive failures on one op (finding 87-7)', () => {
+    const rl = createProviderRateLimit('acme')
+
+    for (let i = 0; i < 10; i++) rl.recordFailure('quote')
+
+    expect(warnSpy).toHaveBeenCalledTimes(1)
+  })
+
   it('resetForTests clears every op', () => {
     const rl = createProviderRateLimit('acme')
     for (let i = 0; i < RATE_LIMIT_STREAK_THRESHOLD; i++) rl.recordFailure('quote')

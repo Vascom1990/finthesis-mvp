@@ -30,11 +30,16 @@ export const RATE_LIMIT_STREAK_THRESHOLD = 3
 export class RateLimitTracker {
   private readonly streaks = new Map<string, number>()
 
-  /** Records a failure for `key`; returns whether the streak crossed the threshold. */
+  /**
+   * Records a failure for `key`; returns whether the streak just crossed the threshold
+   * (i.e. this failure is the one that reached it, not every failure at or beyond it —
+   * that keeps the caller's log trigger a one-shot per streak instead of firing on every
+   * subsequent failure. Use `isLikelyRateLimited` for an ongoing classification.)
+   */
   recordFailure(key: string): boolean {
     const streak = (this.streaks.get(key) ?? 0) + 1
     this.streaks.set(key, streak)
-    return streak >= RATE_LIMIT_STREAK_THRESHOLD
+    return streak === RATE_LIMIT_STREAK_THRESHOLD
   }
 
   /** Records a success for `key`, resetting its consecutive-failure streak. */
