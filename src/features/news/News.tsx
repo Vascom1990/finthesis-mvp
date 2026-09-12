@@ -1,6 +1,7 @@
 import { lazy, Suspense, useMemo, useState } from 'react'
 import { Panel } from '@/components/Panel'
 import SegmentedControl, { type SegmentedOption } from '@/components/SegmentedControl'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import NewsList from './NewsList'
 import type { NewsQuery, NewsResponse } from './api'
@@ -38,6 +39,12 @@ interface NewsProps {
 // State is split the way the other panels split it: the query drives the fetch and so
 // lives in the dashboard (as Filings' form filter does), while page size and the open/shut
 // disclosure are display-only and stay here (as Statements' tabs do).
+//
+// Loading/error apply only to the RESULTS region (docs/bug-patterns.md #1): the header,
+// Browse toggle and filter block stay mounted through a failed fetch so a bad custom-range
+// query can be corrected or reset from the same controls that produced it. Nothing here
+// unmounts the whole panel the way the old `if (loading || error) return …` early return
+// did — that left a failed custom range stuck with no way back short of a reload.
 function News({ news, loading, error, query, onQueryChange }: NewsProps) {
   const [pageSize, setPageSize] = useState<PageSize>(DEFAULT_PAGE_SIZE)
   const [browsing, setBrowsing] = useState(false)
@@ -48,9 +55,6 @@ function News({ news, loading, error, query, onQueryChange }: NewsProps) {
   const queryKey = [news?.symbol ?? '', query.from ?? '', query.to ?? '', query.count ?? ''].join(
     '|',
   )
-
-  if (loading || error) return <Panel loading={loading && 'Loading news…'} error={error} />
-  if (!news) return null
 
   return (
     <Panel>
@@ -73,7 +77,13 @@ function News({ news, loading, error, query, onQueryChange }: NewsProps) {
         </Suspense>
       )}
 
-      {items.length === 0 ? (
+      {loading ? (
+        <p className="text-sm text-muted-foreground">Loading news…</p>
+      ) : error ? (
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      ) : !news ? null : items.length === 0 ? (
         <p className="text-sm text-muted-foreground">No recent news for this symbol.</p>
       ) : (
         <>

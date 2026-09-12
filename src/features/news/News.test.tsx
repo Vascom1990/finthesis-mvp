@@ -175,6 +175,34 @@ describe('News — browsing shell (#79)', () => {
   )
 })
 
+describe('News — load-failure isolation (90-1)', () => {
+  it('keeps the header, Browse toggle and filters mounted when a custom-range fetch fails', async () => {
+    const { rerender, onQueryChange } = renderNews({
+      news: sample,
+      query: { from: '2020-01-01', to: '2020-01-31' },
+    })
+
+    await openBrowse()
+
+    // Simulate the custom-range fetch failing: the dashboard passes down an error while
+    // the browsing query (and thus the Browse disclosure) is still active.
+    rerender(
+      <News
+        news={null}
+        loading={false}
+        error="Could not connect to the backend."
+        query={{ from: '2020-01-01', to: '2020-01-31' }}
+        onQueryChange={onQueryChange}
+      />,
+    )
+
+    expect(screen.getByRole('heading', { name: 'News' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Browse' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Count')).toBeInTheDocument()
+    expect(screen.getByText(/could not connect to the backend/i)).toBeInTheDocument()
+  })
+})
+
 describe('News — page size (NEWS-15)', () => {
   it('shows 10 items per page by default', () => {
     renderNews({ news: manyItems(23) })
