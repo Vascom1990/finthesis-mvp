@@ -70,14 +70,46 @@ describe('GET /api/history/{ticker}?period= (ports test_api.py history cases)', 
     expect(fetchPriceHistory).not.toHaveBeenCalled()
   })
 
-  it('returns 404 with the ticker and period in the detail when no data is found', async () => {
-    vi.mocked(fetchPriceHistory).mockResolvedValue([])
+  it('returns 404 with the ticker and period in the detail on a genuine provider failure', async () => {
+    vi.mocked(fetchPriceHistory).mockResolvedValue(null)
 
     const response = await getHistory('nope', null)
 
     expect(response.status).toBe(404)
     const body = await response.json()
     expect(body.detail).toContain('NOPE')
+  })
+
+  it('returns 200 with an empty series for a successful fetch with no candles in the window (finding 87-6)', async () => {
+    vi.mocked(fetchPriceHistory).mockResolvedValue([])
+
+    const response = await getHistory('aapl', '1D')
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ ticker: 'AAPL', period: '1D', history: [] })
+  })
+
+  it('does not answer an empty successful fetch from a stale cache entry (finding 87-6)', async () => {
+    vi.mocked(readPayload).mockResolvedValue({
+      id: 1,
+      symbol: 'AAPL',
+      source: 'yfinance',
+      payloadType: 'history:1D',
+      asOf: new Date(Date.now() - 2 * 60 * 60 * 1000), // stale: > HISTORY_TTL_MS
+      data: {
+        ticker: 'AAPL',
+        period: '1D',
+        history: [
+          { time: '2026-01-02', value: 1, open: 1, high: 1, low: 1, close: 1, volume: 1 },
+        ],
+      },
+    })
+    vi.mocked(fetchPriceHistory).mockResolvedValue([])
+
+    const response = await getHistory('aapl', '1D')
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ ticker: 'AAPL', period: '1D', history: [] })
   })
 
   it('does not let a fresh 1M cache entry answer a 1Y request (REQ-pcrl-002)', async () => {

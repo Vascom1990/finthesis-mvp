@@ -49,13 +49,13 @@ export async function getHistory(ticker: string, periodParam: string | null): Pr
       noDataDetail: `No data found for '${symbol}' (period '${period}').`,
       source: 'yfinance',
       schema: HistoryResponseSchema,
-      fetch: async () => {
-        const points = await fetchPriceHistory(symbol, period)
-        // `null` is a provider failure (fall back to stale cache); `[]` is a successful
-        // fetch with no candles in the window, which this route's contract reports as
-        // "no data" — a 404 — rather than caching an empty series.
-        return points === null || points.length === 0 ? null : points
-      },
+      // `null` is a provider failure (cacheAside falls back to a stale cache when one
+      // exists); `[]` is a successful fetch that found no candles in the window (e.g. a
+      // 1D request over a holiday). These are deliberately NOT collapsed together: an
+      // empty success must be served as 200 with an empty series and cached as such,
+      // never answered from a stale cache entry (a prior period's candles bleeding into
+      // an unrelated empty window — see finding 87-6).
+      fetch: () => fetchPriceHistory(symbol, period),
       build: (points) => ({
         ticker: symbol,
         period,
