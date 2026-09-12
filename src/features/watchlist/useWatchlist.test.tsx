@@ -33,7 +33,7 @@ describe('useWatchlist', () => {
     await waitFor(() => expect(result.current.loaded).toBe(true))
     expect(result.current.symbols).toEqual(['MSFT', 'AAPL'])
     expect(result.current.loading).toBe(false)
-    expect(result.current.error).toBeNull()
+    expect(result.current.loadError).toBeNull()
   })
 
   it('add sets the symbols from the response (AC8)', async () => {
@@ -47,7 +47,7 @@ describe('useWatchlist', () => {
 
     expect(addWatchlist).toHaveBeenCalledWith('AAPL')
     expect(result.current.symbols).toEqual(['AAPL'])
-    expect(result.current.error).toBeNull()
+    expect(result.current.loadError).toBeNull()
   })
 
   it('remove sets the symbols from the response (AC9)', async () => {
@@ -70,11 +70,11 @@ describe('useWatchlist', () => {
     const { result } = renderHook(() => useWatchlist())
 
     await waitFor(() => expect(result.current.loaded).toBe(true))
-    expect(result.current.error).toBe('Internal server error')
+    expect(result.current.loadError).toBe('Internal server error')
     expect(result.current.symbols).toEqual([])
   })
 
-  it('surfaces the backend detail when an add is rejected, and rejects (AC4/AC5 client side)', async () => {
+  it('rejects with the backend detail when an add fails, without setting loadError (88-1)', async () => {
     const { result } = renderHook(() => useWatchlist())
     await waitFor(() => expect(result.current.loaded).toBe(true))
 
@@ -87,7 +87,9 @@ describe('useWatchlist', () => {
       )
     })
 
-    expect(result.current.error).toBe('The watchlist is limited to 50 symbols')
+    // A mutation failure must not take over the whole panel the way a failed initial
+    // load does — see docs/bug-patterns.md #1.
+    expect(result.current.loadError).toBeNull()
   })
 
   it('leaves the list unchanged when an add fails (AC4 nothing persisted)', async () => {

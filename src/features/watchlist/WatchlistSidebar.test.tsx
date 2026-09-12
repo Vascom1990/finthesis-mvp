@@ -5,11 +5,27 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { WatchlistSidebar } from './WatchlistSidebar'
-import type { Watchlist } from './useWatchlist'
+import { useWatchlist, type Watchlist } from './useWatchlist'
+import { addWatchlist, getWatchlist } from './api'
 import { ApiRequestError } from '@/lib/http'
+
+// Only the network layer is mocked here — the 88-1 regression test below drives the
+// component through the real hook, since a hand-built `Watchlist` prop can't reproduce a
+// bug in how the hook itself manages state (see docs/bug-patterns.md #2).
+vi.mock('./api', async (importActual) => ({
+  ...(await importActual()),
+  getWatchlist: vi.fn(),
+  addWatchlist: vi.fn(),
+  removeWatchlist: vi.fn(),
+}))
 
 const add = vi.fn()
 const remove = vi.fn()
+
+function RealHost({ onSelect }: { onSelect: (symbol: string) => void }) {
+  const watchlist = useWatchlist()
+  return <WatchlistSidebar watchlist={watchlist} activeTicker={null} onSelect={onSelect} />
+}
 
 // The sidebar is presentational — the dashboard owns the hook, so tests hand it one
 // directly rather than mocking the module.
@@ -19,7 +35,7 @@ function mockWatchlist(overrides: Partial<Watchlist> = {}) {
   watchlist = {
     symbols: [],
     loading: false,
-    error: null,
+    loadError: null,
     loaded: true,
     add,
     remove,
@@ -38,9 +54,35 @@ beforeEach(() => {
   add.mockResolvedValue(undefined)
   remove.mockResolvedValue(undefined)
   mockWatchlist()
+  vi.mocked(getWatchlist).mockResolvedValue({ symbols: [] })
 })
 
 describe('WatchlistSidebar', () => {
+  // 88-1: a rejected mutation must not unmount the list/add-form — only the initial load
+  // failure may take over the whole panel. Driven through the real hook (see docs/bug-
+  // patterns.md #2) because a hand-built `Watchlist` prop can't reproduce the hook's own
+  // (buggy) error handling.
+  it('keeps the list and add form mounted when a real add is rejected (88-1)', async () => {
+    vi.mocked(getWatchlist).mockResolvedValue({ symbols: ['AAPL'] })
+    vi.mocked(addWatchlist).mockRejectedValue(
+      new ApiRequestError('The watchlist is limited to 50 symbols'),
+    )
+
+    render(<RealHost onSelect={vi.fn()} />)
+    await screen.findByRole('button', { name: 'AAPL' })
+
+    fireEvent.change(screen.getByLabelText('Add a symbol'), { target: { value: 'MSFT' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The watchlist is limited to 50 symbols',
+    )
+    // The list and the add form must still be usable — this is the part 88-1's shared
+    // `error` state used to wipe out.
+    expect(screen.getByRole('button', { name: 'AAPL' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Add a symbol')).toBeInTheDocument()
+  })
+
   it('lists the tracked symbols (AC7)', () => {
     mockWatchlist({ symbols: ['MSFT', 'AAPL'] })
 
@@ -123,7 +165,7 @@ describe('WatchlistSidebar', () => {
   })
 
   it('surfaces an error state when the watchlist cannot be loaded (edge case)', () => {
-    mockWatchlist({ error: 'Could not connect to the backend.' })
+    mockWatchlist({ loadError: 'Could not connect to the backend.' })
 
     render(<WatchlistSidebar watchlist={watchlist} activeTicker={null} onSelect={vi.fn()} />)
 

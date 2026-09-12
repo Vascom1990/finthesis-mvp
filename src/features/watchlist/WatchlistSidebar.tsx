@@ -28,7 +28,7 @@ interface WatchlistSidebarProps {
  * existing list stays usable.
  */
 export function WatchlistSidebar({ watchlist, activeTicker, onSelect }: WatchlistSidebarProps) {
-  const { symbols, loading, error, add, remove } = watchlist
+  const { symbols, loading, loadError, add, remove } = watchlist
   const [draft, setDraft] = useState('')
   const [addError, setAddError] = useState<string | null>(null)
 
@@ -46,8 +46,8 @@ export function WatchlistSidebar({ watchlist, activeTicker, onSelect }: Watchlis
     }
   }
 
-  if (loading || error) {
-    return <Panel loading={loading && 'Loading watchlist…'} error={error} />
+  if (loading || loadError) {
+    return <Panel loading={loading && 'Loading watchlist…'} error={loadError} />
   }
 
   return (

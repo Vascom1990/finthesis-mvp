@@ -9,7 +9,7 @@ const add = vi.fn()
 const remove = vi.fn()
 
 function watchlistWith(symbols: string[]): Watchlist {
-  return { symbols, loading: false, error: null, loaded: true, add, remove }
+  return { symbols, loading: false, loadError: null, loaded: true, add, remove }
 }
 
 beforeEach(() => {
