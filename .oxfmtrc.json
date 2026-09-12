@@ -17,7 +17,6 @@
     ".github/",
     "docs/",
     "drizzle/",
-    "package-lock.json",
     "skills-lock.json",
     "src/routeTree.gen.ts"
   ]

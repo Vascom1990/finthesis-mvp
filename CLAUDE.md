@@ -33,24 +33,24 @@ same-origin — no CORS, no axios base-URL plumbing.
 ## Commands
 
 ```bash
-npm install                        # install dependencies
+pnpm install                        # install dependencies
 
-npm run dev                        # dev server, usually http://localhost:3000
-npm run build                      # tsc -b && vite build → Nitro Node bundle at .output/server/
-npm run start                      # run the production build: node .output/server/index.mjs
-npm run preview                    # preview the production build via Vite
-npm run lint                       # oxlint
-npm run format                     # oxfmt --write (src/, e2e/, root TS configs — see .oxfmtrc.json)
-npm run format:check               # oxfmt --check, run in CI
-npm run typecheck                  # tsc --build (also runs as part of npm run build)
-npm test                           # Vitest suite (npm run test:watch to watch)
-npm run test:e2e                   # Playwright e2e (providers mocked, MOCK_PROVIDERS=true), runs in CI (spins up the dev server itself; needs a real DATABASE_URL)
-npm run test:live                  # Vitest suite against real Yahoo/SEC EDGAR/Finnhub — not run in CI, needs real credentials in .env.local
+pnpm dev                        # dev server, usually http://localhost:3000
+pnpm build                      # tsc -b && vite build → Nitro Node bundle at .output/server/
+pnpm start                      # run the production build: node .output/server/index.mjs
+pnpm preview                    # preview the production build via Vite
+pnpm lint                       # oxlint
+pnpm format                     # oxfmt --write (src/, e2e/, root TS configs — see .oxfmtrc.json)
+pnpm run format:check               # oxfmt --check, run in CI
+pnpm typecheck                  # tsc --build (also runs as part of pnpm build)
+pnpm test                           # Vitest suite (pnpm run test:watch to watch)
+pnpm run test:e2e                   # Playwright e2e (providers mocked, MOCK_PROVIDERS=true), runs in CI (spins up the dev server itself; needs a real DATABASE_URL)
+pnpm run test:live                  # Vitest suite against real Yahoo/SEC EDGAR/Finnhub — not run in CI, needs real credentials in .env.local
 
 # First-time setup on a fresh clone
 cp .env .env.local                 # macOS/Linux; Windows: copy .env .env.local
 # then edit .env.local and set DATABASE_URL
-npm install && npm run dev
+pnpm install && pnpm dev
 ```
 
 ## Configuration
@@ -81,8 +81,8 @@ npm install && npm run dev
   never commit to `prod` or `develop` directly; create `feature/*` branches off `develop` and
   open PRs. Commit messages follow Conventional Commits (`feat:`, `fix:`, `docs:`, ...).
 - When adding a required env var, add it (with a placeholder value) to `.env`.
-- Keep lint clean (`npm run lint`), types clean (`npm run typecheck`) and tests green
-  (`npm test`, `npm run test:e2e`).
+- Keep lint clean (`pnpm run lint`), types clean (`pnpm run typecheck`) and tests green
+  (`pnpm test`, `pnpm run test:e2e`).
 - Two test layers, and they are not interchangeable: Vitest (jsdom) for hook logic, component
   contracts, and server-side unit/integration suites (providers, store, routes — providers +
   DB mocked); Playwright (`e2e/`) for anything that needs a real browser — layout, paint,
@@ -95,7 +95,7 @@ npm install && npm run dev
     tests instead (`src/features/<feature>/*.test.tsx`, using `zocker`-generated
     schema-valid fixtures from `src/server/schemas.ts`). Real-upstream-provider coverage
     (does the real fetch + cheerio-parsing + schema-validation pipeline still hold up) is a
-    separate Vitest suite, `src/server/providers/*.live.test.ts` (`npm run test:live`) — not
+    separate Vitest suite, `src/server/providers/*.live.test.ts` (`pnpm run test:live`) — not
     run in CI, needs real credentials. See `e2e/README.md`.
 - Frontend is organised **by feature**: `src/features/<feature>/` holds that panel's
   component, its `use<Feature>` hook, its `api.ts` (that endpoint **and** its response
@@ -107,7 +107,7 @@ npm install && npm run dev
 - Import across folders with the `@/` alias (`@/lib/http`, `@/server/config`); keep imports
   *within* a feature relative (`./useOverview`).
 - **Don't hand-edit `src/components/ui/`** — those are vendored shadcn/ui components,
-  re-synced with `npx shadcn@latest add <name> --overwrite`. Wrap them (see
+  re-synced with `pnpm dlx shadcn@latest add <name> --overwrite`. Wrap them (see
   `src/components/Panel.tsx`) rather than modifying them in place.
 - Colour lives only in `src/index.css` as CSS variables; components reference it through
   Tailwind tokens (`bg-card`, `text-muted-foreground`) and charts through their `ChartConfig`.
@@ -137,5 +137,23 @@ npm install && npm run dev
 
 ## Notes for the assistant
 
-- Platform is Windows; the primary shell is PowerShell. Prefer cross-platform guidance where possible.
+- Platform is Windows; Claude Code's Bash tool runs Git Bash (POSIX sh), not PowerShell/cmd.exe
+  — use Unix shell syntax (`/dev/null`, forward slashes, `$VAR`). Prefer cross-platform
+  guidance where possible.
 - Don't run destructive git commands or push without being asked.
+- **Running tests as an agent:** use `pnpm run test:agent` / `pnpm run test:e2e:agent`
+  instead of `pnpm test` / `pnpm run test:e2e` — same test run, far less terminal output.
+  - `test:agent` = `vitest run --reporter=agent --reporter=html`. Vitest's built-in `agent`
+    reporter prints only failed tests and their errors (passing-test output and the summary
+    table are suppressed); the second `--reporter=html` is required alongside it — a bare
+    `--reporter=agent` replaces this repo's configured reporters entirely, so without it no
+    HTML report is written for that run. (Vitest auto-uses the `agent` reporter by default
+    when it detects an AI agent and *no* `reporters` are configured — moot here since
+    `vite.config.ts` configures `['default', 'junit', 'html']` for humans/CI.)
+  - `test:e2e:agent` = `playwright test e2e --reporter=line,html`. Playwright has no
+    reporter built for agents (unlike Vitest); `line` (one line per test) is its most
+    concise built-in option. `--reporter` replaces playwright.config.ts's configured
+    reporters, so `html` must be listed alongside `line` or no report is written.
+  - Both still produce their full native report (`test-results/html/`,
+    `playwright-report/`) — read those for actual failure detail (stack traces, DOM diffs,
+    screenshots) instead of re-running with the default reporter.
