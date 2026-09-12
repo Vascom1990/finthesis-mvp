@@ -84,6 +84,31 @@ describe('GET/POST /api/watchlist', () => {
     expect(addToWatchlist).toHaveBeenCalledWith(expect.anything(), symbol)
   })
 
+  // 88-5: symbols are stored free text and later interpolated, unencoded, into other
+  // features' path templates (e.g. `/api/price/$ticker`), so a symbol with a route-
+  // breaking character like `/` must never persist.
+  it.each(['BRK.B', 'BTC-USD', '^GSPC', 'EURUSD=X'])(
+    'POST accepts a valid free-text symbol %s (88-5)',
+    async (symbol) => {
+      vi.mocked(addToWatchlist).mockResolvedValue([symbol])
+
+      const response = await postWatchlist({ symbol })
+
+      expect(response.status).toBe(200)
+      expect(addToWatchlist).toHaveBeenCalledWith(expect.anything(), symbol)
+    },
+  )
+
+  it.each(['A/B', 'A B'])(
+    'POST rejects a symbol with route-breaking characters with 422 and persists nothing (88-5): %s',
+    async (symbol) => {
+      const response = await postWatchlist({ symbol })
+
+      expect(response.status).toBe(422)
+      expect(addToWatchlist).not.toHaveBeenCalled()
+    },
+  )
+
   it('POST rejects a missing symbol field with 422 and persists nothing (AC4)', async () => {
     const response = await postWatchlist(null)
 

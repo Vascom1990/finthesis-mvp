@@ -17,6 +17,12 @@ const WATCHLIST_CAP = 50
 // Matches the `symbol` column's varchar(32).
 const MAX_SYMBOL_LENGTH = 32
 
+// Symbols are stored free text and later interpolated, unencoded, into other features'
+// path templates (e.g. `/api/price/$ticker`) — so beyond emptiness/length, the charset
+// must exclude anything that would break a path segment. Covers plain tickers (AAPL),
+// share classes (BRK.B), crypto pairs (BTC-USD), indices (^GSPC) and FX (EURUSD=X).
+const SYMBOL_PATTERN = /^[A-Z0-9.\-^=]{1,32}$/
+
 /** Return the tracked symbols in insertion order; an empty watchlist is `[]`, not a 404. */
 export async function getWatchlist(): Promise<Response> {
   return withApiErrors(async () => {
@@ -46,6 +52,9 @@ export async function postWatchlist(body: unknown): Promise<Response> {
     }
     if (symbol.length > MAX_SYMBOL_LENGTH) {
       throw new ApiError(422, `Symbol must be at most ${MAX_SYMBOL_LENGTH} characters`)
+    }
+    if (!SYMBOL_PATTERN.test(symbol)) {
+      throw new ApiError(422, 'Symbol contains characters that are not allowed')
     }
 
     if ((await countWatchlist(db)) >= WATCHLIST_CAP) {
