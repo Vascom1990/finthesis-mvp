@@ -3,7 +3,6 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@12.3.4",
   "scripts": {
     "build": "vite build && tsc -b",
     "db:generate": "drizzle-kit generate",
@@ -69,5 +68,6 @@
     "vite-tsconfig-paths": "^5.1.4",
     "vitest": "^4.1.10",
     "zocker": "^3.0.0"
-  }
+  },
+  "packageManager": "pnpm@12.3.4"
 }
