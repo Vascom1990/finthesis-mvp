@@ -42,13 +42,13 @@ export default defineConfig({
   use: {
     baseURL: BASE_URL,
     // Capturing these unconditionally for every test (not just failures), across 3
-    // browsers x 28 tests, filled the CI container's disk mid-run (ENOSPC), corrupting
+    // browsers x many tests, filled the CI container's disk mid-run (ENOSPC), corrupting
     // a trace zip and manifesting as test flakiness unrelated to the tests themselves.
-    // In CI, retain-on-failure keeps the debugging value where it's actually needed;
-    // locally, disk space isn't a concern, so capture everything for full reports.
-    trace: process.env.CI ? 'retain-on-failure' : 'on',
-    screenshot: process.env.CI ? 'only-on-failure' : 'on',
-    video: process.env.CI ? 'retain-on-failure' : 'on',
+    // Only-on-failure everywhere (CI and local) keeps the debugging value where it's
+    // actually needed while keeping runs fast and disk-light.
+    trace: 'retain-on-failure',
+    screenshot: 'only-on-failure',
+    video: 'retain-on-failure',
   },
 
   projects: [

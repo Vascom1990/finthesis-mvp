@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { periodColumns, statementsTable, waitForPanelsLoaded } from './helpers'
+import { periodColumns, statementsTable, waitForPanelsLoaded } from '../helpers'
 
 // Runs against MOCK_PROVIDERS=true (see e2e/README.md). The annual/quarterly toggle was
 // once reported as broken. It was not — a stubbed backend was returning identical data for
