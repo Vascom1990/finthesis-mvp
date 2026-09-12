@@ -11,7 +11,12 @@ process.env.MOCK_PROVIDERS = 'true'
 // e2e/README.md. Assertions target structure and behaviour (a row exists, columns
 // changed, an SVG painted) rather than specific values, which live in Vitest component
 // tests instead.
-const BASE_URL = process.env.E2E_BASE_URL ?? 'http://localhost:3000'
+// Port 3100, not the app's default 3000, so `npm run dev` and `npm run test:e2e` can run at
+// the same time. They are the same app (one process serves the SPA and /api/...), so sharing
+// a port doesn't just collide — `reuseExistingServer` below would silently adopt a dev server
+// started without MOCK_PROVIDERS and run the whole suite against live Yahoo/SEC.
+const BASE_URL = process.env.E2E_BASE_URL ?? 'http://localhost:3100'
+const E2E_PORT = new URL(BASE_URL).port
 
 export default defineConfig({
   testDir: './e2e',
@@ -47,15 +52,40 @@ export default defineConfig({
   },
 
   projects: [
-    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
-    { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
-    { name: 'webkit', use: { ...devices['Desktop Safari'] } },
+    // The watchlist is the one piece of *shared, mutable* server state the suite touches:
+    // it's a single global list (no per-user scoping), so a spec that empties it or asserts
+    // "the first symbol wins" cannot tolerate anything else running at the same time —
+    // including the same spec in another browser. Hence its own project: excluded from the
+    // three browser projects, run in one browser only, and gated behind `dependencies` so it
+    // starts after every other spec has finished.
+    {
+      name: 'chromium',
+      use: { ...devices['Desktop Chrome'] },
+      testIgnore: /watchlist\.spec\.ts/,
+    },
+    {
+      name: 'firefox',
+      use: { ...devices['Desktop Firefox'] },
+      testIgnore: /watchlist\.spec\.ts/,
+    },
+    {
+      name: 'webkit',
+      use: { ...devices['Desktop Safari'] },
+      testIgnore: /watchlist\.spec\.ts/,
+    },
+    {
+      name: 'watchlist',
+      use: { ...devices['Desktop Chrome'] },
+      testMatch: /watchlist\.spec\.ts/,
+      dependencies: ['chromium', 'firefox', 'webkit'],
+    },
   ],
 
-  // Reuse an already-running dev server locally; boot one in CI. One process serves both
-  // the SPA and /api/... — no separate backend to start.
+  // Reuse an already-running e2e server locally (a previous run's, on E2E_PORT — never your
+  // dev server on 3000); boot one in CI. One process serves both the SPA and /api/... — no
+  // separate backend to start.
   webServer: {
-    command: 'npm run dev',
+    command: `npm run dev -- --port ${E2E_PORT}`,
     url: BASE_URL,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,

@@ -7,6 +7,7 @@
 // The fixtures honour the `from`/`to` range in the request (#79): the browsing UI asks for
 // a window and would look broken if the fixtures ignored it and always answered with the
 // last few days. Enough articles are returned for paging to be observable end-to-end.
+import type { FetchJsonWithStatusResult } from '../httpClient'
 import { findMockCompany } from './constants'
 
 /** Two pages at the default page size of 10, so paging is exercised without a huge list. */
@@ -38,20 +39,20 @@ function articlesFor(symbol: string, fromMs: number, toMs: number) {
   }))
 }
 
-async function mockHttpGetJson(url: string): Promise<unknown | null> {
+async function mockHttpGetJson(url: string): Promise<FetchJsonWithStatusResult> {
   const params = new URL(url).searchParams
   const symbol = params.get('symbol') ?? ''
   const company = findMockCompany(symbol)
-  if (!company) return []
+  if (!company) return { status: 200, data: [] }
 
   const now = Date.now()
   const toMs = parseDay(params.get('to'), now)
   const fromMs = parseDay(params.get('from'), toMs - 30 * 86_400_000)
-  return articlesFor(company.symbol, fromMs, toMs)
+  return { status: 200, data: articlesFor(company.symbol, fromMs, toMs) }
 }
 
 export interface FinnhubInternal {
-  httpGetJson: (url: string) => Promise<unknown | null>
+  httpGetJson: (url: string) => Promise<FetchJsonWithStatusResult>
 }
 
 export function installFinnhubMocks(internal: FinnhubInternal): void {

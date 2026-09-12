@@ -11,6 +11,7 @@ import * as secEdgar from './secEdgar'
 
 beforeEach(() => {
   secEdgar.resetCikCacheForTests()
+  secEdgar.resetSecEdgarRateLimitTrackerForTests()
 })
 
 afterEach(() => {
@@ -254,5 +255,48 @@ describe('fetchFilingText (ports test_sec_edgar.py filing-text cases)', () => {
     vi.spyOn(secEdgar._internal, 'httpGetText').mockResolvedValue(null)
 
     await expect(secEdgar.fetchFilingText('https://www.sec.gov/x.htm')).resolves.toBeNull()
+  })
+})
+
+describe('SEC EDGAR rate-limit heuristic (REQ-pcrl-006, shared module proof)', () => {
+  it('classifies the 3rd consecutive failure across different functions as a possible rate limit', async () => {
+    vi.spyOn(secEdgar._internal, 'httpGetJson').mockResolvedValue(null)
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    await secEdgar.fetchStatements('0000320193')
+    await secEdgar.fetchFilings('0000320193')
+    expect(warnSpy).not.toHaveBeenCalled()
+
+    await secEdgar.lookupCik('AAPL')
+
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringMatching(/rate.?limit/i))
+  })
+
+  it('resets the streak on a success, so a single subsequent failure is not flagged', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.spyOn(secEdgar._internal, 'httpGetJson')
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(FACTS)
+      .mockResolvedValueOnce(null)
+
+    await secEdgar.fetchStatements('0000320193')
+    await secEdgar.fetchStatements('0000320193')
+    await secEdgar.fetchStatements('0000320193')
+    await secEdgar.fetchStatements('0000320193')
+
+    expect(warnSpy).not.toHaveBeenCalled()
+  })
+
+  it('tracks independently from the yahooFinance provider key', async () => {
+    // Sanity: the module doesn't crash / misattribute when only secEdgar fails.
+    vi.spyOn(secEdgar._internal, 'httpGetJson').mockResolvedValue(null)
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    await secEdgar.fetchStatements('0000320193')
+    await secEdgar.fetchStatements('0000320193')
+    await secEdgar.fetchStatements('0000320193')
+
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('secEdgar'))
   })
 })

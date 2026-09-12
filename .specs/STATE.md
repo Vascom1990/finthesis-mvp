@@ -109,6 +109,16 @@ harness) into Phase 0 ahead of T4, rather than merging the harness inline into T
 accordingly. **Why:** tasks.md's default resolution for both; user picked the "(Recommended)" options.
 A fresh Verifier sub-agent runs automatically after T30 per the skill's Critical Rules.
 
+### AD-016 — Watchlist (#45): global shared list; P2 ingestion split to a follow-up
+Watchlist is **one global shared list** (no auth/user concept — app has none). Four locked
+decisions (context.md D1–D4): (D1) global shared table; (D2) ingestion reads the watchlist,
+env `TRACKED_TICKERS` as fallback; (D3) membership persisted, active ticker is client-side
+state defaulting to first item / `AAPL`; (D4) accept any normalized (trim+upper) symbol, no
+provider validation, dedupe, soft-cap 50. **Packaging:** #45 ships **P1 only** (WATCH-01…11 —
+CRUD API + sidebar + selection drives dashboard); **P2 (WATCH-12/13, ingestion coupling) is a
+separate follow-up ticket/PR** (user-confirmed 2026-08-10), mirroring the news #38 → #79 split
+(AD-007) and keeping ingestion changes clear of the in-flight provider PR #87. Mutations return
+`200 { symbols }`; add-race safe via a unique `symbol` constraint + `onConflictDoNothing`.
 
 ### AD-017 — First post-migration UI dependency: vendored shadcn calendar, lazy-loaded
 The news browsing picker (#79) uses the **vendored shadcn `calendar` + `popover`** primitives,
@@ -136,6 +146,34 @@ dependency follows the same rule: vendored, wrapped, lazy-loaded.
 3. **Flagged, out of scope:** PR #87 added a parallel `docs/specs/` tree whose `STATE.md` restarts AD numbering at AD-001, colliding with this file's AD-001…AD-017. Needs resolving in #87's review — this ticket keeps writing to `.specs/`.
 4. **Known flake** `Dividends.test.tsx > renders the mini bar chart` is the documented gate exception (see the feature's `context.md`).
 **Next step:** awaiting review on #90. Whichever of #87 / #90 merges second must rebase — they edit the same two backend files (`providers/finnhub.ts`, `routes/api/news/$symbol.ts`) in disjoint hunks.
+
+---
+
+**Feature:** watchlist (#45) — persisted global watchlist + sidebar driving the dashboard.
+**Branch:** `feature/45-watchlist` (current, **not yet pushed**; branched off `develop`).
+**Phase:** EXECUTE COMPLETE — T1…T10 implemented, each gated and atomically committed. Verifier
+returned **PASS** (6/6 injected faults killed); report at `.specs/features/watchlist/validation.md`.
+Its ranked gaps were then closed (all-six-panel AC10 assertion, 32-char boundary, two spec-precision
+clarifications).
+**Gates at completion:** `lint` clean, `typecheck` clean, **383 unit tests**, **89 e2e** (89/89 at
+`--workers=1`, matching CI).
+**Scope shipped:** WATCH-01…11 + **WATCH-14** (star shortcut beside the search, added mid-Execute at
+user request 2026-08-17). WATCH-12/13 (ingestion) still deferred to the follow-up PR per AD-016.
+**Next step:** push the branch and open a PR against `develop` (reviewer: the other maintainer);
+then raise the P2 ingestion follow-up ticket.
+
+**Environment findings (this machine, not the repo):**
+- System Node is **v26**, which breaks every jsdom test (React's CJS entry under Vite's module
+  runner). CI uses Node 22. A portable Node 22 lives at `C:\Users\User\.local\node-v22.23.2-win-x64`
+  — prepend it to `PATH` before any npm/npx command.
+- PGlite's WASM cold start exceeds Vitest's 5s default here; run `npx vitest run --testTimeout=30000`.
+- `npm run format:check` flags ~160 files because `core.autocrlf=true` checks out CRLF while oxfmt
+  expects LF. Local-only; CI (LF checkout) is green. Consider a `.gitattributes`.
+- The Neon DB's drizzle journal was **empty** while `cached_payloads` existed (legacy Python-era
+  table, alongside a now-dead `daily_prices`), so `db:migrate` failed on migration 0000. Baselined
+  by inserting the 0000 journal row; 0001 (watchlist) then applied cleanly.
+- e2e locally runs against **remote Neon**, so parallel workers flake on unrelated specs
+  (filings/statements). `--workers=1` is green. CI uses a local Postgres container.
 
 ---
 

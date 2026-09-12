@@ -2,13 +2,19 @@
 // null path (NEWS-01, NEWS-02).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { settings } from '../config'
-import { _internal, fetchCompanyNews } from './finnhub'
+import {
+  _internal,
+  fetchCompanyNews,
+  isFinnhubLikelyRateLimited,
+  resetFinnhubRateLimitTrackerForTests,
+} from './finnhub'
 
 let originalKey: string | null
 
 beforeEach(() => {
   originalKey = settings.finnhubApiKey
   settings.finnhubApiKey = 'test-key'
+  resetFinnhubRateLimitTrackerForTests()
 })
 
 afterEach(() => {
@@ -28,7 +34,11 @@ function item(overrides: Record<string, unknown> = {}) {
 }
 
 function stubGet(payload: unknown) {
-  return vi.spyOn(_internal, 'httpGetJson').mockResolvedValue(payload)
+  return vi.spyOn(_internal, 'httpGetJson').mockResolvedValue({ status: 200, data: payload })
+}
+
+function stubGetStatus(status: number | null, data: unknown) {
+  return vi.spyOn(_internal, 'httpGetJson').mockResolvedValue({ status, data })
 }
 
 describe('fetchCompanyNews (ports test_finnhub_client.py)', () => {
@@ -107,7 +117,7 @@ describe('fetchCompanyNews (ports test_finnhub_client.py)', () => {
   })
 
   it('returns null on an HTTP error (best-effort, never throws)', async () => {
-    stubGet(null) // _internal.httpGetJson signals a failed/non-ok response with null
+    stubGetStatus(500, null) // a non-429 non-ok response
 
     await expect(fetchCompanyNews('AAPL')).resolves.toBeNull()
   })
@@ -172,5 +182,51 @@ describe('fetchCompanyNews (ports test_finnhub_client.py)', () => {
       fetchCompanyNews('AAPL', { from: '2026-03-01', to: '2026-03-31' }),
     ).resolves.toBeNull()
     expect(spy).not.toHaveBeenCalled()
+  })
+})
+
+describe('fetchCompanyNews rate-limit classification (REQ-pcrl-005)', () => {
+  it('logs a 429 as a rate-limit condition, distinct from a generic failure, and still returns null', async () => {
+    stubGetStatus(429, null)
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    await expect(fetchCompanyNews('AAPL')).resolves.toBeNull()
+
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringMatching(/rate.?limit/i))
+  })
+
+  it('does not classify a non-429 failure as a rate limit', async () => {
+    stubGetStatus(500, null)
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    await expect(fetchCompanyNews('AAPL')).resolves.toBeNull()
+
+    expect(warnSpy).not.toHaveBeenCalledWith(expect.stringMatching(/rate.?limit/i))
+  })
+
+  it('flips isFinnhubLikelyRateLimited once 429s cross the streak threshold (finding 87-9)', async () => {
+    stubGetStatus(429, null)
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    expect(isFinnhubLikelyRateLimited()).toBe(false)
+
+    await fetchCompanyNews('AAPL')
+    await fetchCompanyNews('AAPL')
+    expect(isFinnhubLikelyRateLimited()).toBe(false)
+
+    await fetchCompanyNews('AAPL')
+
+    expect(isFinnhubLikelyRateLimited()).toBe(true)
+  })
+
+  it('does not flag Finnhub as rate-limited from non-429 failures', async () => {
+    stubGetStatus(500, null)
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    await fetchCompanyNews('AAPL')
+    await fetchCompanyNews('AAPL')
+    await fetchCompanyNews('AAPL')
+
+    expect(isFinnhubLikelyRateLimited()).toBe(false)
   })
 })
