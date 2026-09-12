@@ -7,11 +7,14 @@ import { definePlugin } from 'nitro'
 import { scheduleIngestion } from '../../src/server/ingestion'
 
 export default definePlugin((nitroApp) => {
-  const task = scheduleIngestion()
-  if (!task) return
+  const schedule = scheduleIngestion()
+  if (!schedule) return
 
-  // Stop the scheduler cleanly when the Nitro server shuts down.
+  // Stop the scheduler cleanly when the Nitro server shuts down, and abort the shared
+  // signal so a batch currently sleeping between retries doesn't hold up shutdown
+  // (finding 87-3).
   nitroApp.hooks.hook('close', () => {
-    void task.stop()
+    schedule.abort()
+    void schedule.task.stop()
   })
 })

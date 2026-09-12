@@ -10,6 +10,7 @@ import YahooFinance from 'yahoo-finance2'
 import { settings } from '../config'
 import { installYahooFinanceMocks } from '../mock-data/yahooFinance'
 import { logProviderError } from '../logger'
+import { createProviderRateLimit } from '../rateLimit'
 
 const PROVIDER = 'yahooFinance'
 
@@ -40,6 +41,13 @@ export interface Overview {
   changePercent: number | null
   dayLow: number | null
   dayHigh: number | null
+  /**
+   * True when the sector lookup itself failed (transport/throttle), as opposed to a
+   * legitimate "this symbol has no asset profile" result (e.g. ETFs/funds). The route
+   * layer uses this to skip caching a partial overview, so the next request retries the
+   * sector lookup instead of serving a blank sector for the full TTL window.
+   */
+  sectorFetchFailed: boolean
 }
 
 export interface DividendEvent {
@@ -63,13 +71,70 @@ function maybeNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
 
+/**
+ * True when `err` is a `yahoo-finance2` schema-validation failure whose reported errors
+ * are confined to the `assetProfile` field — i.e. the symbol genuinely has no asset
+ * profile (ETFs/funds), as opposed to a broader shape mismatch (e.g. a throttle/challenge
+ * page that fails validation everywhere).
+ *
+ * `yahoo-finance2` does not export its `FailedYahooValidationError` class from any public
+ * subpath (checked against `node_modules/yahoo-finance2`'s `package.json#exports`, which
+ * only exposes the top-level client, `createYahooFinance`, `modules/*`, `other/*`, and a
+ * few `lib/*` entries — not `lib/errors`), so `instanceof` isn't available here. This
+ * checks the error's `name` (matching the class's own `name` property) and inspects its
+ * `errors` array (present on every real `FailedYahooValidationError`, each entry carrying
+ * an `instancePath` pointing at the offending field) rather than trusting the name alone —
+ * a general validation error will report failures outside `/assetProfile` and must still
+ * count as a real failure.
+ */
+function isAssetProfileAbsentError(err: unknown): boolean {
+  if (!(err instanceof Error) || err.name !== 'FailedYahooValidationError') return false
+  const validationErrors = (err as { errors?: unknown }).errors
+  if (!Array.isArray(validationErrors) || validationErrors.length === 0) return false
+  return validationErrors.every((entry) => {
+    const path = (entry as { instancePath?: unknown })?.instancePath
+    return (
+      typeof path === 'string' && (path === '/assetProfile' || path.startsWith('/assetProfile/'))
+    )
+  })
+}
+
+// Heuristic rate-limit detection (REQ-pcrl-006): Yahoo's unofficial API exposes no formal
+// rate-limit signal, so a streak of consecutive failures stands in for one. Streaks are
+// keyed per underlying Yahoo operation rather than per provider — `search` backs
+// autocomplete and is deliberately uncached, so it runs far more often than `quote`, and
+// a shared streak would let one successful keystroke reset the streak that price failures
+// were accumulating. See `createProviderRateLimit`.
+const OP_QUOTE = 'quote'
+const OP_CHART = 'chart'
+const OP_SEARCH = 'search'
+const OP_QUOTE_SUMMARY = 'quoteSummary'
+
+const rateLimit = createProviderRateLimit(PROVIDER)
+
+/**
+ * Whether Yahoo currently looks throttled — for `op` if given, else across every op.
+ * Read by `ingestion.ts` to widen its retry spacing rather than hammering a provider
+ * that is already pushing back.
+ */
+export function isYahooLikelyRateLimited(op?: string): boolean {
+  return rateLimit.isLikelyRateLimited(op)
+}
+
+/** Test-only: reset the in-process rate-limit streaks so tests don't leak state. */
+export function resetYahooRateLimitTrackerForTests(): void {
+  rateLimit.resetForTests()
+}
+
 /** Return the most recent closing price, or `null` if unknown/unavailable. */
 export async function fetchLatestPrice(ticker: string): Promise<number | null> {
   try {
     const quote = await _internal.client.quote(ticker)
+    rateLimit.recordSuccess(OP_QUOTE)
     return maybeNumber(quote?.regularMarketPrice)
   } catch (err) {
     logProviderError(PROVIDER, 'fetchLatestPrice failed', err)
+    rateLimit.recordFailure(OP_QUOTE)
     return null
   }
 }
@@ -110,15 +175,24 @@ function periodStart(period: string, now: Date): Date {
 }
 
 /**
- * Return OHLC candles for `period`, or an empty list if unknown/unavailable.
+ * Return OHLC candles for `period`, `[]` for a symbol with no candles in the window, or
+ * `null` on a provider failure.
  *
  * `period` is an app token (1D/1W/1M/6M/1Y/YTD/MAX).
+ *
+ * `null` (failure) is distinct from `[]` (a successful fetch that found no candles),
+ * matching the `null`-on-failure convention the other fetchers here use — it is what lets
+ * a caller's cache-aside fall back to stale data on a failure instead of treating the
+ * outage as "this symbol has no history".
  *
  * Yahoo occasionally returns rows with gaps (a holiday half-session, a halted symbol). A
  * candle needs all four OHLC legs to be drawable, so incomplete rows are dropped rather
  * than passed on as zeros, which would render as a spike to the axis floor.
  */
-export async function fetchPriceHistory(ticker: string, period: string): Promise<PricePoint[]> {
+export async function fetchPriceHistory(
+  ticker: string,
+  period: string,
+): Promise<PricePoint[] | null> {
   let quotes: Array<{
     date: Date
     open: number | null
@@ -133,9 +207,11 @@ export async function fetchPriceHistory(ticker: string, period: string): Promise
       interval: '1d',
     })
     quotes = result.quotes
+    rateLimit.recordSuccess(OP_CHART)
   } catch (err) {
     logProviderError(PROVIDER, 'fetchPriceHistory failed', err)
-    return []
+    rateLimit.recordFailure(OP_CHART)
+    return null
   }
   if (!quotes || quotes.length === 0) return []
 
@@ -175,8 +251,10 @@ export async function searchSymbols(query: string, limit = 7): Promise<SymbolMat
   try {
     const result = await _internal.client.search(trimmed, { quotesCount: limit })
     quotes = result.quotes
+    rateLimit.recordSuccess(OP_SEARCH)
   } catch (err) {
     logProviderError(PROVIDER, 'searchSymbols failed', err)
+    rateLimit.recordFailure(OP_SEARCH)
     return []
   }
 
@@ -206,8 +284,10 @@ export async function fetchOverview(ticker: string): Promise<Overview | null> {
   let quote: Awaited<ReturnType<typeof _internal.client.quote>>
   try {
     quote = await _internal.client.quote(ticker)
+    rateLimit.recordSuccess(OP_QUOTE)
   } catch (err) {
     logProviderError(PROVIDER, 'fetchOverview failed', err)
+    rateLimit.recordFailure(OP_QUOTE)
     return null
   }
   if (!quote) return null
@@ -228,12 +308,31 @@ export async function fetchOverview(ticker: string): Promise<Overview | null> {
   }
 
   let sector: string | null = null
+  let sectorFetchFailed = false
   try {
     const summary = await _internal.client.quoteSummary(ticker, { modules: ['assetProfile'] })
     sector = summary.assetProfile?.sector ?? null
+    rateLimit.recordSuccess(OP_QUOTE_SUMMARY)
   } catch (err) {
-    // Best-effort: sector is a nice-to-have; leave it null rather than failing the overview.
+    // Best-effort: sector is a nice-to-have; leave it null rather than failing the
+    // overview. Still recorded as a failure — it is a real Yahoo call, and a throttle
+    // that only reaches `quoteSummary` would otherwise be invisible to the detector.
+    //
+    // Exception: `yahoo-finance2` throws `FailedYahooValidationError` when the
+    // `assetProfile` module simply isn't present for the symbol (e.g. ETFs/funds have
+    // no asset profile at all) — that's an expected shape mismatch, not a sign of
+    // throttling, and would otherwise trip the rate-limit heuristic on every ETF lookup.
+    // It also isn't a "failed" lookup for caching purposes: the symbol genuinely has no
+    // sector, so the blank result is correct and safe to cache for the full TTL.
+    //
+    // A `FailedYahooValidationError` that is NOT confined to `/assetProfile` (e.g. a
+    // throttle/challenge page that fails schema validation broadly) is a real signal and
+    // must still count toward the streak — see `isAssetProfileAbsentError`.
     logProviderError(PROVIDER, 'fetchOverview sector lookup failed', err)
+    if (!isAssetProfileAbsentError(err)) {
+      rateLimit.recordFailure(OP_QUOTE_SUMMARY)
+      sectorFetchFailed = true
+    }
   }
 
   return {
@@ -244,20 +343,23 @@ export async function fetchOverview(ticker: string): Promise<Overview | null> {
     price,
     change,
     changePercent,
+    sectorFetchFailed,
     dayLow: maybeNumber(quote.dayLow) ?? maybeNumber(quote.regularMarketDayLow),
     dayHigh: maybeNumber(quote.dayHigh) ?? maybeNumber(quote.regularMarketDayHigh),
   }
 }
 
 /**
- * Return ex-dividend events oldest-first, or `[]` if none/unavailable.
+ * Return ex-dividend events oldest-first, `[]` for a genuinely dividend-free symbol, or
+ * `null` on a provider failure.
  *
- * An empty list is ambiguous on purpose: it covers both an unknown ticker and a valid
- * company that simply pays no dividends. The caller treats "no dividends" as a normal
- * (non-error) result rather than a 404. Best-effort like the rest of this module: any
- * provider failure degrades to an empty list.
+ * `null` (failure) is distinct from `[]` (a successful fetch that found no dividend
+ * events, e.g. an unknown ticker or a valid company that simply pays no dividends) —
+ * matching the `null`-on-failure convention `fetchLatestPrice`/`fetchOverview`/
+ * `fetchPriceHistory` already use. This is what lets `cachedFetch` fall back to a stale cache on failure instead of
+ * silently overwriting good cached data with an empty list.
  */
-export async function fetchDividends(ticker: string): Promise<DividendEvent[]> {
+export async function fetchDividends(ticker: string): Promise<DividendEvent[] | null> {
   let dividends: Array<{ date: Date; amount: number }> | undefined
   try {
     const result = await _internal.client.chart(ticker, {
@@ -266,9 +368,11 @@ export async function fetchDividends(ticker: string): Promise<DividendEvent[]> {
       events: 'div',
     })
     dividends = result.events?.dividends
+    rateLimit.recordSuccess(OP_CHART)
   } catch (err) {
     logProviderError(PROVIDER, 'fetchDividends failed', err)
-    return []
+    rateLimit.recordFailure(OP_CHART)
+    return null
   }
   if (!dividends || dividends.length === 0) return []
 
