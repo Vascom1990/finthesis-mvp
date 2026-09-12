@@ -137,7 +137,12 @@ function Dashboard({ ticker: activeTicker, onSelectTicker, watchlist }: Dashboar
           sidebar's add control, which manages the list (design.md "Add control"). The
           loaded symbol becomes the active one, so the sidebar marks it when tracked. */}
       <div className="flex w-full max-w-panel items-center justify-center gap-2">
+        {/* Keyed on the active ticker so selecting a different symbol in the sidebar
+            remounts the (otherwise uncontrolled) search input with the new value —
+            TickerSearch only reads `defaultTicker` once, as its useState seed
+            (finding 88-4). */}
         <TickerSearch
+          key={activeTicker}
           defaultTicker={activeTicker}
           loading={loading}
           onSubmit={handleSearchSubmit}

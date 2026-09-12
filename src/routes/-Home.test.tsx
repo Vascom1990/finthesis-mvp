@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { Home } from './-Home'
 import { getHistory } from '@/features/prices/api'
+import { getWatchlist } from '@/features/watchlist/api'
 
 // Mock only the network calls so mounting the dashboard doesn't hit the wire. Each
 // feature owns its api module, so they're stubbed one by one; importActual keeps
@@ -41,14 +42,18 @@ vi.mock('@/features/news/api', async (importActual) => ({
 }))
 // Unlike the panels above, this one resolves: the dashboard renders only once the active
 // ticker resolves from the watchlist, and an empty list resolves it to the AAPL default.
+// A `vi.fn()` (rather than an inline stub) so the 88-4 regression test below can return a
+// non-empty watchlist to click a row in.
 vi.mock('@/features/watchlist/api', async (importActual) => ({
   ...(await importActual()),
-  getWatchlist: () => Promise.resolve({ symbols: [] }),
+  getWatchlist: vi.fn(),
 }))
 
 beforeEach(() => {
   vi.mocked(getHistory).mockReset()
   vi.mocked(getHistory).mockImplementation(() => new Promise(() => {}))
+  vi.mocked(getWatchlist).mockReset()
+  vi.mocked(getWatchlist).mockResolvedValue({ symbols: [] })
 })
 
 describe('/ dashboard route', () => {
@@ -81,5 +86,25 @@ describe('/ dashboard route', () => {
     fireEvent.click(screen.getByRole('button', { name: /load/i }))
 
     await waitFor(() => expect(getHistory).toHaveBeenCalledTimes(2))
+  })
+
+  // 88-4: TickerSearch only used `defaultTicker` as its input's initial useState value and
+  // was never re-keyed, so clicking a different symbol in the sidebar left the search
+  // input showing the old one — the next manual submit would then silently revert to it.
+  it('updates the search input when a different symbol is selected in the sidebar (88-4)', async () => {
+    vi.mocked(getWatchlist).mockResolvedValue({ symbols: ['MSFT', 'AAPL'] })
+
+    render(<Home />)
+    await waitFor(() =>
+      expect(screen.getByPlaceholderText<HTMLInputElement>(/enter a ticker/i).value).toBe('MSFT'),
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'AAPL' }))
+
+    // Re-queried rather than reusing the earlier element reference: the fix remounts
+    // TickerSearch (keyed on the active ticker), so the input is a new DOM node.
+    await waitFor(() =>
+      expect(screen.getByPlaceholderText<HTMLInputElement>(/enter a ticker/i).value).toBe('AAPL'),
+    )
   })
 })
