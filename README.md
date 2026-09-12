@@ -1,5 +1,8 @@
 # finthesis-mvp
 
+[![CI](https://github.com/Vascom1990/finthesis-mvp/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/Vascom1990/finthesis-mvp/actions/workflows/ci.yml)
+[![E2E](https://github.com/Vascom1990/finthesis-mvp/actions/workflows/e2e.yml/badge.svg?branch=develop)](https://github.com/Vascom1990/finthesis-mvp/actions/workflows/e2e.yml)
+
 MVP of a financial app. It's a single [TanStack Start](https://tanstack.com/start) app —
 Vite + Nitro (Node preset) + [TanStack Router](https://tanstack.com/router) — written
 end-to-end in TypeScript. It serves both the React SPA and the `/api/...` REST routes
@@ -18,7 +21,8 @@ Install these once on your machine before doing anything else.
 | Tool | Version | Notes / Download |
 |------|---------|------------------|
 | **Git** | any recent | https://git-scm.com/downloads |
-| **Node.js** | 22.12+ (required by `yahoo-finance2`; Vite 8 requires 20.19+/22.12+) | https://nodejs.org/ — LTS is recommended; includes `npm` |
+| **Node.js** | 22.12+ (required by `yahoo-finance2`; Vite 8 requires 20.19+/22.12+) | https://nodejs.org/ — LTS is recommended |
+| **pnpm** | 12+ | https://pnpm.io/installation |
 | **A Postgres database** | — | This project expects a [Neon](https://neon.tech/) connection string, but any Postgres works. You need a `DATABASE_URL`. |
 
 Verify the installs:
@@ -26,7 +30,7 @@ Verify the installs:
 ```bash
 git --version
 node --version
-npm --version
+pnpm --version
 ```
 
 ---
@@ -43,7 +47,7 @@ cd finthesis-mvp
 ## 3. Install dependencies
 
 ```bash
-npm install
+pnpm install
 ```
 
 ---
@@ -77,7 +81,7 @@ Everything else in `.env` is optional — see [Configuration](#6-configuration) 
 ## 5. Run it
 
 ```bash
-npm run dev
+pnpm dev
 ```
 
 Vite prints a local URL (usually **http://localhost:3000**). Open it in your browser — the
@@ -86,16 +90,16 @@ by the same process.
 
 Other useful commands:
 ```bash
-npm run build      # production build: tsc -b && vite build → .output/server/ (Nitro Node bundle)
-npm run start       # run the production build: node .output/server/index.mjs
-npm run preview     # preview the production build via Vite
-npm run lint         # ESLint
-npm run typecheck    # tsc -b (also runs as part of npm run build)
+pnpm build      # production build: tsc -b && vite build → .output/server/ (Nitro Node bundle)
+pnpm start       # run the production build: node .output/server/index.mjs
+pnpm preview     # preview the production build via Vite
+pnpm lint         # ESLint
+pnpm typecheck    # tsc -b (also runs as part of pnpm build)
 ```
 
 ### Deploying (build + start, no Docker)
 
-`npm run build` produces a self-contained Nitro Node-preset bundle at
+`pnpm build` produces a self-contained Nitro Node-preset bundle at
 `.output/server/index.mjs`. Deploy it as a long-lived Node process (Render/Railway/Fly/a VM)
 by setting the env vars from `.env` in the process environment and running:
 
@@ -129,9 +133,9 @@ missing `DATABASE_URL`). See `.env` for the full list and defaults:
 ## 7. Running the tests
 
 ```bash
-npm test           # Vitest — server + frontend unit/integration suites
-npm run test:watch # re-run on change during development
-npm run test:e2e   # Playwright e2e (spins up the dev server itself; needs a real DATABASE_URL)
+pnpm test           # Vitest — server + frontend unit/integration suites
+pnpm run test:watch # re-run on change during development
+pnpm run test:e2e   # Playwright e2e (spins up the dev server itself; needs a real DATABASE_URL)
 ```
 
 ---
@@ -154,5 +158,5 @@ git switch -c old-app pre-migration # or check it out onto its own branch
 - **Errors about `DATABASE_URL` / boot failure:** the `.env.local` file is missing, in the
   wrong folder (it must be at the repo root), or the connection string is invalid.
 - **Vite refuses to start / engine warning:** your Node.js is too old. Upgrade to Node 22.12+.
-- **`npm run test:e2e` fails to reach live data:** it hits real Yahoo/SEC EDGAR/Finnhub — a
+- **`pnpm run test:e2e` fails to reach live data:** it hits real Yahoo/SEC EDGAR/Finnhub — a
   transient upstream outage or rate limit can fail a run; retry. See `e2e/README.md`.

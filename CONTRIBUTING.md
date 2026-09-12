@@ -77,7 +77,8 @@ docs: document DATABASE_URL setup in README
 chore: pin backend dependency versions
 ```
 
-Keep the summary under ~72 chars. Add a blank line + body if you need to explain *why*.
+Keep the summary under ~72 chars. Prefer a single-line commit message; add a blank
+line + body only if there's a *why* that isn't obvious from the diff.
 
 ---
 
@@ -109,9 +110,9 @@ All work starts as a GitHub Issue. A good issue is one the other person could pi
 Full instructions are in the [README](README.md). TL;DR — one process, one terminal:
 
 ```bash
-npm install
+pnpm install
 cp .env .env.local   # set DATABASE_URL
-npm run dev
+pnpm dev
 ```
 
 ---
@@ -128,7 +129,7 @@ npm run dev
 
 ## 7. Code style
 
-- Run `npm run lint` and `npm run typecheck` before pushing; fix warnings.
+- Run `pnpm run lint` and `pnpm run typecheck` before pushing; fix warnings.
 - Match the style of the surrounding code.
 
 ## 8. Tests
@@ -136,6 +137,6 @@ npm run dev
 Run the tests before opening a PR; add or update tests for the behaviour you change.
 
 ```bash
-npm test            # Vitest (npm run test:watch during development)
-npm run test:e2e    # Playwright (needs the app's DATABASE_URL; see e2e/README.md)
+pnpm test            # Vitest (pnpm run test:watch during development)
+pnpm run test:e2e    # Playwright (needs the app's DATABASE_URL; see e2e/README.md)
 ```

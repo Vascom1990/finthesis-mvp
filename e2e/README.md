@@ -16,7 +16,7 @@ measures its container to decide what to draw, and jsdom reports every element a
 So the split is:
 
 - **Vitest** — hook logic, state transitions, error mapping, component contracts, and (via
-  `npm run test:live`, see below) real-provider response shapes.
+  `pnpm run test:live`, see below) real-provider response shapes.
 - **Playwright** — that it renders, paints, lays out, and talks to the backend.
 
 ## One suite, mock data always
@@ -33,17 +33,17 @@ component tests instead (`src/features/<feature>/*.test.tsx`), using
 `src/server/schemas.ts` and pin only the field(s) each test cares about.
 
 Real upstream data still gets verified — just not here. See "Real-provider integration
-(`npm run test:live`)" below for where that moved and why.
+(`pnpm run test:live`)" below for where that moved and why.
 
 ## Running them
 
 The consolidated app serves the SPA and `/api/...` from one process, so only one server
-is needed — Playwright starts it for you (`npm run dev`) if it isn't already running.
+is needed — Playwright starts it for you (`pnpm dev`) if it isn't already running.
 
 ```bash
-npm run test:e2e          # the whole suite
-npm run test:e2e:ui       # interactive runner
-npx playwright test e2e/statements.spec.ts   # one file
+pnpm run test:e2e          # the whole suite
+pnpm run test:e2e:ui       # interactive runner
+pnpm exec playwright test e2e/statements.spec.ts   # one file
 ```
 
 `DATABASE_URL` (see `.env`/`.env.local`, §6 Configuration in the repo root README) must be
@@ -53,8 +53,8 @@ with the provider layer mocked.
 Extra Playwright flags pass straight through, e.g. a headed or debug run:
 
 ```bash
-npm run test:e2e -- --headed
-npm run test:e2e -- --debug
+pnpm run test:e2e -- --headed
+pnpm run test:e2e -- --debug
 ```
 
 `test:e2e:report`/`test:e2e:trace` are thin aliases for `playwright show-report`/
@@ -69,18 +69,20 @@ summaries share one report style.
 First run on a machine needs all three browsers and their system libraries:
 
 ```bash
-npx playwright install --with-deps   # --with-deps needs root on Linux
+pnpm exec playwright install --with-deps   # --with-deps needs root on Linux
 ```
 
 (Add a browser name, e.g. `... --with-deps webkit`, to install just one.)
 
 On WSL that is usually not enough on its own — WSL images ship without the libraries the
 browsers link against, and WebKit in particular pulls in a much longer dependency list than
-Chromium (gstreamer, libflite, libmanette, ...). See
-[Installing Playwright on WSL](../docs/playwright-wsl-setup.md), which covers both the sudo
-path and a no-root workaround.
+Chromium (gstreamer, libflite, libmanette, ...). Missing libraries show up as
+`error while loading shared libraries: lib*.so` when a test runs; resolve each one via
+`apt-file search lib*.so` or <https://packages.ubuntu.com>, then `sudo apt-get install`
+the owning package (or `apt-get download` + unpack to `~/.local` and set
+`LD_LIBRARY_PATH` if you don't have root).
 
-CI runs inside Playwright's own Docker image instead (`.github/workflows/ci.yml`'s `e2e`
+CI runs inside Playwright's own Docker image instead (`.github/workflows/e2e.yml`'s `e2e`
 job), which ships all three engines with every OS dependency pre-installed — nothing to
 install there.
 
@@ -119,14 +121,14 @@ off the request and returns articles inside that window, so the #79 browsing con
 recent handful whatever is asked for. It returns 12 articles, which is two pages at the
 default page size of 10 — enough for `news.spec.ts` to observe paging.
 
-## Real-provider integration (`npm run test:live`)
+## Real-provider integration (`pnpm run test:live`)
 
 Real upstream data (Yahoo/SEC EDGAR/Finnhub) is still exercised — just not through a
 browser. What real data uniquely proves is that the *server-side* pipeline (a real `fetch`/
 `yahoo-finance2` call → cheerio HTML parsing → `zod` schema validation) still holds up —
 that's a server concern, not a rendering one, so it lives as a Vitest suite instead:
 `src/server/providers/{yahooFinance,secEdgar,finnhub}.live.test.ts`, run via
-`npm run test:live` (see `vitest.live.config.ts` and `package.json`). It calls each
+`pnpm run test:live` (see `vitest.live.config.ts` and `package.json`). It calls each
 provider's exported functions directly against the real network and asserts the result
 matches the same schema the corresponding `/api/...` route validates against.
 

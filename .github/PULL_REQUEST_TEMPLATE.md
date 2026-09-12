@@ -21,6 +21,6 @@ Closes #
 - [ ] Targets the correct branch (`develop` for features, `prod` for release/hotfix)
 - [ ] Follows Conventional Commits (`feat:`, `fix:`, ...)
 - [ ] Ran the app locally and it works
-- [ ] `npm run lint` passes (if frontend touched)
+- [ ] `pnpm run lint` passes (if frontend touched)
 - [ ] Updated `.env` (placeholder value) if a new env var was added
 - [ ] Updated docs (README / CONTRIBUTING / CLAUDE.md) if needed
