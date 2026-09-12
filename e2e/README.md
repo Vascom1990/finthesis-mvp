@@ -76,11 +76,13 @@ pnpm exec playwright install --with-deps   # --with-deps needs root on Linux
 
 On WSL that is usually not enough on its own — WSL images ship without the libraries the
 browsers link against, and WebKit in particular pulls in a much longer dependency list than
-Chromium (gstreamer, libflite, libmanette, ...). See
-[Installing Playwright on WSL](../docs/playwright-wsl-setup.md), which covers both the sudo
-path and a no-root workaround.
+Chromium (gstreamer, libflite, libmanette, ...). Missing libraries show up as
+`error while loading shared libraries: lib*.so` when a test runs; resolve each one via
+`apt-file search lib*.so` or <https://packages.ubuntu.com>, then `sudo apt-get install`
+the owning package (or `apt-get download` + unpack to `~/.local` and set
+`LD_LIBRARY_PATH` if you don't have root).
 
-CI runs inside Playwright's own Docker image instead (`.github/workflows/ci.yml`'s `e2e`
+CI runs inside Playwright's own Docker image instead (`.github/workflows/e2e.yml`'s `e2e`
 job), which ships all three engines with every OS dependency pre-installed — nothing to
 install there.
 

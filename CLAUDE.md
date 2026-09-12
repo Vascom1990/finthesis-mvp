@@ -137,7 +137,9 @@ pnpm install && pnpm dev
 
 ## Notes for the assistant
 
-- Platform is Windows; the primary shell is PowerShell. Prefer cross-platform guidance where possible.
+- Platform is Windows; Claude Code's Bash tool runs Git Bash (POSIX sh), not PowerShell/cmd.exe
+  — use Unix shell syntax (`/dev/null`, forward slashes, `$VAR`). Prefer cross-platform
+  guidance where possible.
 - Don't run destructive git commands or push without being asked.
 - **Running tests as an agent:** use `pnpm run test:agent` / `pnpm run test:e2e:agent`
   instead of `pnpm test` / `pnpm run test:e2e` — same test run, far less terminal output.
