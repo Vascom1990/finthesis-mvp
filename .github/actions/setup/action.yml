@@ -1,0 +1,19 @@
+name: Setup
+description: Install pnpm, Node.js, and project dependencies.
+runs:
+  using: composite
+  steps:
+    # pnpm/setup replaces pnpm/action-setup + actions/setup-node + a separate
+    # actions/cache step + an explicit `pnpm install` — one action does all four.
+    # Version comes from package.json's `packageManager`, so bumping pnpm only means
+    # editing that field, not this action or any workflow. `cache: true` caches the
+    # pnpm store (not node_modules) and is the officially documented sufficient
+    # caching layer — reinstalling from a warm store is a fast hardlink, not a
+    # re-download/re-extract, so a separate node_modules cache is redundant on top of
+    # it. `require-lockfile: true` runs `pnpm install --frozen-lockfile` and fails the
+    # job if pnpm-lock.yaml is missing, instead of silently installing unpinned deps.
+    - uses: pnpm/setup@c9883cc79df532ad1a7b81bf9ab944ceb090d65c # v2.0.0
+      with:
+        runtime: node@22
+        cache: true
+        require-lockfile: true

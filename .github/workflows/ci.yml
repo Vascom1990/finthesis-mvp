@@ -28,35 +28,25 @@ jobs:
   # it reports its own pass/fail status and doesn't gate `build`, so a flaky or slow
   # browser run never holds up a build that already passed typecheck/lint/test.
   #
-  # Every job restores/saves the same `node_modules` cache (keyed on pnpm-lock.yaml's
-  # hash) on top of setup-node's pnpm-download cache, so `pnpm install --frozen-lockfile`
-  # only re-links packages instead of re-downloading + re-extracting them on a cache hit.
+  # Every job's pnpm/Node/dependency setup is one line — `uses: ./.github/actions/setup`
+  # — see that composite action for what it actually does (pnpm/setup: installs pnpm +
+  # Node, caches the pnpm store, and runs `pnpm install --frozen-lockfile`). Centralizing
+  # it there means a version bump is a one-file change instead of touching every job.
   #
-  # Every action below is pinned to a commit SHA rather than its version tag — a tag can
-  # be repointed by anyone with push access to that action's repo (see the
+  # Every other action below is pinned to a commit SHA rather than its version tag — a
+  # tag can be repointed by anyone with push access to that action's repo (see the
   # tj-actions/changed-files supply-chain compromise, March 2025); a SHA can't be. The
-  # version is a trailing comment only, for humans and dependabot/renovate. Actions used
-  # more than once are anchored at their first use (&foo_action) and aliased (*foo_action)
-  # elsewhere, so bumping a SHA is a one-line change — GitHub's workflow schema doesn't
-  # allow a dedicated top-level block for this, so the anchors live inline.
+  # version is a trailing comment only, for humans and dependabot/renovate. `checkout` is
+  # used more than once, so it's anchored at its first use (&checkout_action) and aliased
+  # (*checkout_action) elsewhere — GitHub's workflow schema doesn't allow a dedicated
+  # top-level block for this, so the anchor lives inline.
   checks:
     name: Typecheck, Lint, Format
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: &checkout_action actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: &pnpm_action pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-      - uses: &setup_node_action actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: '22'
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
-      # v6, not v4: v4 targets the deprecated Node 20 runtime (forced-to-Node-24 warning).
-      - uses: &cache_action actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: node_modules
-          key: node-modules-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup
       - run: pnpm run typecheck
       - run: pnpm run lint
       - run: pnpm run format:check
@@ -73,17 +63,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: *checkout_action
-      - uses: *pnpm_action
-      - uses: *setup_node_action
-        with:
-          node-version: '22'
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
-      - uses: *cache_action
-        with:
-          path: node_modules
-          key: node-modules-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup
       - run: pnpm run test
 
       - name: Convert JUnit report to CTRF
@@ -108,15 +88,5 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: *checkout_action
-      - uses: *pnpm_action
-      - uses: *setup_node_action
-        with:
-          node-version: '22'
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
-      - uses: *cache_action
-        with:
-          path: node_modules
-          key: node-modules-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup
       - run: pnpm run build
