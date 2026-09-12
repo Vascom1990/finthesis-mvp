@@ -16,6 +16,14 @@ export interface NewsItem {
 export interface NewsResponse {
   symbol: string
   news: NewsItem[]
+  /**
+   * True when the provider call behind this response failed (90-2) — distinct from a
+   * genuine empty result, so the panel can show "temporarily unavailable" rather than
+   * falsely claiming there's no news for the symbol. The backend always sends this field;
+   * optional here only so fixtures/tests built before 90-2 (implicitly "available") don't
+   * all need updating to add it.
+   */
+  unavailable?: boolean
 }
 
 /**

@@ -141,6 +141,12 @@ export type NewsItem = z.infer<typeof NewsItemSchema>
 export const NewsResponseSchema = z.object({
   symbol: z.string(),
   news: z.array(NewsItemSchema),
+  // True when the underlying provider call failed/returned null (90-2) — distinct from a
+  // genuine empty result, so the frontend can tell "temporarily unavailable" apart from
+  // "found nothing". `.default(false)` lets pre-existing cached rows (written before this
+  // field existed) rehydrate as a normal successful-empty result instead of being treated
+  // as a stale schema and refetched.
+  unavailable: z.boolean().default(false),
 })
 export type NewsResponse = z.infer<typeof NewsResponseSchema>
 

@@ -83,7 +83,11 @@ function News({ news, loading, error, query, onQueryChange }: NewsProps) {
         <Alert variant="destructive">
           <AlertDescription>{error}</AlertDescription>
         </Alert>
-      ) : !news ? null : items.length === 0 ? (
+      ) : !news ? null : news.unavailable ? (
+        // Distinct from the empty-state message below (90-2): the provider failed, so
+        // this is "we don't know" rather than "we checked and there's nothing".
+        <p className="text-sm text-muted-foreground">News is temporarily unavailable.</p>
+      ) : items.length === 0 ? (
         <p className="text-sm text-muted-foreground">No recent news for this symbol.</p>
       ) : (
         <>

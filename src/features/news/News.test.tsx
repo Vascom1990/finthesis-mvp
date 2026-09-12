@@ -116,6 +116,9 @@ describe('News data formatting (schema-derived)', () => {
           datetime: '2024-08-02T12:00:00Z',
         },
       ],
+      // This test is asserting on the item list, not the unavailable state (90-2) — pin
+      // it false so a random `true` from the generator doesn't make the list unreachable.
+      unavailable: false,
     }
 
     renderNews({ news })

@@ -112,23 +112,23 @@ describe('GET /api/news/{symbol} (ports test_api.py news cases)', () => {
     expect((await response.json()).news[0].headline).toBe('stale')
   })
 
-  it('returns 200 {news: []} (never 500) on provider failure with no cache', async () => {
+  it('returns 200 {news: [], unavailable: true} (never 500) on provider failure with no cache (90-2)', async () => {
     vi.mocked(fetchCompanyNews).mockResolvedValue(null)
 
     const response = await getNews('aapl')
 
     expect(response.status).toBe(200)
-    expect(await response.json()).toEqual({ symbol: 'AAPL', news: [] })
+    expect(await response.json()).toEqual({ symbol: 'AAPL', news: [], unavailable: true })
     expect(writePayload).not.toHaveBeenCalled()
   })
 
-  it('returns 200 {news: []} for a quiet symbol (a successful fetch with no articles)', async () => {
+  it('returns 200 {news: [], unavailable: false} for a quiet symbol (a successful fetch with no articles)', async () => {
     vi.mocked(fetchCompanyNews).mockResolvedValue([])
 
     const response = await getNews('zzzz')
 
     expect(response.status).toBe(200)
-    expect(await response.json()).toEqual({ symbol: 'ZZZZ', news: [] })
+    expect(await response.json()).toEqual({ symbol: 'ZZZZ', news: [], unavailable: false })
   })
 })
 
@@ -234,7 +234,7 @@ describe('GET /api/news/{symbol}?from=&to=&count= (#79 browsing)', () => {
     expect(body.news).toHaveLength(1)
   })
 
-  it('returns 200 {news: []} on provider failure, without falling back to a cache', async () => {
+  it('returns 200 {news: [], unavailable: true} on provider failure, without falling back to a cache (90-2)', async () => {
     vi.mocked(readPayload).mockResolvedValue({
       id: 1,
       symbol: 'AAPL',
@@ -258,7 +258,9 @@ describe('GET /api/news/{symbol}?from=&to=&count= (#79 browsing)', () => {
     const response = await query('from=2026-03-01&to=2026-03-31')
 
     expect(response.status).toBe(200)
-    expect(await response.json()).toEqual({ symbol: 'AAPL', news: [] })
+    // A provider failure must be distinguishable from a genuine empty result (#90-2) —
+    // not just `{ news: [] }`, which is indistinguishable from "found nothing".
+    expect(await response.json()).toEqual({ symbol: 'AAPL', news: [], unavailable: true })
     expect(writePayload).not.toHaveBeenCalled()
   })
 

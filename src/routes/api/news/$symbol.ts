@@ -56,6 +56,9 @@ export async function getNews(
       const body = NewsResponseSchema.parse({
         symbol: sym,
         news: articles === null ? [] : toItems(articles, query.count),
+        // A failed/unconfigured provider call must not be indistinguishable from a
+        // genuine empty result (docs/bug-patterns.md #3 / finding 90-2).
+        unavailable: articles === null,
       })
       return Response.json(body)
     }
@@ -68,8 +71,15 @@ export async function getNews(
       source: 'finnhub',
       schema: NewsResponseSchema,
       fetch: () => fetchCompanyNews(sym),
-      build: (articles) => ({ symbol: sym, news: toItems(articles, NEWS_DEFAULT_LIMIT) }),
-      onMiss: () => NewsResponseSchema.parse({ symbol: sym, news: [] }),
+      build: (articles) => ({
+        symbol: sym,
+        news: toItems(articles, NEWS_DEFAULT_LIMIT),
+        unavailable: false,
+      }),
+      // Reached only when the fetch failed AND no usable cache exists — the one shape,
+      // across both modes, that means "we don't know, the provider is down" rather than
+      // "we checked and there's nothing".
+      onMiss: () => NewsResponseSchema.parse({ symbol: sym, news: [], unavailable: true }),
     })
     return Response.json(body)
   })
