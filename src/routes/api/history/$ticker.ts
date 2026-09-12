@@ -54,10 +54,16 @@ export async function getHistory(ticker: string, periodParam: string | null): Pr
       // `null` is a provider failure (cacheAside falls back to a stale cache when one
       // exists); `[]` is a successful fetch that found no candles in the window (e.g. a
       // 1D request over a holiday). These are deliberately NOT collapsed together: an
-      // empty success must be served as 200 with an empty series and cached as such,
-      // never answered from a stale cache entry (a prior period's candles bleeding into
-      // an unrelated empty window — see finding 87-6).
+      // empty success must be served as 200 with an empty series, never answered from a
+      // stale cache entry (a prior period's candles bleeding into an unrelated empty
+      // window — see finding 87-6).
       fetch: () => fetchPriceHistory(symbol, period),
+      // An empty series is a real answer, not an error, but it must not be cached: a 1D
+      // request made before the market opens would otherwise cache `[]` for the full
+      // hour-long TTL and every user gets a blank chart until it expires, even once
+      // candles exist. Skipping the write means the next request just retries (finding
+      // 87-6 follow-up).
+      shouldCache: (points) => points.length > 0,
       build: (points) => ({
         ticker: symbol,
         period,

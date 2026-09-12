@@ -93,6 +93,16 @@ describe('GET /api/history/{ticker}?period= (ports test_api.py history cases)', 
     expect(await response.json()).toEqual({ ticker: 'AAPL', period: '1D', history: [] })
   })
 
+  it('does not cache an empty successful series, so the next request retries instead of serving a blank chart for the full TTL (finding 87-6 follow-up)', async () => {
+    vi.mocked(fetchPriceHistory).mockResolvedValue([])
+
+    const response = await getHistory('aapl', '1D')
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ ticker: 'AAPL', period: '1D', history: [] })
+    expect(writePayload).not.toHaveBeenCalled()
+  })
+
   it('does not answer an empty successful fetch from a stale cache entry (finding 87-6)', async () => {
     vi.mocked(readPayload).mockResolvedValue({
       id: 1,
